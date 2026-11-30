@@ -12,56 +12,229 @@
  * - accounting_journal_entries (Sổ nhật ký chung)
  */
 
-export async function computeFinancialReports(db, period) {
+function parsePeriodBounds(targetPeriod) {
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  const raw = String(targetPeriod || `${currentYear}-${String(currentMonth).padStart(2, '0')}`).trim();
+
+  const quarterMatch = raw.match(/^(\d{4})-Q([1-4])$/);
+  const yearMatch = raw.match(/^(\d{4})$/);
+  const monthMatch = raw.match(/^(\d{4})-(\d{1,2})$/);
+
+  let year = currentYear;
+  let startMonth = currentMonth;
+  let endMonth = currentMonth;
+
+  if (quarterMatch) {
+    year = Number(quarterMatch[1]);
+    const q = Number(quarterMatch[2]);
+    startMonth = (q - 1) * 3 + 1;
+    endMonth = q * 3;
+  } else if (yearMatch) {
+    year = Number(yearMatch[1]);
+    startMonth = 1;
+    endMonth = 12;
+  } else if (monthMatch) {
+    year = Number(monthMatch[1]);
+    startMonth = Number(monthMatch[2]);
+    endMonth = startMonth;
+  }
+
+  const startIso = `${year}-${String(startMonth).padStart(2, '0')}-01`;
+  const lastDay = new Date(year, endMonth, 0).getDate();
+  const endIso = `${year}-${String(endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  const startYm = `${year}-${String(startMonth).padStart(2, '0')}`;
+  const endYm = `${year}-${String(endMonth).padStart(2, '0')}`;
+
+  const startMs = new Date(`${startIso}T00:00:00.000+07:00`).getTime();
+  const endMs = new Date(`${endIso}T23:59:59.999+07:00`).getTime();
+
+  return {
+    year,
+    startMonth,
+    endMonth,
+    startIso,
+    endIso,
+    startYm,
+    endYm,
+    startMs,
+    endMs,
+  };
+}
+
+function vnDateToIsoSql(col) {
+  return `(CASE WHEN ${col} LIKE '__/__/____' THEN substr(${col}, 7, 4) || '-' || substr(${col}, 4, 2) || '-' || substr(${col}, 1, 2) ELSE COALESCE(${col}, '') END)`;
+}
+
+function parseVnDateToIso(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+    return `${s.slice(6, 10)}-${s.slice(3, 5)}-${s.slice(0, 2)}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return s.slice(0, 10);
+  }
+  return '';
+}
+
+function getPreviousPeriod(targetPeriod) {
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  const raw = String(targetPeriod || `${currentYear}-${String(currentMonth).padStart(2, '0')}`).trim();
+
+  const quarterMatch = raw.match(/^(\d{4})-Q([1-4])$/);
+  const yearMatch = raw.match(/^(\d{4})$/);
+  const monthMatch = raw.match(/^(\d{4})-(\d{1,2})$/);
+
+  if (quarterMatch) {
+    const yr = Number(quarterMatch[1]);
+    const q = Number(quarterMatch[2]);
+    if (q === 1) return `${yr - 1}-Q4`;
+    return `${yr}-Q${q - 1}`;
+  }
+  if (yearMatch) {
+    const yr = Number(yearMatch[1]);
+    return `${yr - 1}`;
+  }
+  if (monthMatch) {
+    const yr = Number(monthMatch[1]);
+    const m = Number(monthMatch[2]);
+    if (m === 1) return `${yr - 1}-12`;
+    return `${yr}-${String(m - 1).padStart(2, '0')}`;
+  }
+  return null;
+}
+
+export async function computeFinancialReports(db, period, _skipPrev = false) {
   const currentYear = new Date().getFullYear();
   const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
   const targetPeriod = period || `${currentYear}-${currentMonth}`;
+  const bounds = parsePeriodBounds(targetPeriod);
+  const { startIso, endIso, startYm, endYm, startMs, endMs } = bounds;
+  const prevPeriod = !_skipPrev ? getPreviousPeriod(targetPeriod) : null;
+  const prevReportPromise = prevPeriod ? computeFinancialReports(db, prevPeriod, true).catch(() => null) : Promise.resolve(null);
 
   return new Promise((resolve, reject) => {
-    // 1. Đọc dữ liệu tổng hợp từ các bảng trong SQLite
+    const expDateIso = vnDateToIsoSql('spend_date');
+    const contractDateIso = vnDateToIsoSql('sign_date');
+    const quoteDateIso = vnDateToIsoSql('created_date');
+    const faDateIso = vnDateToIsoSql('purchased_date');
+    const loanDateIso = vnDateToIsoSql('start_date');
+    const voucherDateIso = vnDateToIsoSql('date');
+
+    // 1. Đọc dữ liệu tổng hợp từ các bảng trong SQLite (lọc theo kỳ targetPeriod)
     const queries = {
       cashAssets: "SELECT sum(CASE WHEN type = 'cash' THEN balance ELSE 0 END) as cash_balance, sum(CASE WHEN type = 'bank' THEN balance ELSE 0 END) as bank_balance, sum(CASE WHEN type = 'term_deposit' OR term_months > 0 THEN balance ELSE 0 END) as term_balance, sum(balance) as total_cash_and_bank FROM cash_and_bank_assets WHERE status = 'active'",
       cashAssetsList: "SELECT id, code, name, type, bank_name, account_number, balance, term_months, interest_rate, start_date, maturity_date, manager_name, status FROM cash_and_bank_assets WHERE status = 'active' ORDER BY balance DESC",
-      fixedAssets: "SELECT sum(original_price) as orig, sum(residual_value) as res, sum(accumulated_depreciation) as acc FROM fixed_assets WHERE category != 'intangible'",
-      intangibleAssets: "SELECT sum(original_price) as orig, sum(residual_value) as res, sum(accumulated_depreciation) as acc FROM fixed_assets WHERE category = 'intangible' OR name LIKE '%phần mềm%' OR name LIKE '%bản quyền%'",
+      fixedAssets: `SELECT sum(original_price) as orig, sum(residual_value) as res, sum(accumulated_depreciation) as acc FROM fixed_assets WHERE category != 'intangible' AND (${faDateIso} = '' OR ${faDateIso} <= '${endIso}')`,
+      intangibleAssets: `SELECT sum(original_price) as orig, sum(residual_value) as res, sum(accumulated_depreciation) as acc FROM fixed_assets WHERE (category = 'intangible' OR name LIKE '%phần mềm%' OR name LIKE '%bản quyền%') AND (${faDateIso} = '' OR ${faDateIso} <= '${endIso}')`,
       receivables: 'SELECT sum(contract_value) as contract_val, sum(paid_amount) as paid, sum(remaining_amount) as remaining FROM debt_receivables',
       payables: 'SELECT sum(total_amount) as total, sum(paid_amount) as paid, sum(remaining_amount) as remaining FROM debt_payables',
-      loans: 'SELECT sum(loan_limit) as total_limit, sum(paid_principal) as paid, sum(remaining_principal) as remaining FROM bank_loans',
-      bankLoansDetail: "SELECT sum(CASE WHEN term_type = 'short_term' OR loan_type LIKE '%ngắn%' OR loan_type LIKE '%lưu động%' THEN remaining_principal ELSE COALESCE(due_within_12m, 0) END) as short_term_remaining, sum(CASE WHEN term_type = 'long_term' OR loan_type LIKE '%dài%' OR loan_type LIKE '%trung%' THEN MAX(0, remaining_principal - COALESCE(due_within_12m, 0)) ELSE 0 END) as long_term_remaining, sum(COALESCE(monthly_interest_est, 0)) as monthly_interest_total FROM bank_loans WHERE status != 'closed' AND remaining_principal > 0",
-      bankLoansList: "SELECT id, code, bank_name, contract_code, facility_type, facility_label, term_type, loan_limit, paid_principal, remaining_principal, due_within_12m, interest_rate, interest_rate_val, interest_type, monthly_interest_est, status, status_label FROM bank_loans ORDER BY remaining_principal DESC",
+      loans: `SELECT sum(loan_limit) as total_limit, sum(paid_principal) as paid, sum(remaining_principal) as remaining FROM bank_loans WHERE (${loanDateIso} = '' OR ${loanDateIso} <= '${endIso}')`,
+      bankLoansDetail: `SELECT sum(CASE WHEN term_type = 'short_term' OR loan_type LIKE '%ngắn%' OR loan_type LIKE '%lưu động%' THEN remaining_principal ELSE COALESCE(due_within_12m, 0) END) as short_term_remaining, sum(CASE WHEN term_type = 'long_term' OR loan_type LIKE '%dài%' OR loan_type LIKE '%trung%' THEN MAX(0, remaining_principal - COALESCE(due_within_12m, 0)) ELSE 0 END) as long_term_remaining, sum(COALESCE(monthly_interest_est, 0)) as monthly_interest_total FROM bank_loans WHERE status != 'closed' AND remaining_principal > 0 AND (${loanDateIso} = '' OR ${loanDateIso} <= '${endIso}')`,
+      bankLoansList: `SELECT id, code, bank_name, contract_code, facility_type, facility_label, term_type, loan_limit, paid_principal, remaining_principal, due_within_12m, interest_rate, interest_rate_val, interest_type, monthly_interest_est, status, status_label, start_date FROM bank_loans WHERE (${loanDateIso} = '' OR ${loanDateIso} <= '${endIso}') ORDER BY remaining_principal DESC`,
       bankLoanDrawdowns: "SELECT * FROM bank_loan_drawdowns ORDER BY drawdown_date DESC",
-      expenses: "SELECT category, sum(amount) as amt FROM financial_expenses WHERE COALESCE(debit_account, '') NOT IN ('141', '331') AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid') GROUP BY category",
-      supplierPrepayments: "SELECT COALESCE(sum(CASE WHEN paid_amount > total_amount THEN paid_amount - total_amount ELSE 0 END), 0) as overpayment, COALESCE((SELECT sum(amount) FROM financial_vouchers WHERE voucher_type IN ('payment', 'PC') AND status = 'completed' AND debit_account LIKE '331%' AND (LOWER(COALESCE(reason, '')) LIKE '%tạm ứng%' OR LOWER(COALESCE(reason, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(reason, '')) LIKE '%đặt cọc%' OR LOWER(COALESCE(stage_title, '')) LIKE '%tạm ứng%' OR LOWER(COALESCE(stage_title, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%đặt cọc%')), 0) as adv_voucher FROM debt_payables",
-      customerPrepaymentsDb: "SELECT COALESCE(sum(CASE WHEN paid_amount > contract_value THEN paid_amount - contract_value ELSE 0 END), 0) as overpayment, COALESCE((SELECT sum(amount) FROM financial_vouchers WHERE voucher_type IN ('receipt', 'PT') AND status = 'completed' AND credit_account LIKE '131%' AND (LOWER(COALESCE(reason, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(reason, '')) LIKE '%trả trước%' OR LOWER(COALESCE(reason, '')) LIKE '%đặt cọc%' OR LOWER(COALESCE(stage_title, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%trả trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%đặt cọc%')), 0) as adv_voucher FROM debt_receivables",
-      quotations: 'SELECT sum(total_value) as rev FROM quotations',
-      contracts: 'SELECT sum(contract_value) as contract_val, sum(disbursed_value) as disbursed_val FROM contracts',
-      contractsList: 'SELECT id, contract_code, project_name, investor_name, contract_value, disbursed_value, sign_date, status FROM contracts ORDER BY contract_value DESC LIMIT 20',
-      journalRevenue: "SELECT sum(l.amount) as rev FROM accounting_journal_lines l INNER JOIN accounting_journal_entries e ON l.entry_id = e.id WHERE l.account_code LIKE '511%' AND l.type = 'CREDIT'",
+      expenses: `SELECT category, sum(amount) as amt FROM financial_expenses WHERE COALESCE(debit_account, '') NOT IN ('141', '331') AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid') AND ${expDateIso} >= '${startIso}' AND ${expDateIso} <= '${endIso}' GROUP BY category`,
+      supplierPrepayments: `SELECT COALESCE(sum(CASE WHEN paid_amount > total_amount THEN paid_amount - total_amount ELSE 0 END), 0) as overpayment, COALESCE((SELECT sum(amount) FROM financial_vouchers WHERE voucher_type IN ('payment', 'PC') AND status = 'completed' AND debit_account LIKE '331%' AND ${voucherDateIso} <= '${endIso}' AND (LOWER(COALESCE(reason, '')) LIKE '%tạm ứng%' OR LOWER(COALESCE(reason, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(reason, '')) LIKE '%đặt cọc%' OR LOWER(COALESCE(stage_title, '')) LIKE '%tạm ứng%' OR LOWER(COALESCE(stage_title, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%đặt cọc%')), 0) as adv_voucher FROM debt_payables`,
+      customerPrepaymentsDb: `SELECT COALESCE(sum(CASE WHEN paid_amount > contract_value THEN paid_amount - contract_value ELSE 0 END), 0) as overpayment, COALESCE((SELECT sum(amount) FROM financial_vouchers WHERE voucher_type IN ('receipt', 'PT') AND status = 'completed' AND credit_account LIKE '131%' AND ${voucherDateIso} <= '${endIso}' AND (LOWER(COALESCE(reason, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(reason, '')) LIKE '%trả trước%' OR LOWER(COALESCE(reason, '')) LIKE '%đặt cọc%' OR LOWER(COALESCE(stage_title, '')) LIKE '%ứng trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%trả trước%' OR LOWER(COALESCE(stage_title, '')) LIKE '%đặt cọc%')), 0) as adv_voucher FROM debt_receivables`,
+      quotations: `SELECT sum(total_value) as rev FROM quotations WHERE ${quoteDateIso} >= '${startIso}' AND ${quoteDateIso} <= '${endIso}'`,
+      contracts: `SELECT sum(contract_value) as contract_val, sum(disbursed_value) as disbursed_val FROM contracts WHERE ${contractDateIso} >= '${startIso}' AND ${contractDateIso} <= '${endIso}'`,
+      contractsList: `SELECT id, contract_code, project_name, investor_name, contract_value, disbursed_value, sign_date, status FROM contracts WHERE ${contractDateIso} >= '${startIso}' AND ${contractDateIso} <= '${endIso}' ORDER BY contract_value DESC LIMIT 20`,
+      journalRevenue: `SELECT sum(l.amount) as rev FROM accounting_journal_lines l INNER JOIN accounting_journal_entries e ON l.entry_id = e.id WHERE l.account_code LIKE '511%' AND l.type = 'CREDIT' AND e.entry_date >= '${startIso}' AND e.entry_date <= '${endIso}'`,
       inventoryFromGoods: 'SELECT sum(CASE WHEN actual_stock > 0 THEN actual_stock ELSE system_stock END * COALESCE(cost_price, purchase_price, 0)) as inv_val, sum(system_stock) as total_qty FROM goods',
-      warehouseMovements: `SELECT sum(opening_stock * unit_price) as opening_val, sum(in_stock * unit_price) as in_val, sum(out_stock * unit_price) as out_val, sum(closing_stock * unit_price) as closing_val, count(*) as count FROM warehouse_movements WHERE period = '${targetPeriod}'`,
-      assetDepreciations: `SELECT sum(depreciation_amount) as total_depreciation FROM fixed_asset_depreciations WHERE period = '${targetPeriod}'`,
-      journalAccounts: "SELECT l.account_code, l.type, sum(l.amount) as amt FROM accounting_journal_lines l INNER JOIN accounting_journal_entries e ON l.entry_id = e.id GROUP BY l.account_code, l.type",
+      warehouseMovements: `SELECT sum(opening_stock * unit_price) as opening_val, sum(in_stock * unit_price) as in_val, sum(out_stock * unit_price) as out_val, sum(closing_stock * unit_price) as closing_val, count(*) as count FROM warehouse_movements WHERE period = '${endYm}'`,
+      assetDepreciations: `SELECT sum(depreciation_amount) as total_depreciation FROM fixed_asset_depreciations WHERE period >= '${startYm}' AND period <= '${endYm}'`,
+      journalAccounts: `
+        SELECT l.account_code, l.type, sum(l.amount) as amt
+        FROM accounting_journal_lines l
+        INNER JOIN accounting_journal_entries e ON l.entry_id = e.id
+        WHERE e.entry_date >= '${startIso}' AND e.entry_date <= '${endIso}'
+          AND NOT (
+            e.source_module = 'LOGISTICS'
+            AND (e.reference_code LIKE 'PXH-%' OR e.reference_code LIKE 'PNK-%')
+            AND NOT EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."soChungTu" = e.reference_code)
+          )
+        GROUP BY l.account_code, l.type
+      `,
+      journalAccountsCumulative: `
+        SELECT l.account_code, l.type, sum(l.amount) as amt
+        FROM accounting_journal_lines l
+        INNER JOIN accounting_journal_entries e ON l.entry_id = e.id
+        WHERE e.entry_date <= '${endIso}'
+          AND NOT (
+            e.source_module = 'LOGISTICS'
+            AND (e.reference_code LIKE 'PXH-%' OR e.reference_code LIKE 'PNK-%')
+            AND NOT EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."soChungTu" = e.reference_code)
+          )
+        GROUP BY l.account_code, l.type
+      `,
+      journalAccountsAfterPeriod: `
+        SELECT l.account_code, l.type, sum(l.amount) as amt
+        FROM accounting_journal_lines l
+        INNER JOIN accounting_journal_entries e ON l.entry_id = e.id
+        WHERE e.entry_date > '${endIso}'
+          AND NOT (
+            e.source_module = 'LOGISTICS'
+            AND (e.reference_code LIKE 'PXH-%' OR e.reference_code LIKE 'PNK-%')
+            AND NOT EXISTS (SELECT 1 FROM "StockMovement" sm WHERE sm."soChungTu" = e.reference_code)
+          )
+        GROUP BY l.account_code, l.type
+      `,
+      stockExportCogs: `
+        SELECT COALESCE(sum(
+          sm."soLuong" * (
+            CASE
+              WHEN COALESCE(ii."giaVon", 0) > 0 THEN ii."giaVon"
+              WHEN COALESCE(ii."giaNhap", 0) > 0 THEN ii."giaNhap"
+              ELSE COALESCE(sm."donGia", 0) * 0.6
+            END
+          )
+        ), 0) as export_cogs
+        FROM "StockMovement" sm
+        LEFT JOIN "InventoryItem" ii ON ii."id" = sm."inventoryItemId"
+        WHERE sm."type" = 'xuat'
+          AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%lsx-%'
+          AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%lệnh sản xuất%'
+          AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%xuất sản xuất%'
+          AND CAST(sm."createdAt" AS INTEGER) >= ${startMs}
+          AND CAST(sm."createdAt" AS INTEGER) <= ${endMs}
+      `,
+      stockAfterPeriod: `
+        SELECT
+          COALESCE(sum(CASE WHEN sm."type" = 'nhap' THEN sm."soLuong" * (CASE WHEN COALESCE(ii."giaVon", 0) > 0 THEN ii."giaVon" WHEN COALESCE(ii."giaNhap", 0) > 0 THEN ii."giaNhap" ELSE COALESCE(sm."donGia", 0) END) ELSE 0 END), 0) as import_after,
+          COALESCE(sum(CASE WHEN sm."type" = 'xuat' AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%lsx-%' AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%lệnh sản xuất%' AND LOWER(COALESCE(sm."lyDo", '')) NOT LIKE '%xuất sản xuất%' THEN sm."soLuong" * (CASE WHEN COALESCE(ii."giaVon", 0) > 0 THEN ii."giaVon" WHEN COALESCE(ii."giaNhap", 0) > 0 THEN ii."giaNhap" ELSE COALESCE(sm."donGia", 0) * 0.6 END) ELSE 0 END), 0) as export_after
+        FROM "StockMovement" sm
+        LEFT JOIN "InventoryItem" ii ON ii."id" = sm."inventoryItemId"
+        WHERE CAST(sm."createdAt" AS INTEGER) > ${endMs}
+      `,
+      saleOrdersRevenue: `
+        SELECT COALESCE(sum("tongTien"), 0) as total_sales
+        FROM "SaleOrder"
+        WHERE COALESCE("trangThai", '') != 'cancelled'
+          AND CAST(COALESCE("ngayDat", "createdAt") AS INTEGER) >= ${startMs}
+          AND CAST(COALESCE("ngayDat", "createdAt") AS INTEGER) <= ${endMs}
+      `,
       payrolls: "SELECT sum(net_salary) as net_salary, sum(insurance_salary) as ins_salary, sum(insurance_deduction) as emp_ins, sum(ROUND(COALESCE(insurance_salary, 0) * 0.215)) as corp_ins, sum(tax_deduction) as tax_deduction, sum(advance_or_penalties) as advances FROM monthly_payrolls",
       initialDeclaration: `SELECT data_json FROM financial_initial_declarations WHERE period = '${targetPeriod}' OR period LIKE '${currentYear}%' ORDER BY CASE WHEN period = '${targetPeriod}' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`,
-      fixedAssetsList: "SELECT id, code, name, category, original_price, residual_value, accumulated_depreciation FROM fixed_assets ORDER BY original_price DESC",
-      receivablesList: "SELECT id, code, customer_name, project_name, contract_value, paid_amount, remaining_amount, due_date, status_label FROM debt_receivables ORDER BY remaining_amount DESC",
-      payablesList: "SELECT id, code, supplier_name, po_code, total_amount, paid_amount, remaining_amount, due_date, status_label FROM debt_payables ORDER BY remaining_amount DESC",
-      expensesList: "SELECT id, code, title, category, category_label, amount, department, spend_date FROM financial_expenses WHERE COALESCE(debit_account, '') NOT IN ('141', '331') AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid') ORDER BY amount DESC",
+      fixedAssetsList: `SELECT id, code, name, category, original_price, residual_value, accumulated_depreciation, purchased_date FROM fixed_assets WHERE (${faDateIso} = '' OR ${faDateIso} <= '${endIso}') ORDER BY original_price DESC`,
+      receivablesList: "SELECT id, code, customer_name, project_name, contract_value, paid_amount, remaining_amount, due_date, status_label, entries_json FROM debt_receivables ORDER BY remaining_amount DESC",
+      payablesList: "SELECT id, code, supplier_name, po_code, total_amount, paid_amount, remaining_amount, due_date, status_label, entries_json FROM debt_payables ORDER BY remaining_amount DESC",
+      expensesList: `SELECT id, code, title, category, category_label, amount, department, spend_date FROM financial_expenses WHERE COALESCE(debit_account, '') NOT IN ('141', '331') AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid') AND ${expDateIso} >= '${startIso}' AND ${expDateIso} <= '${endIso}' ORDER BY amount DESC`,
       goodsList: "SELECT id, code, name, category, warehouse, actual_stock, system_stock, unit, cost_price, purchase_price FROM goods WHERE (actual_stock > 0 OR system_stock > 0) ORDER BY (COALESCE(cost_price, purchase_price, 0) * CASE WHEN actual_stock > 0 THEN actual_stock ELSE system_stock END) DESC LIMIT 15",
       payrollsList: "SELECT id, employee_name, department, net_salary, insurance_salary, tax_deduction FROM monthly_payrolls ORDER BY net_salary DESC",
       tableCounts: `SELECT 
         (SELECT count(*) FROM cash_and_bank_assets) as cash_cnt,
-        (SELECT count(*) FROM fixed_assets) as fa_cnt,
+        (SELECT count(*) FROM fixed_assets WHERE (${faDateIso} = '' OR ${faDateIso} <= '${endIso}')) as fa_cnt,
         (SELECT count(*) FROM goods) as goods_cnt,
         (SELECT count(*) FROM debt_receivables) as rec_cnt,
         (SELECT count(*) FROM debt_payables) as pay_cnt,
-        (SELECT count(*) FROM bank_loans) as loan_cnt,
-        (SELECT count(*) FROM financial_expenses) as exp_cnt,
+        (SELECT count(*) FROM bank_loans WHERE (${loanDateIso} = '' OR ${loanDateIso} <= '${endIso}')) as loan_cnt,
+        (SELECT count(*) FROM financial_expenses WHERE ${expDateIso} >= '${startIso}' AND ${expDateIso} <= '${endIso}') as exp_cnt,
         (SELECT count(*) FROM monthly_payrolls) as payroll_cnt,
-        (SELECT count(*) FROM contracts) as contract_cnt,
-        (SELECT count(*) FROM quotations) as quote_cnt,
-        (SELECT count(*) FROM accounting_journal_lines) as journal_cnt,
-        (SELECT count(*) FROM warehouse_movements WHERE period = '${targetPeriod}') as whm_cnt,
+        (SELECT count(*) FROM contracts WHERE ${contractDateIso} >= '${startIso}' AND ${contractDateIso} <= '${endIso}') as contract_cnt,
+        (SELECT count(*) FROM quotations WHERE ${quoteDateIso} >= '${startIso}' AND ${quoteDateIso} <= '${endIso}') as quote_cnt,
+        (SELECT count(*) FROM accounting_journal_lines l INNER JOIN accounting_journal_entries e ON l.entry_id = e.id WHERE e.entry_date >= '${startIso}' AND e.entry_date <= '${endIso}') as journal_cnt,
+        (SELECT count(*) FROM warehouse_movements WHERE period >= '${startYm}' AND period <= '${endYm}') as whm_cnt,
         (SELECT count(*) FROM financial_initial_declarations) as init_cnt`,
     };
 
@@ -71,17 +244,22 @@ export async function computeFinancialReports(db, period) {
     const checkDone = () => {
       pending--;
       if (pending === 0) {
-        try {
-          const report = buildReportFromData(results, targetPeriod);
-          resolve(report);
-        } catch (e) {
-          reject(e);
-        }
+        prevReportPromise
+          .then((prevReport) => {
+            try {
+              const report = buildReportFromData(results, targetPeriod, prevReport);
+              resolve(report);
+            } catch (e) {
+              reject(e);
+            }
+          })
+          .catch((e) => reject(e));
       }
     };
 
     const listQueryKeys = new Set([
-      'expenses', 'journalAccounts', 'bankLoansList', 'bankLoanDrawdowns',
+      'expenses', 'journalAccounts', 'journalAccountsCumulative', 'journalAccountsAfterPeriod',
+      'bankLoansList', 'bankLoanDrawdowns',
       'cashAssetsList', 'fixedAssetsList', 'receivablesList', 'payablesList',
       'expensesList', 'goodsList', 'payrollsList', 'contractsList'
     ]);
@@ -112,7 +290,7 @@ export async function computeFinancialReports(db, period) {
   });
 }
 
-function buildReportFromData(dbData, period) {
+function buildReportFromData(dbData, period, prevReport = null) {
   const currentYear = new Date().getFullYear();
   const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
   const safePeriod = period || `${currentYear}-${currentMonth}`;
@@ -150,13 +328,143 @@ function buildReportFromData(dbData, period) {
   const dbFaIntangibleOrig = Number(dbData.intangibleAssets?.orig) || 0;
   const dbFaIntangibleRes = Number(dbData.intangibleAssets?.res) || dbFaIntangibleOrig;
 
-  // Công nợ phải thu thực tế từ SQLite
-  const dbRecRemaining = Number(dbData.receivables?.remaining) || 0;
-  const dbRecPaid = Number(dbData.receivables?.paid) || 0;
+  // Công nợ phải thu & phải trả thực tế từ SQLite (tính theo mốc thời gian của kỳ báo cáo startIso..endIso)
+  const bounds = parsePeriodBounds(safePeriod);
+  const { startIso, endIso } = bounds;
 
-  // Công nợ phải trả thực tế từ SQLite
-  const dbPayRemaining = Number(dbData.payables?.remaining) || 0;
-  const dbPayPaid = Number(dbData.payables?.paid) || 0;
+  const rawRecList = Array.isArray(dbData.receivablesList) ? dbData.receivablesList : [];
+  let periodRecContractVal = 0;
+  let cumRecContractVal = 0;
+  let cumRecPaidVal = 0;
+  let cumRecRemainingVal = 0;
+  const filteredRecList = [];
+
+  rawRecList.forEach((r) => {
+    let entries = [];
+    try {
+      entries = JSON.parse(r.entries_json || '[]');
+    } catch {
+      entries = [];
+    }
+    if (entries.length > 0) {
+      let custContractCum = 0;
+      let custPaidCum = 0;
+      entries.forEach((en) => {
+        const dIso = parseVnDateToIso(en.date);
+        const cVal = Number(en.contractValue ?? en.totalAmount ?? en.amount) || 0;
+        if (!dIso || dIso <= endIso) {
+          custContractCum += cVal;
+          if (!dIso || (dIso >= startIso && dIso <= endIso)) {
+            periodRecContractVal += cVal;
+          }
+        }
+        const payments = Array.isArray(en.payments) ? en.payments : [];
+        let paymentsAfterEnd = 0;
+        if (payments.length > 0) {
+          payments.forEach((p) => {
+            const pIso = parseVnDateToIso(p.date);
+            if (pIso && pIso > endIso) {
+              paymentsAfterEnd += Number(p.amount) || 0;
+            }
+          });
+        }
+        if (!dIso || dIso <= endIso) {
+          const entryPaidNow = Number(en.paidAmount) || 0;
+          custPaidCum += Math.max(0, entryPaidNow - paymentsAfterEnd);
+        }
+      });
+      const custRem = Math.max(0, custContractCum - custPaidCum);
+      cumRecContractVal += custContractCum;
+      cumRecPaidVal += custPaidCum;
+      cumRecRemainingVal += custRem;
+      if (custContractCum > 0 || custRem > 0) {
+        filteredRecList.push({
+          ...r,
+          contract_value: custContractCum,
+          paid_amount: custPaidCum,
+          remaining_amount: custRem,
+        });
+      }
+    } else {
+      const cVal = Number(r.contract_value) || 0;
+      const pVal = Number(r.paid_amount) || 0;
+      const remVal = Number(r.remaining_amount) || 0;
+      cumRecContractVal += cVal;
+      cumRecPaidVal += pVal;
+      cumRecRemainingVal += remVal;
+      filteredRecList.push(r);
+    }
+  });
+  filteredRecList.sort((a, b) => (Number(b.remaining_amount) || 0) - (Number(a.remaining_amount) || 0));
+
+  const dbRecRemaining = rawRecList.length > 0 ? cumRecRemainingVal : (Number(dbData.receivables?.remaining) || 0);
+  const dbRecPaid = rawRecList.length > 0 ? cumRecPaidVal : (Number(dbData.receivables?.paid) || 0);
+
+  // Công nợ phải trả thực tế từ SQLite (tính theo mốc thời gian cuối kỳ endIso)
+  const rawPayList = Array.isArray(dbData.payablesList) ? dbData.payablesList : [];
+  let cumPayTotalVal = 0;
+  let cumPayPaidVal = 0;
+  let cumPayRemainingVal = 0;
+  const filteredPayList = [];
+
+  rawPayList.forEach((p) => {
+    let entries = [];
+    try {
+      entries = JSON.parse(p.entries_json || '[]');
+    } catch {
+      entries = [];
+    }
+    if (entries.length > 0) {
+      let suppTotalCum = 0;
+      let suppPaidAfterEnd = 0;
+      entries.forEach((en) => {
+        const dIso = parseVnDateToIso(en.date);
+        const isPaymentEntry = en.type === 'payment' || en.voucherType === 'payment';
+        if (isPaymentEntry) {
+          if (dIso && dIso > endIso) {
+            suppPaidAfterEnd += Number(en.paidAmount ?? en.amount) || 0;
+          }
+        } else {
+          if (!dIso || dIso <= endIso) {
+            suppTotalCum += Number(en.totalAmount ?? en.contractValue ?? en.amount) || 0;
+          }
+          const payments = Array.isArray(en.payments) ? en.payments : [];
+          payments.forEach((payItem) => {
+            const pIso = parseVnDateToIso(payItem.date);
+            if (pIso && pIso > endIso) {
+              suppPaidAfterEnd += Number(payItem.amount) || 0;
+            }
+          });
+        }
+      });
+      const rowPaidTotal = Number(p.paid_amount) || 0;
+      const suppPaidCum = Math.min(suppTotalCum, Math.max(0, rowPaidTotal - suppPaidAfterEnd));
+      const suppRem = Math.max(0, suppTotalCum - suppPaidCum);
+      cumPayTotalVal += suppTotalCum;
+      cumPayPaidVal += suppPaidCum;
+      cumPayRemainingVal += suppRem;
+      if (suppTotalCum > 0 || suppRem > 0) {
+        filteredPayList.push({
+          ...p,
+          total_amount: suppTotalCum,
+          paid_amount: suppPaidCum,
+          remaining_amount: suppRem,
+        });
+      }
+    } else {
+      const tVal = Number(p.total_amount) || 0;
+      const pVal = Number(p.paid_amount) || 0;
+      const remVal = Number(p.remaining_amount) || 0;
+      cumPayTotalVal += tVal;
+      cumPayPaidVal += pVal;
+      cumPayRemainingVal += remVal;
+      filteredPayList.push(p);
+    }
+  });
+  filteredPayList.sort((a, b) => (Number(b.remaining_amount) || 0) - (Number(a.remaining_amount) || 0));
+
+  const dbPayRemaining = rawPayList.length > 0 ? cumPayRemainingVal : (Number(dbData.payables?.remaining) || 0);
+  const dbPayPaid = rawPayList.length > 0 ? cumPayPaidVal : (Number(dbData.payables?.paid) || 0);
 
   // Nợ vay ngân hàng thực tế từ SQLite bank_loans
   const rawLoansList = Array.isArray(dbData.bankLoansList) ? dbData.bankLoansList : [];
@@ -241,7 +549,7 @@ function buildReportFromData(dbData, period) {
     }
   }
 
-  // Phân tích sổ nhật ký chung accounting_journal_lines
+  // Phân tích sổ nhật ký chung accounting_journal_lines (trong kỳ và lũy kế đến cuối kỳ)
   const journalMap = {};
   if (Array.isArray(dbData.journalAccounts)) {
     dbData.journalAccounts.forEach((r) => {
@@ -254,19 +562,46 @@ function buildReportFromData(dbData, period) {
     });
   }
 
-  // Dòng tiền & Bút toán từ Sổ nhật ký chung:
+  const journalCumMap = {};
+  if (Array.isArray(dbData.journalAccountsCumulative)) {
+    dbData.journalAccountsCumulative.forEach((r) => {
+      const code = String(r.account_code || '').trim();
+      const type = String(r.type || '').toUpperCase();
+      const amt = Number(r.amt) || 0;
+      if (!journalCumMap[code]) journalCumMap[code] = { debit: 0, credit: 0 };
+      if (type === 'DEBIT') journalCumMap[code].debit += amt;
+      if (type === 'CREDIT') journalCumMap[code].credit += amt;
+    });
+  }
+
+  const journalAfterMap = {};
+  if (Array.isArray(dbData.journalAccountsAfterPeriod)) {
+    dbData.journalAccountsAfterPeriod.forEach((r) => {
+      const code = String(r.account_code || '').trim();
+      const type = String(r.type || '').toUpperCase();
+      const amt = Number(r.amt) || 0;
+      if (!journalAfterMap[code]) journalAfterMap[code] = { debit: 0, credit: 0 };
+      if (type === 'DEBIT') journalAfterMap[code].debit += amt;
+      if (type === 'CREDIT') journalAfterMap[code].credit += amt;
+    });
+  }
+
+  // Dòng tiền & Bút toán từ Sổ nhật ký chung (trong kỳ cho B02/B03 và lũy kế cho B01):
   const cash111Flow = (journalMap['1111']?.debit || 0) - (journalMap['1111']?.credit || 0);
   const bank112Flow = (journalMap['1121']?.debit || 0) - (journalMap['1121']?.credit || 0);
-  const advance141Flow = (journalMap['141']?.debit || 0) - (journalMap['141']?.credit || 0);
-  const vat1331Debit = journalMap['1331']?.debit || 0;
-  const vat3331Credit = journalMap['3331']?.credit || 0;
-  const material152Flow = ((journalMap['1521']?.debit || 0) + (journalMap['1522']?.debit || 0)) - ((journalMap['1521']?.credit || 0) + (journalMap['1522']?.credit || 0));
+  const cash111AfterFlow = (journalAfterMap['1111']?.debit || 0) - (journalAfterMap['1111']?.credit || 0);
+  const bank112AfterFlow = (journalAfterMap['1121']?.debit || 0) - (journalAfterMap['1121']?.credit || 0);
+
+  const advance141Flow = (journalCumMap['141']?.debit || 0) - (journalCumMap['141']?.credit || 0);
+  const vat1331Debit = journalCumMap['1331']?.debit || 0;
+  const vat3331Credit = journalCumMap['3331']?.credit || 0;
+  const material152Flow = ((journalCumMap['1521']?.debit || 0) + (journalCumMap['1522']?.debit || 0)) - ((journalCumMap['1521']?.credit || 0) + (journalCumMap['1522']?.credit || 0));
   const directProdExpenseJournal = Math.round((journalMap['632']?.debit || 0) + (journalMap['621']?.debit || 0) + (journalMap['622']?.debit || 0) + (journalMap['627']?.debit || 0));
   const adminExpenseJournal = Math.round(journalMap['642']?.debit || 0);
-  const payables331Flow = Math.round((journalMap['331']?.credit || 0) - (journalMap['331']?.debit || 0));
-  const journal214Credit = Math.round((journalMap['214']?.credit || 0) + (journalMap['2141']?.credit || 0));
-  const journal334Balance = Math.round(Math.max(0, (journalMap['334']?.credit || 0) - (journalMap['334']?.debit || 0)));
-  const journal338Balance = Math.round(Math.max(0, (journalMap['338']?.credit || 0) - (journalMap['338']?.debit || 0)));
+  const payables331Flow = Math.round((journalCumMap['331']?.credit || 0) - (journalCumMap['331']?.debit || 0));
+  const journal214Credit = Math.round((journalCumMap['214']?.credit || 0) + (journalCumMap['2141']?.credit || 0));
+  const journal334Balance = Math.round(Math.max(0, (journalCumMap['334']?.credit || 0) - (journalCumMap['334']?.debit || 0)));
+  const journal338Balance = Math.round(Math.max(0, (journalCumMap['338']?.credit || 0) - (journalCumMap['338']?.debit || 0)));
 
   // Dữ liệu bảng lương nhân sự monthly_payrolls
   const payrollNet = Number(dbData.payrolls?.net_salary) || 0;
@@ -276,21 +611,39 @@ function buildReportFromData(dbData, period) {
   const payrollTax = Number(dbData.payrolls?.tax_deduction) || 0;
   const payrollAdv = Number(dbData.payrolls?.advances) || 0;
 
-  // Doanh thu thực tế phát sinh từ các bảng trong CSDL:
+  // Doanh thu thực tế phát sinh trong kỳ từ Sổ nhật ký chung (TK 511, 5111, 5112):
+  const journal511Credit = Math.round(
+    (journalMap['511']?.credit || 0) +
+    (journalMap['5111']?.credit || 0) +
+    (journalMap['5112']?.credit || 0)
+  );
+  const journal521Debit = Math.round(
+    (journalMap['521']?.debit || 0) +
+    (journalMap['5211']?.debit || 0) +
+    (journalMap['5212']?.debit || 0)
+  );
   const dbContractRevenue = Number(dbData.contracts?.contract_val) || 0;
   const dbQuotationRevenue = Number(dbData.quotations?.rev) || 0;
-  const dbJournalRevenue = Number(dbData.journalRevenue?.rev) || 0;
-  const dbReceivableRevenue = Number(dbData.receivables?.contract_val) || 0;
-  const dbActualRevenue = Math.max(dbContractRevenue, dbQuotationRevenue, dbJournalRevenue, dbReceivableRevenue);
+  const dbJournalRevenue = journal511Credit || Number(dbData.journalRevenue?.rev) || 0;
+  const dbReceivableRevenue = rawRecList.length > 0 ? periodRecContractVal : (Number(dbData.receivables?.contract_val) || 0);
+  const dbSaleOrdersRevenue = Number(dbData.saleOrdersRevenue?.total_sales) || 0;
+  const dbActualRevenue = dbJournalRevenue > 0
+    ? dbJournalRevenue
+    : Math.max(
+        dbContractRevenue,
+        dbQuotationRevenue,
+        dbReceivableRevenue,
+        dbSaleOrdersRevenue
+      );
 
   // 2. KHÂU 1: BÚT TOÁN KẾT CHUYỂN DOANH THU & CHI PHÍ -> XÁC ĐỊNH LỢI NHUẬN (B02-DN)
   const baseRevenue = dbActualRevenue;
   const prevRevenue = 0;
 
-  const salesDiscounts = 0;
+  const salesDiscounts = journal521Debit;
   const prevSalesDiscounts = 0;
 
-  const netRevenue = baseRevenue - salesDiscounts; // Mã 10
+  const netRevenue = Math.max(0, baseRevenue - salesDiscounts); // Mã 10
   const prevNetRevenue = 0;
 
   const expAdmin = (expMap['administrative'] || expMap['admin'] || 0);
@@ -298,8 +651,14 @@ function buildReportFromData(dbData, period) {
   const expSales = (expMap['sales'] || 0);
   const expProduction = (expMap['production'] || 0);
 
-  // Giá vốn hàng bán (COGS): Chi phí giá vốn xuất kho & sản xuất trực tiếp từ CSDL (TK 632, 621, 622, 627 / financial_expenses)
-  const cogs = directProdExpenseJournal > 0 ? directProdExpenseJournal : expProduction; // Mã 11
+  // Giá vốn hàng bán (COGS): Đồng bộ trực tiếp từ Sổ nhật ký chung (TK 632 + TK 621 + TK 622 + TK 627)
+  const dbStockExportCogs = Math.round(Number(dbData.stockExportCogs?.export_cogs) || 0);
+  const cogs =
+    directProdExpenseJournal > 0
+      ? directProdExpenseJournal
+      : dbStockExportCogs > 0
+      ? dbStockExportCogs
+      : expProduction; // Mã 11
   const prevCogs = 0;
 
   const grossProfit = netRevenue - cogs; // Mã 20
@@ -446,9 +805,17 @@ function buildReportFromData(dbData, period) {
   const totalEquity = ownerEquityCapital + developmentFund + totalRetainedEarnings; // Mã 400
 
   // Nợ phải trả (Mã 300)
-  // Tích hợp dữ liệu từ Khai báo ban đầu + Bảng debt_payables thực tế + Phát sinh Sổ nhật ký chung TK 331, TK 3331:
+  // Đồng bộ trực tiếp từ Số dư đầu kỳ TK 331 + Phát sinh lũy kế Sổ nhật ký chung TK 331 đến cuối kỳ báo cáo:
+  const hasPayablesJournal = Boolean(journalCumMap['331']);
+  const journal331Closing = Math.max(0, Math.round(initPayablesToSuppliers + payables331Flow));
   const hasPayablesDb = dbData.tableCounts?.pay_cnt !== undefined && dbData.tableCounts?.pay_cnt !== null;
-  const payablesBase = hasPayablesDb ? dbPayRemaining : initPayablesToSuppliers;
+  const payablesBase = endIso < '2026-01-01'
+    ? initPayablesToSuppliers
+    : hasPayablesJournal
+      ? journal331Closing
+      : hasPayablesDb
+        ? dbPayRemaining
+        : initPayablesToSuppliers;
   const payablesToSuppliers = Math.max(0, payablesBase); // Mã 311
   const dbCustPrepay = Math.max(
     Number(dbData.customerPrepaymentsDb?.overpayment) || 0,
@@ -502,18 +869,35 @@ function buildReportFromData(dbData, period) {
     ? Number(dbData.cashAssets.term_balance) 
     : initShortTermInvestments;
 
-  // Tiền mặt tại quỹ: Liên kết trực tiếp từ cash_and_bank_assets (hoặc đầu kỳ + phát sinh TK 1111)
-  const cashInHand = dbCashBal > 0 ? dbCashBal : Math.max(0, initCash + cash111Flow); // Mã 111
+  // Tiền mặt tại quỹ: Liên kết trực tiếp từ đầu kỳ + phát sinh lũy kế TK 1111 đến cuối kỳ báo cáo
+  const cash111CumFlow = Math.round((journalCumMap['1111']?.debit || 0) - (journalCumMap['1111']?.credit || 0));
+  const bank112CumFlow = Math.round((journalCumMap['1121']?.debit || 0) - (journalCumMap['1121']?.credit || 0));
+  const hasCumCashJournal = (journalCumMap['1111'] || journalCumMap['1121']);
 
-  // Tiền gửi ngân hàng: Liên kết trực tiếp từ cash_and_bank_assets (hoặc đầu kỳ + phát sinh TK 1121)
-  const bankDeposits = dbBankBal > 0 ? dbBankBal : Math.max(0, initBank + bank112Flow); // Mã 112
+  const cashInHand = endIso < '2026-01-01'
+    ? initCash
+    : Math.max(0, Math.round(initCash + cash111CumFlow)); // Mã 111
+
+  // Tiền gửi ngân hàng: Liên kết trực tiếp từ đầu kỳ + phát sinh lũy kế TK 1121 đến cuối kỳ báo cáo
+  const bankDeposits = endIso < '2026-01-01'
+    ? initBank
+    : Math.max(0, Math.round(initBank + bank112CumFlow)); // Mã 112
   const totalCashAndEquivalents = cashInHand + bankDeposits; // Mã 110
 
   const shortTermInvestments = dbTermBal; // Mã 120, 121
 
-  // Phải thu ngắn hạn của khách hàng: Tích hợp 100% từ bảng debt_receivables trong SQLite
+  // Phải thu ngắn hạn của khách hàng: Đồng bộ trực tiếp từ Số dư đầu kỳ TK 131 + Phát sinh lũy kế Sổ nhật ký chung TK 131 đến cuối kỳ báo cáo
+  const receivables131Flow = Math.round((journalCumMap['131']?.debit || 0) - (journalCumMap['131']?.credit || 0));
+  const hasReceivablesJournal = Boolean(journalCumMap['131']);
+  const journal131Closing = Math.max(0, Math.round(initRec + receivables131Flow));
   const hasReceivablesDb = dbData.tableCounts?.rec_cnt !== undefined && dbData.tableCounts?.rec_cnt !== null;
-  const shortTermReceivables = hasReceivablesDb ? dbRecRemaining : initRec; // Mã 131
+  const shortTermReceivables = endIso < '2026-01-01'
+    ? initRec
+    : hasReceivablesJournal
+      ? journal131Closing
+      : hasReceivablesDb
+        ? dbRecRemaining
+        : initRec; // Mã 131
   const dbSuppPrepay = Math.max(
     Number(dbData.supplierPrepayments?.overpayment) || 0,
     Number(dbData.supplierPrepayments?.adv_voucher) || 0
@@ -524,11 +908,20 @@ function buildReportFromData(dbData, period) {
   const otherShortTermReceivables = Math.max(0, initOtherShortTermReceivables + advance141Flow); // Mã 136
   const totalShortTermReceivables = shortTermReceivables + prepaymentsToSuppliers + otherShortTermReceivables; // Mã 130
 
-  // Hàng tồn kho: Tự động liên kết bảng goods (InventoryItem) và warehouse_movements
+  // Hàng tồn kho: Tự động liên kết bảng goods (InventoryItem) và warehouse_movements (điều chỉnh xuất nhập kho sau cuối kỳ báo cáo)
   const dbWarehouseClosing = Number(dbData.warehouseMovements?.closing_val) || 0;
   const dbGoodsVal = Number(dbData.inventoryFromGoods?.inv_val) || 0;
+  const stockImportAfter = Math.round(Number(dbData.stockAfterPeriod?.import_after) || 0);
+  const stockExportAfter = Math.round(Number(dbData.stockAfterPeriod?.export_after) || 0);
+  const adjustedGoodsVal = endIso < '2026-01-01'
+    ? initInventoryGross
+    : Math.max(0, Math.round(dbGoodsVal - stockImportAfter + stockExportAfter));
   const isInventoryFromDb = dbWarehouseClosing > 0 || dbGoodsVal > 0;
-  const baseInventoryGross = dbGoodsVal > 0 ? dbGoodsVal : (dbWarehouseClosing > 0 ? dbWarehouseClosing : (initInventoryGross + material152Flow));
+  const baseInventoryGross = dbWarehouseClosing > 0
+    ? dbWarehouseClosing
+    : dbGoodsVal > 0
+      ? adjustedGoodsVal
+      : (initInventoryGross + material152Flow);
   const inventoryGross = baseInventoryGross; // Mã 141
   const inventoryProvision = initInventoryProvision; // Mã 149
   const totalInventory = inventoryGross + inventoryProvision; // Mã 140
@@ -682,7 +1075,6 @@ function buildReportFromData(dbData, period) {
   };
 
   // 2. Công nợ phải thu khách hàng (debt_receivables)
-  const rawRecList = Array.isArray(dbData.receivablesList) ? dbData.receivablesList : [];
   const receivablesBreakdown = {
     type: 'receivables',
     title: 'Công nợ phải thu của khách hàng',
@@ -691,11 +1083,11 @@ function buildReportFromData(dbData, period) {
     totalLabel: 'Tổng công nợ phải thu kỳ này:',
     totalAmount: shortTermReceivables,
     stats: [
-      { label: 'Tổng giá trị hợp đồng:', value: formatVND(dbData.receivables?.contract_val || shortTermReceivables), color: '#0284c7' },
-      { label: 'Đã thu hồi được:', value: formatVND(dbData.receivables?.paid || 0), color: '#059669' },
+      { label: 'Tổng giá trị hợp đồng:', value: formatVND(cumRecContractVal || dbData.receivables?.contract_val || shortTermReceivables), color: '#0284c7' },
+      { label: 'Đã thu hồi được:', value: formatVND(dbRecPaid || 0), color: '#059669' },
     ],
     hint: 'Để theo dõi chi tiết công nợ từng khách hàng, lập kế hoạch thu hồi nợ hoặc xuất biên bản đối chiếu, vui lòng truy cập phân hệ Quản lý công nợ và chi phí → Bước 1: Phải thu khách hàng.',
-    items: rawRecList.map((r) => ({
+    items: filteredRecList.map((r) => ({
       id: r.id,
       title: r.customer_name,
       amount: Number(r.remaining_amount) || 0,
@@ -710,7 +1102,6 @@ function buildReportFromData(dbData, period) {
   };
 
   // 3. Công nợ phải trả nhà cung cấp (debt_payables)
-  const rawPayList = Array.isArray(dbData.payablesList) ? dbData.payablesList : [];
   const payablesBreakdown = {
     type: 'payables',
     title: 'Công nợ phải trả người bán ngắn hạn',
@@ -719,11 +1110,11 @@ function buildReportFromData(dbData, period) {
     totalLabel: 'Tổng nợ phải trả nhà cung cấp:',
     totalAmount: payablesToSuppliers,
     stats: [
-      { label: 'Tổng tiền mua vật tư:', value: formatVND(dbData.payables?.total || payablesToSuppliers), color: '#0369a1' },
-      { label: 'Đã thanh toán:', value: formatVND(dbData.payables?.paid || 0), color: '#059669' },
+      { label: 'Tổng tiền mua vật tư:', value: formatVND(cumPayTotalVal || dbData.payables?.total || payablesToSuppliers), color: '#0369a1' },
+      { label: 'Đã thanh toán:', value: formatVND(dbPayPaid || 0), color: '#059669' },
     ],
     hint: 'Để quản lý lịch thanh toán nhà cung cấp, phê duyệt lệnh chi hoặc theo dõi hóa đơn đầu vào, vui lòng truy cập phân hệ Quản lý công nợ và chi phí → Bước 2: Phải trả nhà cung cấp.',
-    items: rawPayList.map((p) => ({
+    items: filteredPayList.map((p) => ({
       id: p.id,
       title: p.supplier_name,
       amount: Number(p.remaining_amount) || 0,
@@ -1278,12 +1669,32 @@ function buildReportFromData(dbData, period) {
   ];
 
   // 6. DANH SÁCH DÒNG BÁO CÁO LƯU CHUYỂN TIỀN TỆ (B03 - DN)
-  const cashInflowSales = baseRevenue;
-  const cashOutflowSuppliers = -cogs;
+  // Đồng bộ trực tiếp với dòng tiền thực thu/chi trên Sổ nhật ký chung (TK 1111, TK 1121) & Biểu đồ Dòng tiền Tổng quan Tài chính - Kế toán
+  const actualCashInTotal = Math.round((journalMap['1111']?.debit || 0) + (journalMap['1121']?.debit || 0));
+  const actualCashOutTotal = Math.round((journalMap['1111']?.credit || 0) + (journalMap['1121']?.credit || 0));
+  const hasActualCashJournal = actualCashInTotal > 0 || actualCashOutTotal > 0;
+
+  // Tiền thu từ đi vay ngân hàng trong kỳ (TK 341 Credit đối ứng tiền vào)
+  const actualLoanInflow = Math.round(journalMap['341']?.credit || 0);
+  // Tiền thu từ bán hàng, thu hồi nợ khách hàng và doanh thu khác (Tổng tiền vào trừ tiền giải ngân vay và lãi tiền gửi)
+  const actualSalesCashIn = Math.max(0, actualCashInTotal - actualLoanInflow - totalDepositInterestForPeriod);
+
+  // Tiền chi khác cho HĐKD (chi tạm ứng TK 141, chi phí quản lý/bán hàng trực tiếp bằng tiền)
+  const actualOtherOpsCashOut = Math.round(
+    (journalMap['141']?.debit || 0) + (expSales + expAdmin)
+  );
+  // Tiền chi trả nhà cung cấp (Tổng tiền ra trừ các khoản chi lương, lãi vay, trả gốc vay và chi khác)
+  const actualSuppliersCashOut = Math.max(
+    0,
+    actualCashOutTotal - payrollNet - totalLoanPaidPrincipal - actualOtherOpsCashOut
+  );
+
+  const cashInflowSales = hasActualCashJournal ? actualSalesCashIn : baseRevenue;
+  const cashOutflowSuppliers = hasActualCashJournal ? -actualSuppliersCashOut : -cogs;
   const cashOutflowEmployees = -payrollNet;
-  const cashOutflowInterest = -interestExpense;
-  const cashOutflowTax = -incomeTax;
-  const cashOutflowOther = -salesExpense - adminExpense;
+  const cashOutflowInterest = hasActualCashJournal ? 0 : -interestExpense;
+  const cashOutflowTax = hasActualCashJournal ? 0 : -incomeTax;
+  const cashOutflowOther = hasActualCashJournal ? -actualOtherOpsCashOut : (-salesExpense - adminExpense);
   const cashFromOps = cashInflowSales + cashOutflowSuppliers + cashOutflowEmployees + cashOutflowInterest + cashOutflowTax + cashOutflowOther;
 
   const cashOutflowCapEx = 0;
@@ -1291,13 +1702,13 @@ function buildReportFromData(dbData, period) {
   const cashInflowInterest = totalDepositInterestForPeriod;
   const cashFromInvest = cashOutflowCapEx + cashInflowAssetLiquidation + cashInflowInterest;
 
-  const cashInflowLoan = 0;
+  const cashInflowLoan = hasActualCashJournal ? actualLoanInflow : 0;
   const cashOutflowLoanRepay = -totalLoanPaidPrincipal;
   const cashFromFin = cashInflowLoan + cashOutflowLoanRepay;
 
   const netCashFlow = cashFromOps + cashFromInvest + cashFromFin;
-  const openingCash = initCash + initBank;
-  const closingCash = openingCash + netCashFlow;
+  const openingCash = Math.max(0, totalCashAndEquivalents - netCashFlow);
+  const closingCash = totalCashAndEquivalents;
 
   const cashFlowRows = [
     { code: 'I', name: 'I. LƯU CHUYỂN TIỀN TỪ HOẠT ĐỘNG KINH DOANH', note: '', closing: cashFromOps, opening: 0, isBold: true, isHeader: true, level: 0 },
@@ -1456,32 +1867,36 @@ function buildReportFromData(dbData, period) {
   let grossMarginStatus = 'Chưa có dữ liệu';
   if (hasRevenue) {
     const val = ((grossProfit / netRevenue) * 100).toFixed(1);
+    const numVal = Number(val);
     grossMarginVal = `${val}%`;
-    grossMarginStatus = Number(val) >= 28 ? 'Cao' : 'Thấp';
+    grossMarginStatus = numVal >= 28 ? 'Cao' : numVal >= 15 ? 'Đạt chuẩn' : numVal >= 0 ? 'Thấp' : 'Thua lỗ';
   }
 
   let netMarginVal = '-';
   let netMarginStatus = 'Chưa có dữ liệu';
   if (hasRevenue) {
     const val = ((netProfit / netRevenue) * 100).toFixed(1);
+    const numVal = Number(val);
     netMarginVal = `${val}%`;
-    netMarginStatus = Number(val) >= 10 ? 'Vượt trội' : 'Trung bình';
+    netMarginStatus = numVal >= 15 ? 'Vượt trội' : numVal >= 10 ? 'Tốt' : numVal >= 0 ? 'Trung bình' : 'Thua lỗ';
   }
 
   let roaVal = '-';
   let roaStatus = 'Chưa có dữ liệu';
   if (hasAssets && hasRevenue) {
     const val = ((netProfit / finalTotalAssets) * 100).toFixed(1);
+    const numVal = Number(val);
     roaVal = `${val}%`;
-    roaStatus = Number(val) >= 7 ? 'Tốt' : 'Thấp';
+    roaStatus = numVal >= 7 ? 'Tốt' : numVal >= 0 ? 'Thấp' : 'Thua lỗ';
   }
 
   let roeVal = '-';
   let roeStatus = 'Chưa có dữ liệu';
   if (hasEquity && hasRevenue) {
     const val = ((netProfit / balancedEquity) * 100).toFixed(1);
+    const numVal = Number(val);
     roeVal = `${val}%`;
-    roeStatus = Number(val) >= 12 ? 'Xuất sắc' : 'Đạt';
+    roeStatus = numVal >= 12 ? 'Xuất sắc' : numVal >= 7 ? 'Đạt' : numVal >= 0 ? 'Thấp' : 'Thua lỗ';
   }
 
   const ratioCategories = [
@@ -1524,6 +1939,46 @@ function buildReportFromData(dbData, period) {
     },
   ];
 
+  // Đồng bộ cột "SỐ ĐẦU KỲ / KỲ TRƯỚC" từ số liệu cuối kỳ trước (nếu kỳ trước có phát sinh dữ liệu)
+  if (prevReport) {
+    const prevBsMap = {};
+    if (Array.isArray(prevReport.balanceSheet)) {
+      prevReport.balanceSheet.forEach((r) => {
+        prevBsMap[r.code] = r.closing;
+      });
+      const hasPrevBsActivity = (prevBsMap['131'] || 0) > 0 || (prevBsMap['311'] || 0) > 0 || (prevReport.summaryCards?.netRevenue || 0) > 0;
+      if (hasPrevBsActivity) {
+        balanceSheetRows.forEach((row) => {
+          if (prevBsMap[row.code] !== undefined) {
+            row.opening = prevBsMap[row.code];
+          }
+        });
+      }
+    }
+    if (Array.isArray(prevReport.incomeStatement)) {
+      const prevIsMap = {};
+      prevReport.incomeStatement.forEach((r) => {
+        prevIsMap[r.code] = r.closing;
+      });
+      incomeStatementRows.forEach((row) => {
+        if (prevIsMap[row.code] !== undefined) {
+          row.opening = prevIsMap[row.code];
+        }
+      });
+    }
+    if (Array.isArray(prevReport.cashFlow)) {
+      const prevCfMap = {};
+      prevReport.cashFlow.forEach((r) => {
+        prevCfMap[r.code] = r.closing;
+      });
+      cashFlowRows.forEach((row) => {
+        if (prevCfMap[row.code] !== undefined) {
+          row.opening = prevCfMap[row.code];
+        }
+      });
+    }
+  }
+
   // Tính tỷ lệ tăng trưởng thực tế so với kỳ trước / đầu kỳ
   const calcGrowthRate = (curr, prev) => {
     if (!prev || prev <= 0 || !curr || curr <= 0) return '0.0%';
@@ -1531,9 +1986,13 @@ function buildReportFromData(dbData, period) {
     return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
   };
 
-  const totalAssetsGrowth = calcGrowthRate(finalTotalAssets, openingTotalAssets);
-  const netRevenueGrowth = calcGrowthRate(netRevenue, prevNetRevenue);
-  const netProfitGrowth = calcGrowthRate(netProfit, prevNetProfit);
+  const effectivePrevAssets = prevReport?.summaryCards?.totalAssets || openingTotalAssets;
+  const effectivePrevRev = prevReport?.summaryCards?.netRevenue || prevNetRevenue;
+  const effectivePrevProfit = prevReport?.summaryCards?.netProfit || prevNetProfit;
+
+  const totalAssetsGrowth = calcGrowthRate(finalTotalAssets, effectivePrevAssets);
+  const netRevenueGrowth = calcGrowthRate(netRevenue, effectivePrevRev);
+  const netProfitGrowth = calcGrowthRate(netProfit, effectivePrevProfit);
 
   return {
     period,

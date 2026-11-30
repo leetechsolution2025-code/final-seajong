@@ -3,7 +3,10 @@ import sqlite3 from 'sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { computeFinancialReports } from '../services/financialReportEngine.js';
+async function computeFinancialReportsDynamic(targetDb, period) {
+  const mod = await import(`../services/financialReportEngine.js?t=${Date.now()}`);
+  return mod.computeFinancialReports(targetDb, period);
+}
 
 async function syncAllSubledgersToJournal(targetDb) {
   const mod = await import(`../services/journalSyncService.js?t=${Date.now()}`);
@@ -436,7 +439,7 @@ router.delete('/api/finance/assets/:id', (req, res) => {
 router.get('/api/finance/reports', async (req, res) => {
   try {
     const period = req.query.period || getCurrentDefaultPeriod();
-    const report = await computeFinancialReports(db, period);
+    const report = await computeFinancialReportsDynamic(db, period);
     res.json(report);
   } catch (err) {
     console.error('Error computing financial report:', err);
@@ -448,7 +451,7 @@ router.get('/api/finance/reports', async (req, res) => {
 router.post('/api/finance/reports/close-period', async (req, res) => {
   try {
     const period = req.body.period || getCurrentDefaultPeriod();
-    const report = await computeFinancialReports(db, period);
+    const report = await computeFinancialReportsDynamic(db, period);
     const entryCode = `KC-${period.replace('-', '')}`;
     const description = `Bút toán kết chuyển doanh thu, chi phí xác định kết quả kinh doanh kỳ ${report.periodLabel}`;
 
@@ -5054,10 +5057,12 @@ router.get('/api/finance/cashflow-chart', (req, res) => {
     SELECT e.entry_date, l.account_code, l.type, l.amount
     FROM accounting_journal_lines l
     INNER JOIN accounting_journal_entries e ON l.entry_id = e.id
-    WHERE l.account_code IN ('1111', '1121')
+    WHERE l.account_code IN ('1111', '1121', '131')
   `;
 
-  db.all(journalSql, [], (jErr, jRows) => {
+  db.all(journalSql, [], (jErr, allJRows) => {
+    const jRows = (allJRows || []).filter((r) => r.account_code === '1111' || r.account_code === '1121');
+    const j131Rows = (allJRows || []).filter((r) => r.account_code === '131');
     db.all('SELECT voucher_type, date, amount FROM financial_vouchers', (vErr, vRows) => {
       db.all('SELECT type, balance FROM cash_and_bank_assets WHERE status = "active"', (bErr, bRows) => {
         db.all(
@@ -5128,19 +5133,29 @@ router.get('/api/finance/cashflow-chart', (req, res) => {
                       const hasActivity = inFlowRaw > 0 || outFlowRaw > 0 || (cfg.monthNum >= 7 && cfg.monthNum <= currentActualMonth);
                       const netBalRaw = hasActivity ? runningBalance : 0;
 
-                      // Tính Công nợ phải thu phát sinh và đã thu trong tháng
+                      // Tính Công nợ phải thu phát sinh và đã thu trong tháng trực tiếp từ Sổ nhật ký chung (TK 131)
                       let debtInvoiced = 0;
                       let debtCollected = 0;
-                      (debtRows || []).forEach((d) => {
-                        const dt = new Date(Number(d.createdAt || d.dueDate));
-                        if (!isNaN(dt.getTime())) {
-                          const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-                          if (ym === cfg.isoPrefix) {
-                            debtInvoiced += Number(d.amount) || 0;
-                            debtCollected += Number(d.paidAmount) || 0;
-                          }
+                      (j131Rows || []).forEach((row) => {
+                        const eDate = String(row.entry_date || '');
+                        if (eDate.startsWith(cfg.isoPrefix) || eDate.includes(cfg.key)) {
+                          const amt = Number(row.amount) || 0;
+                          if (row.type === 'DEBIT') debtInvoiced += amt;
+                          else if (row.type === 'CREDIT') debtCollected += amt;
                         }
                       });
+                      if (debtInvoiced === 0 && debtCollected === 0) {
+                        (debtRows || []).forEach((d) => {
+                          const dt = new Date(Number(d.createdAt || d.dueDate));
+                          if (!isNaN(dt.getTime())) {
+                            const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+                            if (ym === cfg.isoPrefix) {
+                              debtInvoiced += Number(d.amount) || 0;
+                              debtCollected += Number(d.paidAmount) || 0;
+                            }
+                          }
+                        });
+                      }
                       debtInvoiced = Math.round(debtInvoiced);
                       debtCollected = Math.round(debtCollected);
                       const debtNetRemain = Math.max(0, debtInvoiced - debtCollected);

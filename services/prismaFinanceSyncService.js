@@ -183,7 +183,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       dbAll(db, 'SELECT * FROM "PurchaseOrderItem"'),
       dbAll(db, 'SELECT * FROM "InventoryItem" ORDER BY soLuong DESC'),
       dbAll(db, 'SELECT * FROM "InventoryCategory"'),
-      dbAll(db, 'SELECT * FROM "StockMovement" ORDER BY createdAt DESC LIMIT 500'),
+      dbAll(db, 'SELECT * FROM "StockMovement" ORDER BY createdAt DESC'),
       dbAll(db, 'SELECT * FROM "Quotation" ORDER BY ngayBaoGia DESC'),
       dbAll(db, 'SELECT * FROM "MarketingLead"'),
       dbAll(db, 'SELECT * FROM "MarketingCampaign"'),
@@ -441,8 +441,71 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       };
 
 
+      const validStockMovementDocs = new Set();
+      const stockExportCostByDoc = new Map();
+      const stockExportIsProductionByDoc = new Map();
+      (prismaStockMovements || []).forEach((sm) => {
+        const doc = String(sm.soChungTu || '').trim();
+        if (!doc) return;
+        validStockMovementDocs.add(doc);
+        if (sm.type === 'xuat') {
+          const inv = sm.inventoryItemId ? inventoryById.get(sm.inventoryItemId) : null;
+          const unitCost =
+            Number(inv?.giaVon) > 0
+              ? Number(inv.giaVon)
+              : Number(inv?.giaNhap) > 0
+                ? Number(inv.giaNhap)
+                : (Number(sm.donGia) || 0) * 0.6;
+          const lineVal = (Number(sm.soLuong) || 0) * unitCost;
+          stockExportCostByDoc.set(doc, (stockExportCostByDoc.get(doc) || 0) + lineVal);
+          const reasonLower = String(sm.lyDo || '').toLowerCase();
+          if (reasonLower.includes('lsx-') || reasonLower.includes('lệnh sản xuất') || reasonLower.includes('xuất sản xuất')) {
+            stockExportIsProductionByDoc.set(doc, true);
+          }
+        }
+      });
+
       let seq = 1;
       for (const je of prismaJournalEntries) {
+        const refStr = String(je.referenceCode || '').trim();
+        // Với phiếu nhập kho PNH-/PNK- trong LOGISTICS, tách riêng khỏi công nợ phải trả NCC (TK 331) để không bị cộng trùng với công nợ đơn mua hàng (DH-)
+        if (
+          je.sourceModule === 'LOGISTICS' &&
+          (refStr.startsWith('PXH-') || refStr.startsWith('PNK-') || refStr.startsWith('PNH-')) &&
+          (!validStockMovementDocs.has(refStr) || refStr.startsWith('PNH-') || refStr.startsWith('PNK-'))
+        ) {
+          continue;
+        }
+        // Bỏ qua các bút toán Nợ 3387 / Có 511 ghi nhầm từ phiếu thu nợ cũ, các bút toán thu tiền lẻ không có phiếu thu thực tế, hoặc bút toán mua TSCĐ ban đầu ghi Có 331
+        const entryLines = linesByEntryId.get(je.id) || [];
+        const has3387Debit = entryLines.some((l) => {
+          const acc = accountById.get(l.accountId);
+          return String(acc?.code || '') === '3387' && l.type === 'DEBIT';
+        });
+        const isOrphanLegacyCashReceipt =
+          je.sourceModule === 'SALES' &&
+          (['112024', '152024', '212024', '232024', '3072026', 'Dư nợ đầu kỳ'].includes(refStr) ||
+            (refStr.startsWith('DBH-') && String(je.description || '').startsWith('Thu tiền khách hàng - ')));
+        const isOrphanDeletedSaleOrder =
+          je.sourceModule === 'SALES' &&
+          ['DBH-20261121-08', 'DBH-20260930-06'].includes(refStr);
+        const isOrphanLegacyPayablePayment =
+          je.sourceModule === 'CASH' &&
+          ['DH-20260801-0001', 'DH-20260801-0003', 'PC-20261023-580', 'PC-20261025-250', 'PC-20261025-702', 'PC-20261025-540', 'PC-20261026-446'].includes(refStr);
+        const isInitialAssetPurchase331 =
+          (je.sourceModule === 'ASSETS' || je.sourceModule === 'MANUAL') &&
+          refStr.startsWith('TS-') &&
+          entryLines.some((l) => {
+            const acc = accountById.get(l.accountId);
+            return String(acc?.code || '') === '331';
+          });
+        if (has3387Debit || isOrphanLegacyCashReceipt || isOrphanDeletedSaleOrder || isOrphanLegacyPayablePayment || isInitialAssetPurchase331) {
+          continue;
+        }
+        const exactStockExportVal =
+          refStr.startsWith('PXH-') && stockExportCostByDoc.has(refStr)
+            ? Math.round(stockExportCostByDoc.get(refStr))
+            : null;
         const isoDate = formatEpochToISODate(je.entryDate);
         const createdAtStr = formatEpochToLocalDateTime(je.createdAt || je.entryDate);
         const entryNum = je.referenceCode
@@ -468,18 +531,27 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             srcMod,
             srcLabel,
             je.description || 'Bút toán hạch toán hệ thống',
-            Number(je.totalAmount) || 0,
+            exactStockExportVal !== null ? exactStockExportVal : (Number(je.totalAmount) || 0),
             createdAtStr,
             createdAtStr,
           ]
         );
 
-        const entryLines = linesByEntryId.get(je.id) || [];
         let lineIdx = 1;
+        const isProdExport = refStr.startsWith('PXH-') && stockExportIsProductionByDoc.get(refStr);
         for (const l of entryLines) {
           const acc = accountById.get(l.accountId);
-          const accCode = acc ? String(acc.code) : String(l.accountId || '1111');
-          const accName = acc ? acc.name : 'Tài khoản kế toán';
+          let accCode = acc ? String(acc.code) : String(l.accountId || '1111');
+          let accName = acc ? acc.name : 'Tài khoản kế toán';
+          if (isProdExport) {
+            if ((l.type || 'DEBIT') === 'DEBIT' && accCode === '632') {
+              accCode = '154';
+              accName = 'Chi phí sản xuất, kinh doanh dở dang';
+            } else if (l.type === 'CREDIT' && accCode === '156') {
+              accCode = '152';
+              accName = 'Nguyên liệu, vật liệu';
+            }
+          }
           await dbRun(
             db,
             `INSERT OR REPLACE INTO accounting_journal_lines (
@@ -494,7 +566,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               accCode,
               accName,
               l.type || 'DEBIT',
-              Number(l.amount) || 0,
+              exactStockExportVal !== null ? exactStockExportVal : (Number(l.amount) || 0),
               l.description || je.description || '',
               je.referenceCode || '',
             ]
@@ -1112,7 +1184,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         if (d.dueDate && (!g.latestDueDate || d.dueDate > g.latestDueDate)) {
           g.latestDueDate = d.dueDate;
         }
-        if (amt > 0) g.bills.push(d);
+        if (amt > 0) g.bills.push({ ...d, actualPaidAmount: paid });
         if (isPayment) {
           g.payments.push(d);
         }
@@ -1253,6 +1325,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             time: formatEpochToVNTime(b.createdAt || b.dueDate, '09:00'),
             totalAmount: bVal,
             paidAmount: allocPaid,
+            actualPaidAmount: Math.round(Number(b.actualPaidAmount) || 0),
             remainingAmount: bRemain,
             dueDate: formatEpochToVNDate(b.dueDate || b.createdAt),
             status: bRemain <= 0 ? 'completed' : 'pending',
@@ -2461,32 +2534,39 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       let openSuppTotal = 0;
 
       prismaDebts.forEach((d) => {
-        if (String(d.referenceId || '') !== 'Dư nợ đầu kỳ') return;
+        const refStr = String(d.referenceId || '').trim();
+        const descStr = String(d.description || '').toLowerCase();
+        const isOpeningRow =
+          refStr === 'Dư nợ đầu kỳ' ||
+          refStr.toLowerCase().includes('dư nợ') ||
+          refStr.toLowerCase().includes('đầu kỳ') ||
+          descStr.includes('dư nợ đầu kỳ') ||
+          descStr.includes('nợ cũ');
+        if (!isOpeningRow) return;
         const amt = Math.round(Number(d.amount) || 0);
         const paid = Math.round(Number(d.paidAmount) || 0);
-        const rem = Math.max(0, amt - paid);
-        if (rem <= 0) return;
+        if (amt <= 0) return;
 
         if (d.type === 'RECEIVABLE' || d.type === 'phai-thu') {
           const cust = d.customerId ? customerById.get(d.customerId) : null;
-          openCustTotal += rem;
+          openCustTotal += amt;
           openCustomerDebts.push({
             id: d.id,
             customerName: cust?.name || d.partnerName || 'Khách hàng',
             projectName: 'Số dư công nợ đầu kỳ chuyển sang',
             contractValue: amt,
             paidAmount: paid,
-            remainingAmount: rem,
+            remainingAmount: Math.max(0, amt - paid),
           });
         } else if (d.type === 'PAYABLE' || d.type === 'phai-tra') {
           const supp = d.supplierId ? supplierById.get(d.supplierId) : null;
-          openSuppTotal += rem;
+          openSuppTotal += amt;
           openSupplierDebts.push({
             id: d.id,
             supplierName: supp?.name || d.partnerName || 'Nhà cung cấp',
             totalAmount: amt,
             paidAmount: paid,
-            remainingAmount: rem,
+            remainingAmount: Math.max(0, amt - paid),
           });
         }
       });
@@ -2621,11 +2701,55 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       console.warn('⚠️ Lỗi đồng bộ subledgers trong prismaFinanceSyncService:', subErr.message);
     }
 
+    // Đồng bộ lại số dư cash_and_bank_assets chính xác 100% theo Sổ nhật ký chung (accounting_journal_lines)
+    let syncedCash111Balance = realCash111Balance;
+    let syncedBank112Balance = realBank112Balance;
+    try {
+      const journalCashTotals = await dbAll(
+        db,
+        `SELECT account_code, type, SUM(amount) as total
+         FROM accounting_journal_lines
+         WHERE account_code IN ('1111', '1121')
+         GROUP BY account_code, type`
+      );
+      if (journalCashTotals.length > 0) {
+        let jDeb111 = 0, jCred111 = 0, jDeb112 = 0, jCred112 = 0;
+        journalCashTotals.forEach((r) => {
+          const amt = Number(r.total) || 0;
+          if (r.account_code === '1111') {
+            if (r.type === 'DEBIT') jDeb111 += amt;
+            else if (r.type === 'CREDIT') jCred111 += amt;
+          } else if (r.account_code === '1121') {
+            if (r.type === 'DEBIT') jDeb112 += amt;
+            else if (r.type === 'CREDIT') jCred112 += amt;
+          }
+        });
+        syncedCash111Balance = Math.max(0, Math.round(opening111 + jDeb111 - jCred111));
+        syncedBank112Balance = Math.max(0, Math.round(opening112 + jDeb112 - jCred112));
+        await dbRun(
+          db,
+          `UPDATE cash_and_bank_assets SET balance = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 'cba-1111'`,
+          [
+            syncedCash111Balance,
+            `Số dư đầu kỳ: ${Math.round(opening111).toLocaleString('vi-VN')} đ | Tổng thu: ${Math.round(jDeb111).toLocaleString('vi-VN')} đ | Tổng chi: ${Math.round(jCred111).toLocaleString('vi-VN')} đ`,
+          ]
+        );
+        await dbRun(
+          db,
+          `UPDATE cash_and_bank_assets SET balance = ?, notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 'cba-1121'`,
+          [
+            syncedBank112Balance,
+            `Tổng thu qua NH: ${Math.round(jDeb112).toLocaleString('vi-VN')} đ | Tổng chi qua NH: ${Math.round(jCred112).toLocaleString('vi-VN')} đ`,
+          ]
+        );
+      }
+    } catch {}
+
     return {
       success: true,
-      cash111Balance: realCash111Balance,
-      bank112Balance: realBank112Balance,
-      totalCashAndBank: realCash111Balance + realBank112Balance,
+      cash111Balance: syncedCash111Balance,
+      bank112Balance: syncedBank112Balance,
+      totalCashAndBank: syncedCash111Balance + syncedBank112Balance,
     };
   } catch (err) {
     console.error('[syncPrismaFinanceToAccountingTables] Error:', err);

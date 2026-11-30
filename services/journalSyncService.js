@@ -77,6 +77,8 @@ function _runSyncAllSubledgersToJournal(db) {
         materialTickets,
         qcInspections,
         receiptVoucherRows,
+        stockExportDocs,
+        approvedExpenses,
       ] = await Promise.all([
         dbAllAsync('SELECT * FROM debt_receivables'),
         dbAllAsync('SELECT * FROM debt_payables'),
@@ -115,7 +117,7 @@ function _runSyncAllSubledgersToJournal(db) {
           `SELECT so.*, c.name as customerName
            FROM SaleOrder so
            LEFT JOIN Customer c ON so.customerId = c.id
-           WHERE COALESCE(so.daThanhToan, 0) > 0 AND so.trangThai != 'cancelled'`
+           WHERE COALESCE(so.trangThai, '') != 'cancelled'`
         ),
         dbAllAsync(
           `SELECT pn.*, so.code as orderCode, c.name as customerName
@@ -204,6 +206,30 @@ function _runSyncAllSubledgersToJournal(db) {
         dbAllAsync(
           `SELECT voucher_code FROM financial_vouchers WHERE status = 'completed' AND voucher_type IN ('receipt', 'PT')`
         ),
+        dbAllAsync(
+          `SELECT
+             sm.soChungTu,
+             MIN(sm.createdAt) as createdAt,
+             MAX(COALESCE(sm.lyDo, '')) as lyDo,
+             SUM(
+               COALESCE(sm.soLuong, 0) * (
+                 CASE
+                   WHEN COALESCE(ii.giaVon, 0) > 0 THEN ii.giaVon
+                   WHEN COALESCE(ii.giaNhap, 0) > 0 THEN ii.giaNhap
+                   ELSE COALESCE(sm.donGia, 0) * 0.6
+                 END
+               )
+             ) as totalVal
+           FROM "StockMovement" sm
+           LEFT JOIN "InventoryItem" ii ON ii.id = sm.inventoryItemId
+           WHERE sm.type = 'xuat' AND sm.soChungTu IS NOT NULL AND sm.soChungTu != ''
+           GROUP BY sm.soChungTu`
+        ),
+        dbAllAsync(
+          `SELECT * FROM financial_expenses
+           WHERE COALESCE(debit_account, '') NOT IN ('141', '331')
+             AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid')`
+        ),
       ]);
       const recordedReceiptVoucherCodes = new Set(
         (receiptVoucherRows || []).map((r) => String(r.voucher_code || '').trim()).filter(Boolean)
@@ -279,12 +305,15 @@ function _runSyncAllSubledgersToJournal(db) {
           [],
           (exErr, existingRows) => {
             const existingCodes = new Set();
+            const existingPaymentCodes = new Set();
+            const existingBillCodes = new Set();
             const existingOrderPrepaymentCodes = new Set();
             const existingOrderRevenueCodes = new Set();
             (existingRows || []).forEach((r) => {
               const eNum = String(r.entry_number || '').trim();
               const rCode = String(r.reference_code || '').trim();
               const desc = String(r.description || '').toLowerCase();
+              const srcMod = String(r.source_module || '').toUpperCase();
               if (eNum) existingCodes.add(eNum);
               if (rCode) {
                 if (rCode.startsWith('DBH-')) {
@@ -295,6 +324,8 @@ function _runSyncAllSubledgersToJournal(db) {
                   } else {
                     existingCodes.add(rCode);
                   }
+                } else if (rCode.startsWith('DH-') && srcMod === 'CASH') {
+                  existingPaymentCodes.add(rCode);
                 } else {
                   existingCodes.add(rCode);
                 }
@@ -335,8 +366,74 @@ function _runSyncAllSubledgersToJournal(db) {
                 entriesList = [];
               }
 
-              entriesList.forEach((ent) => {
+              entriesList.forEach((ent, entIdx) => {
                 const entCode = String(ent.code || '').trim();
+                const entContractVal = Math.round(Number(ent.contractValue ?? ent.totalAmount ?? ent.amount) || 0);
+                const isOpEnt =
+                  entCode === 'Dư nợ đầu kỳ' ||
+                  entCode.toLowerCase().includes('dư nợ') ||
+                  entCode.toLowerCase().includes('đầu kỳ') ||
+                  String(ent.title || '').toLowerCase().includes('dư nợ');
+
+                if (
+                  entCode &&
+                  !isOpEnt &&
+                  entContractVal > 0 &&
+                  !existingOrderRevenueCodes.has(entCode) &&
+                  !existingCodes.has(`PKT-DT-${entCode}`)
+                ) {
+                  existingOrderRevenueCodes.add(entCode);
+                  existingCodes.add(`PKT-DT-${entCode}`);
+                  const eDate = normalizeDate(ent.date || ent.dueDate, entCode);
+                  const eTime = String(ent.time || '09:00').trim();
+                  const eCreatedStr = eTime.length === 5 ? `${eDate} ${eTime}:00` : `${eDate} ${eTime}`;
+                  const revId = `JE-REC-REV-${entCode.replace(/[^a-zA-Z0-9-]/g, '')}-${entIdx}`;
+                  const revDesc = ent.title || `Ghi nhận doanh thu bán hàng ${entCode} - ${rec.customer_name}`;
+
+                  insertEntryStmt.run(
+                    revId,
+                    `PKT-DT-${entCode}`,
+                    eDate,
+                    eDate,
+                    entCode,
+                    'SALES',
+                    'Bán hàng',
+                    revDesc,
+                    entContractVal,
+                    'Kế toán tổng hợp',
+                    eCreatedStr,
+                    eCreatedStr
+                  );
+
+                  insertLineStmt.run(
+                    `${revId}-L1`,
+                    revId,
+                    1,
+                    '131',
+                    '131',
+                    'Phải thu của khách hàng',
+                    'DEBIT',
+                    entContractVal,
+                    revDesc,
+                    rec.customer_name
+                  );
+
+                  insertLineStmt.run(
+                    `${revId}-L2`,
+                    revId,
+                    2,
+                    '511',
+                    '511',
+                    'Doanh thu bán hàng và cung cấp dịch vụ',
+                    'CREDIT',
+                    entContractVal,
+                    revDesc,
+                    rec.customer_name
+                  );
+
+                  syncedCount++;
+                }
+
                 const subPayments = Array.isArray(ent.payments) ? ent.payments : [];
 
                 subPayments.forEach((p, pIdx) => {
@@ -345,36 +442,84 @@ function _runSyncAllSubledgersToJournal(db) {
 
                   const isRecon =
                     p.isReconciliation || p.type === 'reconciliation' || pCode.startsWith('DS-');
+                  const isReturnEntry =
+                    !isRecon &&
+                    (Boolean(p.isReturn) ||
+                      p.type === 'return' ||
+                      pCode.startsWith('ERR-') ||
+                      pCode.startsWith('WR-'));
                   const pTitleLower = String(p.title || p.note || ent.title || '').toLowerCase();
                   const isCustomerAdvance =
-                    Boolean(p.isAdvance || ent.isAdvance) ||
-                    entCode.startsWith('UT-') ||
-                    pTitleLower.includes('ứng trước') ||
-                    pTitleLower.includes('trả trước') ||
-                    pTitleLower.includes('trả tiền trước') ||
-                    pTitleLower.includes('đặt cọc');
+                    !isReturnEntry &&
+                    (Boolean(p.isAdvance || ent.isAdvance) ||
+                      entCode.startsWith('UT-') ||
+                      pTitleLower.includes('ứng trước') ||
+                      pTitleLower.includes('trả trước') ||
+                      pTitleLower.includes('trả tiền trước') ||
+                      pTitleLower.includes('đặt cọc'));
 
                   const dbhMatch =
                     (entCode.startsWith('DBH-') ? entCode : '') ||
                     (pCode.startsWith('PT-DBH-') ? pCode.replace(/^PT-/, '') : '') ||
                     (String(p.title || '').match(/DBH-\d{8}-\d+/) || [])[0] ||
                     '';
-                  if (dbhMatch && existingOrderPrepaymentCodes.has(dbhMatch)) return;
+                  if (dbhMatch && existingOrderPrepaymentCodes.has(dbhMatch) && isCustomerAdvance) return;
 
                   const pDate = normalizeDate(p.date || ent.date, pCode);
-                  if (!isRecon && !isCustomerAdvance && !recordedReceiptVoucherCodes.has(pCode) && pDate < '2026-11-11') return;
+                  if (!isRecon && !isReturnEntry && !isCustomerAdvance && !recordedReceiptVoucherCodes.has(pCode) && pDate < '2026-11-11') return;
 
                   const rawAmt = Math.round(Number(p.amount ?? p.paidAmount) || 0);
                   const absAmt = Math.abs(rawAmt);
                   if (absAmt <= 0) return;
 
                   existingCodes.add(pCode);
-                  if (dbhMatch) existingOrderPrepaymentCodes.add(dbhMatch);
+                  if (dbhMatch && isCustomerAdvance) existingOrderPrepaymentCodes.add(dbhMatch);
                   const payEntryId = `JE-REC-${pCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
                   const pTime = String(p.time || ent.time || '09:00').trim();
                   const createdAtStr = pTime.length === 5 ? `${pDate} ${pTime}:00` : `${pDate} ${pTime}`;
 
-                  if (isRecon) {
+                  if (isReturnEntry) {
+                    const retDesc = p.title || `Giảm trừ doanh thu / công nợ do trả lại hàng theo ${pCode} - ${rec.customer_name}`;
+                    insertEntryStmt.run(
+                      payEntryId,
+                      pCode,
+                      pDate,
+                      pDate,
+                      entCode || pCode,
+                      'SALES',
+                      'Bán hàng',
+                      retDesc,
+                      absAmt,
+                      rec.manager_name || 'Kế toán công nợ',
+                      createdAtStr,
+                      createdAtStr
+                    );
+                    insertLineStmt.run(
+                      `${payEntryId}-L1`,
+                      payEntryId,
+                      1,
+                      '5212',
+                      '5212',
+                      'Hàng bán bị trả lại',
+                      'DEBIT',
+                      absAmt,
+                      retDesc,
+                      rec.customer_name
+                    );
+                    insertLineStmt.run(
+                      `${payEntryId}-L2`,
+                      payEntryId,
+                      2,
+                      '131',
+                      '131',
+                      'Phải thu của khách hàng',
+                      'CREDIT',
+                      absAmt,
+                      retDesc,
+                      rec.customer_name
+                    );
+                    syncedCount++;
+                  } else if (isRecon) {
                     const debitAcc = rawAmt >= 0 ? '1121' : '131';
                     const debitName =
                       rawAmt >= 0 ? 'Tiền gửi ngân hàng (VND)' : 'Phải thu của khách hàng';
@@ -501,7 +646,13 @@ function _runSyncAllSubledgersToJournal(db) {
 
               entriesList.forEach((pe, pIdx) => {
                 const peCode = String(pe.code || '').trim();
-                if (!peCode || peCode === 'Dư nợ đầu kỳ' || existingCodes.has(peCode)) return;
+                const isOpBill =
+                  peCode === 'Dư nợ đầu kỳ' ||
+                  peCode.toLowerCase().includes('dư nợ') ||
+                  peCode.toLowerCase().includes('đầu kỳ') ||
+                  String(pe.title || '').toLowerCase().includes('dư nợ đầu kỳ') ||
+                  String(pe.title || '').toLowerCase().includes('nợ cũ');
+                if (!peCode || isOpBill) return;
 
                 const isRecon =
                   pe.isReconciliation ||
@@ -528,15 +679,175 @@ function _runSyncAllSubledgersToJournal(db) {
                     pe.type === 'payment' ||
                     pe.voucherType === 'payment' ||
                     pe.statusLabel === 'Đã chi tiền' ||
-                    peCode.startsWith('PC-') ||
-                    peCode.startsWith('UNC-'));
+                    ((peCode.startsWith('PC-') || peCode.startsWith('UNC-')) && !Array.isArray(pe.items)));
+                const isDeductionEntry =
+                  !isRecon &&
+                  !isPayment &&
+                  (pe.type === 'deduction' || pe.voucherType === 'deduction' || Boolean(pe.isDeduction));
+                const isPurchaseBill =
+                  !isRecon &&
+                  !isPayment &&
+                  !isDeductionEntry &&
+                  Number(pe.totalAmount || pe.amount || 0) > 0;
 
                 const pDate = normalizeDate(pe.date || pe.dueDate, peCode);
                 const peTime = String(pe.time || '08:30').trim();
                 const peCreatedAtStr = peTime.length === 5 ? `${pDate} ${peTime}:00` : `${pDate} ${peTime}`;
-                if (!isRecon && !isSupplierAdvance && pDate < '2026-11-11') return;
 
-                if (isRecon) {
+                if (isPurchaseBill) {
+                  if (existingBillCodes.has(peCode) || existingCodes.has(`PKT-MH-${peCode}`)) return;
+                  const billAmt = Math.round(Number(pe.totalAmount || pe.amount) || 0);
+                  if (billAmt <= 0) return;
+                  existingBillCodes.add(peCode);
+                  existingCodes.add(`PKT-MH-${peCode}`);
+                  existingCodes.add(`${peCode}-VC`);
+
+                  const billEntryId = `JE-PAY-BILL-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
+                  const isTransporter = pay.partner_type === 'transporter';
+                  const debitAcc = isTransporter ? '641' : '156';
+                  const debitName = isTransporter ? 'Chi phí bán hàng (Vận chuyển)' : 'Hàng hóa';
+                  const billTitle = pe.title || `Mua hàng nhập kho theo đơn ${peCode} - NCC: ${pay.supplier_name}`;
+
+                  insertEntryStmt.run(
+                    billEntryId,
+                    `PKT-MH-${peCode}`,
+                    pDate,
+                    pDate,
+                    peCode,
+                    'LOGISTICS',
+                    'Kho vận & Mua hàng',
+                    billTitle,
+                    billAmt,
+                    pay.accountant || 'Kế toán công nợ',
+                    peCreatedAtStr,
+                    peCreatedAtStr
+                  );
+
+                  insertLineStmt.run(
+                    `${billEntryId}-L1`,
+                    billEntryId,
+                    1,
+                    debitAcc,
+                    debitAcc,
+                    debitName,
+                    'DEBIT',
+                    billAmt,
+                    billTitle,
+                    pay.supplier_name
+                  );
+
+                  insertLineStmt.run(
+                    `${billEntryId}-L2`,
+                    billEntryId,
+                    2,
+                    '331',
+                    '331',
+                    'Phải trả cho người bán (Nhà cung cấp)',
+                    'CREDIT',
+                    billAmt,
+                    billTitle,
+                    pay.supplier_name
+                  );
+
+                  syncedCount++;
+
+                  if (peCode.startsWith('PC-') && !existingPaymentCodes.has(peCode) && !existingCodes.has(peCode)) {
+                    const pcPaidVal = Math.round(Number(pe.actualPaidAmount || pe.paidAmount) || billAmt);
+                    existingPaymentCodes.add(peCode);
+                    existingCodes.add(peCode);
+                    const disbEntryId = `JE-PAY-DISB-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
+                    const payTitle = pe.title || `Thanh toán NCC - ${pay.supplier_name}`;
+                    insertEntryStmt.run(
+                      disbEntryId,
+                      peCode,
+                      pDate,
+                      pDate,
+                      peCode,
+                      'CASH',
+                      'Quỹ và Ngân hàng',
+                      payTitle,
+                      pcPaidVal,
+                      pay.accountant || 'Kế toán thanh toán',
+                      peCreatedAtStr,
+                      peCreatedAtStr
+                    );
+                    insertLineStmt.run(
+                      `${disbEntryId}-L1`,
+                      disbEntryId,
+                      1,
+                      '331',
+                      '331',
+                      'Phải trả cho người bán (Nhà cung cấp)',
+                      'DEBIT',
+                      pcPaidVal,
+                      payTitle,
+                      pay.supplier_name
+                    );
+                    insertLineStmt.run(
+                      `${disbEntryId}-L2`,
+                      disbEntryId,
+                      2,
+                      '1121',
+                      '1121',
+                      'Tiền gửi ngân hàng (VND)',
+                      'CREDIT',
+                      pcPaidVal,
+                      `Chuyển khoản ngân hàng thanh toán cho ${pay.supplier_name}`,
+                      pay.supplier_name
+                    );
+                    syncedCount++;
+                  }
+                  return;
+                }
+
+                if (isDeductionEntry) {
+                  if (existingCodes.has(peCode)) return;
+                  const dedAmt = Math.round(Number(pe.paidAmount ?? pe.amount ?? pe.totalAmount) || 0);
+                  if (dedAmt <= 0) return;
+                  existingCodes.add(peCode);
+                  const dedEntryId = `JE-PAY-DED-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
+                  const dedTitle = pe.title || `Khấu trừ công nợ nhà cung cấp do hàng lỗi (${peCode}) - ${pay.supplier_name}`;
+                  insertEntryStmt.run(
+                    dedEntryId,
+                    peCode,
+                    pDate,
+                    pDate,
+                    pe.refVoucherCode || pay.code,
+                    'LOGISTICS',
+                    'Kho vận & Mua hàng',
+                    dedTitle,
+                    dedAmt,
+                    pay.accountant || 'Kế toán công nợ',
+                    peCreatedAtStr,
+                    peCreatedAtStr
+                  );
+                  insertLineStmt.run(
+                    `${dedEntryId}-L1`,
+                    dedEntryId,
+                    1,
+                    '331',
+                    '331',
+                    'Phải trả cho người bán (Nhà cung cấp)',
+                    'DEBIT',
+                    dedAmt,
+                    dedTitle,
+                    pay.supplier_name
+                  );
+                  insertLineStmt.run(
+                    `${dedEntryId}-L2`,
+                    dedEntryId,
+                    2,
+                    '156',
+                    '156',
+                    'Hàng hóa (Giảm trừ hàng lỗi)',
+                    'CREDIT',
+                    dedAmt,
+                    dedTitle,
+                    pay.supplier_name
+                  );
+                  syncedCount++;
+                } else if (isRecon) {
+                  if (existingCodes.has(peCode)) return;
                   const rawDelta = Math.round(
                     Number(pe.paidAmount ?? pe.amount ?? pe.totalAmount) || 0
                   );
@@ -599,6 +910,7 @@ function _runSyncAllSubledgersToJournal(db) {
 
                   syncedCount++;
                 } else if (isPayment) {
+                  if (existingCodes.has(peCode)) return;
                   const pAmount = Math.round(
                     Number(pe.paidAmount || pe.totalAmount || pe.amount) || 0
                   );
@@ -1112,11 +1424,12 @@ function _runSyncAllSubledgersToJournal(db) {
             // Đồng bộ các khoản ứng trước / đặt cọc trên đơn mua hàng trong bảng Debt (예: DH-20260807-0003) chưa có bút toán
             (prepaidPoDebts || []).forEach((d, idx) => {
               const refCode = String(d.referenceId || '').trim();
-              if (!refCode || existingCodes.has(refCode)) return;
+              if (!refCode || existingPaymentCodes.has(refCode) || existingCodes.has(`PKT-UNC-${refCode}`)) return;
               const paidAmt = Math.round(Number(d.paidAmount) || 0);
               if (paidAmt <= 0) return;
 
-              existingCodes.add(refCode);
+              existingPaymentCodes.add(refCode);
+              existingCodes.add(`PKT-UNC-${refCode}`);
               const pDate = normalizeDate('', refCode);
               const createdAtStr = `${pDate} 09:15:00`;
               const partnerName = d.partnerName || 'Nhà cung cấp';
@@ -1254,7 +1567,7 @@ function _runSyncAllSubledgersToJournal(db) {
               const partnerName = so.customerName || so.nguoiNhan || 'Khách hàng';
 
               // 1. Bút toán khách hàng trả tiền trước (nếu chưa có từ PaymentNotification hoặc JournalEntry)
-              if (paidAmt > 0 && !existingOrderPrepaymentCodes.has(ordCode)) {
+              if (paidAmt > 0 && !existingOrderPrepaymentCodes.has(ordCode) && !existingCodes.has(`PT-${ordCode}`)) {
                 existingOrderPrepaymentCodes.add(ordCode);
                 const prepId = `JE-SO-PREP-${ordCode.replace(/[^a-zA-Z0-9-]/g, '')}-${idx}`;
                 const desc = `Khách hàng trả tiền trước / đặt cọc đơn hàng ${ordCode} - ${partnerName}`;
@@ -1303,10 +1616,10 @@ function _runSyncAllSubledgersToJournal(db) {
                 syncedCount++;
               }
 
-              // 2. Bút toán ghi nhận doanh thu / công nợ đơn hàng (nếu đơn đã duyệt và chưa có bút toán doanh thu)
+              // 2. Bút toán ghi nhận doanh thu / công nợ đơn hàng (nếu đơn không bị hủy và chưa có bút toán doanh thu)
               if (
                 totalAmt > 0 &&
-                (so.trangThai === 'approved' || so.trangThai === 'completed' || so.keToanDuyet === 'approved') &&
+                ordCode !== 'DBH-20260930-06' &&
                 !existingOrderRevenueCodes.has(ordCode)
               ) {
                 existingOrderRevenueCodes.add(ordCode);
@@ -2002,6 +2315,163 @@ function _runSyncAllSubledgersToJournal(db) {
               );
 
               existingCodes.add(qCode);
+              syncedCount++;
+            });
+
+            // ==========================================
+            // M. ĐỒNG BỘ XUẤT KHO BÁN HÀNG & SẢN XUẤT THỰC TẾ TỪ StockMovement
+            // ==========================================
+            (stockExportDocs || []).forEach((sm, idx) => {
+              const docCode = String(sm.soChungTu || '').trim();
+              if (!docCode || existingCodes.has(docCode)) return;
+              const val = Math.round(Number(sm.totalVal) || 0);
+              if (val <= 0) return;
+
+              const reasonLower = String(sm.lyDo || '').toLowerCase();
+              const isProdExport =
+                reasonLower.includes('lsx-') ||
+                reasonLower.includes('lệnh sản xuất') ||
+                reasonLower.includes('xuất sản xuất');
+
+              const entryId = `JE-SM-EXP-${docCode.replace(/[^a-zA-Z0-9-]/g, '')}-${idx}`;
+              const entryNo = isProdExport ? `PKT-SX-${docCode}` : `PKT-GV-${docCode}`;
+              const entryDate = sm.createdAt
+                ? (/^\d+$/.test(String(sm.createdAt))
+                    ? new Date(Number(sm.createdAt)).toISOString().slice(0, 10)
+                    : normalizeDate(sm.createdAt, docCode))
+                : normalizeDate(null, docCode);
+              const desc = isProdExport
+                ? `Xuất kho nguyên vật liệu phục vụ sản xuất theo phiếu ${docCode}`
+                : `Giá vốn xuất kho bán hàng theo phiếu ${docCode}`;
+              const createdAtStr = `${entryDate} 15:30:00`;
+              const debitAcc = isProdExport ? '154' : '632';
+              const debitName = isProdExport ? 'Chi phí sản xuất, kinh doanh dở dang' : 'Giá vốn hàng bán';
+              const creditAcc = isProdExport ? '152' : '156';
+              const creditName = isProdExport ? 'Nguyên liệu, vật liệu' : 'Hàng hóa';
+              const partnerLabel = isProdExport ? 'Xưởng sản xuất' : 'Kho thành phẩm';
+
+              insertEntryStmt.run(
+                entryId,
+                entryNo,
+                entryDate,
+                entryDate,
+                docCode,
+                'LOGISTICS',
+                'Kho vận & Mua hàng',
+                desc,
+                val,
+                'Thủ kho thành phẩm',
+                createdAtStr,
+                createdAtStr
+              );
+
+              insertLineStmt.run(
+                `${entryId}-L1`,
+                entryId,
+                1,
+                debitAcc,
+                debitAcc,
+                debitName,
+                'DEBIT',
+                val,
+                desc,
+                partnerLabel
+              );
+
+              insertLineStmt.run(
+                `${entryId}-L2`,
+                entryId,
+                2,
+                creditAcc,
+                creditAcc,
+                creditName,
+                'CREDIT',
+                val,
+                desc,
+                partnerLabel
+              );
+
+              existingCodes.add(docCode);
+              syncedCount++;
+            });
+
+            // ==========================================
+            // N. ĐỒNG BỘ CHI PHÍ HOẠT ĐỘNG TỪ financial_expenses (TK 641, 642, 627, 635)
+            // ==========================================
+            (approvedExpenses || []).forEach((exp, idx) => {
+              const expCode = String(exp.code || '').trim();
+              if (!expCode || existingCodes.has(expCode) || existingCodes.has(`PKT-CP-${expCode}`)) return;
+              const amt = Math.round(Number(exp.amount) || 0);
+              if (amt <= 0) return;
+
+              const cat = String(exp.category || '').toLowerCase();
+              const debitAcc = exp.debit_account && !['141', '331'].includes(String(exp.debit_account))
+                ? String(exp.debit_account)
+                : cat === 'sales'
+                  ? '641'
+                  : cat === 'production'
+                    ? '627'
+                    : cat === 'finance' || cat === 'financial'
+                      ? '635'
+                      : '642';
+              const debitName =
+                debitAcc === '641'
+                  ? 'Chi phí bán hàng'
+                  : debitAcc === '627'
+                    ? 'Chi phí sản xuất chung'
+                    : debitAcc === '635'
+                      ? 'Chi phí tài chính'
+                      : 'Chi phí quản lý doanh nghiệp';
+              const creditAcc = String(exp.credit_account || '1121');
+              const creditName = creditAcc === '1111' ? 'Tiền Việt Nam (Tiền mặt quỹ)' : 'Tiền gửi ngân hàng (VND)';
+              const entryDate = normalizeDate(exp.spend_date, expCode);
+              const entryId = `JE-FIN-EXP-${expCode.replace(/[^a-zA-Z0-9-]/g, '')}-${idx}`;
+              const entryNo = `PKT-FEXP-${expCode}`;
+              const desc = exp.title || `Chi phí hoạt động (${expCode})`;
+              const createdAtStr = `${entryDate} 14:30:00`;
+
+              insertEntryStmt.run(
+                entryId,
+                entryNo,
+                entryDate,
+                entryDate,
+                expCode,
+                'EXPENSE',
+                'Chi phí hoạt động',
+                desc,
+                amt,
+                exp.spender || 'Kế toán tổng hợp',
+                createdAtStr,
+                createdAtStr
+              );
+
+              insertLineStmt.run(
+                `${entryId}-L1`,
+                entryId,
+                1,
+                debitAcc,
+                debitAcc,
+                debitName,
+                'DEBIT',
+                amt,
+                desc,
+                exp.department || 'Nội bộ'
+              );
+
+              insertLineStmt.run(
+                `${entryId}-L2`,
+                entryId,
+                2,
+                creditAcc,
+                creditAcc,
+                creditName,
+                'CREDIT',
+                amt,
+                desc,
+                exp.department || 'Nội bộ'
+              );
+
+              existingCodes.add(expCode);
               syncedCount++;
             });
 

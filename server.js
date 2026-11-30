@@ -9255,6 +9255,29 @@ app.post('/api/plan-finance/quotations', async (req, res) => {
               }
             });
           }
+        } else {
+          // Trường hợp customerId là ID tạm (ví dụ walkin-...) hoặc khách hàng không tồn tại trong DB
+          const guestFromNote = parseGuestInfo(body.ghiChu);
+          const guestName = (body.nguoiNhan || guestFromNote?.name || 'Khách hàng vãng lai mới').trim();
+          const guestPhone = (body.soDienThoai || guestFromNote?.dienThoai || '').trim();
+          const guestAddress = (body.diaChiGiaoHang || guestFromNote?.address || '').trim();
+          try {
+            const newWalkInCustomer = await prisma.customer.create({
+              data: {
+                code: `KH-${Date.now().toString().slice(-6)}`,
+                name: guestName,
+                dienThoai: guestPhone,
+                address: guestAddress,
+                daiDien: guestName,
+                nhom: body.type === 'agency' ? 'dai-ly' : 'ca-nhan',
+                nguon: 'walk-in',
+              }
+            });
+            customerId = newWalkInCustomer.id;
+          } catch (createCustErr) {
+            console.warn('Không thể tạo mới khách hàng vãng lai tự động, chuyển customerId về null:', createCustErr.message);
+            customerId = null;
+          }
         }
       } else if (!matchedLead) {
         if (customer.dienThoai) {
@@ -9420,10 +9443,14 @@ app.post('/api/plan-finance/quotations', async (req, res) => {
           trangThaiKho: insufficientItems.length > 0 ? 'out_of_stock' : 'in_stock',
           ghiChu: body.ghiChu || '',
           nguoiPhuTrach: body.nguoiPhuTrach || body.createdByName || 'Phòng Kinh doanh',
+          ...(body.nguoiNhan !== undefined ? { nguoiNhan: body.nguoiNhan } : {}),
+          ...(body.soDienThoai !== undefined ? { soDienThoai: body.soDienThoai } : {}),
+          ...(body.diaChiGiaoHang !== undefined ? { diaChiGiaoHang: body.diaChiGiaoHang } : {}),
           saleOrderItems: {
             create: resolvedItems.map(it => ({
               inventoryItemId: it.inventoryItemId,
               tenHang: it.tenHang,
+              donViTinh: it.donVi || 'cái',
               soLuong: it.soLuong,
               donGia: it.donGia,
               thanhTien: it.thanhTien,
@@ -10408,6 +10435,16 @@ const handleUpdateSaleOrder = async (req, res) => {
       nextGhiChu = `[OrderEditedAt:${nextEditedAt}]\n` + nextGhiChu;
     }
 
+    let validCustomerIdToUpdate = undefined;
+    if (body.customerId !== undefined) {
+      if (!body.customerId || String(body.customerId).startsWith('walkin-')) {
+        validCustomerIdToUpdate = existing.customerId || null;
+      } else {
+        const checkCust = await prisma.customer.findUnique({ where: { id: body.customerId }, select: { id: true } });
+        validCustomerIdToUpdate = checkCust ? checkCust.id : (existing.customerId || null);
+      }
+    }
+
     let order = await prisma.saleOrder.update({
       where: { id: targetOrderId },
       data: {
@@ -10416,7 +10453,7 @@ const handleUpdateSaleOrder = async (req, res) => {
         ...(body.nguoiNhan !== undefined && { nguoiNhan: body.nguoiNhan }),
         ...(body.soDienThoai !== undefined && { soDienThoai: body.soDienThoai }),
         ...(body.diaChiGiaoHang !== undefined && { diaChiGiaoHang: body.diaChiGiaoHang }),
-        ...(body.customerId !== undefined && { customerId: body.customerId || null }),
+        ...(validCustomerIdToUpdate !== undefined && { customerId: validCustomerIdToUpdate }),
         ...(body.daThanhToan !== undefined && { daThanhToan: Number(body.daThanhToan) }),
         ...(body.tongTien !== undefined && { tongTien: Number(body.tongTien) }),
         ...(body.discount !== undefined && { discount: Number(body.discount) }),

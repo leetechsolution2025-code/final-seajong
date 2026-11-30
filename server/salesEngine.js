@@ -149,22 +149,25 @@ export const SalesEngine = {
     } = input;
 
     // A. Xử lý khách hàng (Nếu là khách vãng lai chưa có ID thì tạo mới)
-    let finalCustomerId = customerId || null;
+    let finalCustomerId = customerId && !String(customerId).startsWith('walkin-') ? customerId : null;
     let customerRecord = null;
     if (finalCustomerId) {
       customerRecord = await prisma.customer.findUnique({ where: { id: finalCustomerId } });
+      if (!customerRecord) {
+        finalCustomerId = null;
+      }
     }
-    if (!customerRecord && customerData) {
-      const guestName = customerData.name?.trim() || nguoiNhan?.trim() || 'Khách hàng mới';
-      const guestPhone = customerData.dienThoai?.trim() || soDienThoai?.trim() || '';
-      const guestAddress = customerData.address?.trim() || diaChiGiaoHang?.trim() || '';
+    if (!customerRecord && (customerData || nguoiNhan || (customerId && String(customerId).startsWith('walkin-')))) {
+      const guestName = customerData?.name?.trim() || nguoiNhan?.trim() || 'Khách hàng vãng lai mới';
+      const guestPhone = customerData?.dienThoai?.trim() || soDienThoai?.trim() || '';
+      const guestAddress = customerData?.address?.trim() || diaChiGiaoHang?.trim() || '';
       customerRecord = await prisma.customer.create({
         data: {
           name: guestName,
           dienThoai: guestPhone,
           address: guestAddress,
-          nhom: customerData.nhom || 'ca-nhan',
-          nguon: customerData.nguon || 'walk-in',
+          nhom: customerData?.nhom || 'ca-nhan',
+          nguon: customerData?.nguon || 'walk-in',
         }
       });
       finalCustomerId = customerRecord.id;

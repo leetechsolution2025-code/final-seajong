@@ -1215,7 +1215,7 @@ export const DynamicTicker: React.FC<DynamicTickerProps> = ({
             {
               badge: 'CHI PHÍ HOẠT ĐỘNG',
               badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-              text: `Chi phí thực tế: <strong>${Number(cost.actual).toFixed(2)} tỷ đồng</strong> / Hạn mức ${Number(cost.target).toFixed(2)} tỷ • Tỷ lệ CP/DT: <strong>${cost.ratio || '0.0%'}</strong> (An toàn tối ưu)`,
+              text: `Chi phí thực tế: <strong>${Number(cost.actual).toFixed(2)} tỷ đồng</strong> / Hạn mức ${Number(cost.target).toFixed(2)} tỷ • Tỷ lệ CP/DT: <strong>${cost.ratio || '0.0%'}</strong> (${parseFloat(String(cost.ratio || '0')) > 100 ? 'Vượt thu' : parseFloat(String(cost.ratio || '0')) > 85 ? 'Cần kiểm soát' : 'An toàn tối ưu'})`,
             },
             {
               badge: 'CÔNG NỢ KHÁCH HÀNG',
@@ -1225,7 +1225,7 @@ export const DynamicTicker: React.FC<DynamicTickerProps> = ({
             {
               badge: 'CÔNG NỢ NHÀ CUNG CẤP',
               badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-              text: `Nợ phải trả: <strong>${Number(pay.total).toFixed(2)} tỷ đồng</strong> (Đến hạn: ${Number(pay.due).toFixed(2)} tỷ, Quá hạn: 0 đồng, Đúng hạn: <strong>${pay.onTimeRate || '100%'}</strong>, Tín nhiệm: <strong>AAA</strong>)`,
+              text: `Nợ phải trả: <strong>${Number(pay.total).toFixed(2)} tỷ đồng</strong> (Đến hạn: ${Number(pay.due).toFixed(2)} tỷ, Quá hạn: ${Number(pay.overdue ?? 0) > 0 ? `${Number(pay.overdue).toFixed(2)} tỷ` : '0 đồng'}, Đúng hạn: <strong>${pay.onTimeRate || '100%'}</strong>, Tín nhiệm: <strong>AAA</strong>)`,
             },
             {
               badge: 'SẢN PHẨM CHỦ LỰC',

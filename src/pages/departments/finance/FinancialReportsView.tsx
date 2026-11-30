@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Printer,
-  Download,
   CheckCircleFill,
   Wallet2,
   CashStack,
@@ -655,43 +654,12 @@ export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({
               <span className="hidden sm:inline">{isClosingPeriod ? 'Đang kết chuyển...' : 'Chốt sổ & Kết chuyển'}</span>
               <span className="sm:hidden">{isClosingPeriod ? '...' : 'Chốt sổ'}</span>
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className="!hidden sm:!inline-flex"
-              onClick={handlePrint}
-              style={{
-                height: '34px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '0.78125rem',
-                fontWeight: 500,
-              }}
-            >
-              <Printer size={14} />
-              <span>In báo cáo</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              className="!hidden sm:!inline-flex"
-              onClick={handleExportExcel}
-              style={{
-                height: '34px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '0.78125rem',
-                fontWeight: 500,
-              }}
-            >
-              <Download size={14} />
-              <span>Xuất Excel</span>
-            </Button>
           </div>
         }
+        onExportExcel={handleExportExcel}
+        onPrint={handlePrint}
+        printLabel="In báo cáo"
+        onRefresh={loadReports}
         style={{
           padding: '8px 16px',
           marginBottom: 0,

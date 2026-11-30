@@ -123,6 +123,29 @@ function autoBackendPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || ''
 
+        if (req.method === 'GET' && url.startsWith('/api/finance/reports')) {
+          try {
+            const now = new Date()
+            const parsedUrl = new URL(url, 'http://localhost')
+            const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+            const period = parsedUrl.searchParams.get('period') || defaultPeriod
+            const routerMod = await import(`${pathToFileURL(path.join(process.cwd(), 'server/financeAccountingRouter.js')).href}`)
+            const engineUrl = `${pathToFileURL(path.join(process.cwd(), 'services/financialReportEngine.js')).href}?t=${Date.now()}`
+            const engineMod = await import(engineUrl)
+            const report = await engineMod.computeFinancialReports(routerMod.db, period)
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            res.end(JSON.stringify(report))
+            return
+          } catch (err: any) {
+            console.error('Lỗi Vite middleware /api/finance/reports:', err)
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            res.end(JSON.stringify({ error: err?.message || 'Lỗi server' }))
+            return
+          }
+        }
+
         if (req.method === 'GET' && url.startsWith('/api/bom/overview-stats')) {
           try {
             const now = new Date()
@@ -3131,12 +3154,14 @@ function autoBackendPlugin(): Plugin {
       server.watcher.add(path.join(__dirname, 'server', 'financeAccountingRouter.js'))
       server.watcher.add(path.join(__dirname, 'services', 'prismaFinanceSyncService.js'))
       server.watcher.add(path.join(__dirname, 'services', 'journalSyncService.js'))
+      server.watcher.add(path.join(__dirname, 'services', 'financialReportEngine.js'))
       server.watcher.on('change', (file) => {
         if (
           file.endsWith('server.js') ||
           file.endsWith('financeAccountingRouter.js') ||
           file.endsWith('prismaFinanceSyncService.js') ||
-          file.endsWith('journalSyncService.js')
+          file.endsWith('journalSyncService.js') ||
+          file.endsWith('financialReportEngine.js')
         ) {
           console.log('\x1b[33m%s\x1b[0m', `⚡ [Vite Plugin] ${path.basename(file)} thay đổi -> Nạp lại Embedded Backend...`)
           embeddedExpressPromise = null

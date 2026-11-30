@@ -200,7 +200,7 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
   React.useEffect(() => {
     if (!open) return;
     const targetCustomerId = custInfo?.id || customer?.id || "";
-    if (!targetCustomerId) {
+    if (!targetCustomerId || String(targetCustomerId).startsWith("walkin-")) {
       setLocalCongNoCu(0);
       return;
     }
@@ -914,8 +914,11 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
     }
   };
 
+  const isWalkInTempCustomer = Boolean(customer?.id && String(customer.id).startsWith("walkin-"));
+  const initialRealCustomerId = customer?.id && !String(customer.id).startsWith("walkin-") ? customer.id : "";
+
   const [custInfo, setCustInfo] = React.useState({
-    id: customer?.id || "",
+    id: initialRealCustomerId,
     name: customer?.name || "",
     dienThoai: customer?.dienThoai || "",
     address: customer?.address || "",
@@ -1060,6 +1063,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
         phuongPhapTinhLoiNhuan: "revenue",
         baseGiaBan: 0,
       });
+      const realCustId = customer?.id && !String(customer.id).startsWith("walkin-") ? customer.id : "";
       setInfo({
         soPhieu: isQuotation ? "BG-Tự động tạo" : "DBH-Tự động tạo",
         ngayLap: t,
@@ -1075,7 +1079,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
         isChuyenKhoan: true,
       });
       setCustInfo({
-        id: customer?.id || "",
+        id: realCustId,
         name: customer?.name || "",
         dienThoai: customer?.dienThoai || "",
         address: customer?.address || "",
@@ -1093,7 +1097,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
   // Fetch outstanding debt & credit limit info
   React.useEffect(() => {
     if (!open) return;
-    if (custInfo.id) {
+    if (custInfo.id && !String(custInfo.id).startsWith("walkin-")) {
       setIsCustomerNew(false);
       fetch(`/api/plan-finance/customers/${custInfo.id}`)
         .then(async res => {
@@ -1722,7 +1726,8 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
       setSaveError("Vui lòng chọn ngày giao hàng");
       return;
     }
-    if (!custInfo.id) {
+    const hasExistingCustomerId = Boolean(custInfo.id && !String(custInfo.id).startsWith("walkin-"));
+    if (!hasExistingCustomerId && !isWalkInTempCustomer) {
       if (!info.tenNguoiNhan?.trim()) {
         setSaveError("Vui lòng nhập tên khách hàng");
         return;
@@ -1749,7 +1754,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
     setSaving(true);
     setSaveError("");
     try {
-      let finalCustomerId = custInfo.id;
+      let finalCustomerId = hasExistingCustomerId ? custInfo.id : "";
       let finalGhiChu = [
         info.ghiChu,
         info.chiPhiKhac > 0 ? `Chi phí khác: ${info.chiPhiKhac.toLocaleString("vi-VN")} ₫` : "",
@@ -1757,28 +1762,30 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
       ].filter(Boolean).join("\n");
 
       if (!finalCustomerId) {
-        const guestName = info.tenNguoiNhan?.trim() || "Khách vãng lai";
+        const guestName = info.tenNguoiNhan?.trim() || custInfo.name?.trim() || "Khách vãng lai";
+        const guestPhone = info.sdtNguoiNhan?.trim() || custInfo.dienThoai?.trim() || "";
+        const guestAddress = info.diaChiGiaoHang?.trim() || custInfo.address?.trim() || "";
         try {
           const custRes = await fetch("/api/plan-finance/customers", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               name: guestName,
-              dienThoai: info.sdtNguoiNhan?.trim() || "",
-              address: info.diaChiGiaoHang?.trim() || "",
+              dienThoai: guestPhone,
+              address: guestAddress,
               nhom: "ca-nhan",
               nguon: "walk-in",
             })
           });
           if (custRes.ok) {
             const newCust = await custRes.json();
-            finalCustomerId = newCust.id || newCust.customer?.id;
+            finalCustomerId = newCust.id || newCust.customer?.id || "";
           } else {
-            const guestInfo = { name: guestName, dienThoai: info.sdtNguoiNhan?.trim() || "", address: info.diaChiGiaoHang?.trim() || "" };
+            const guestInfo = { name: guestName, dienThoai: guestPhone, address: guestAddress };
             finalGhiChu = `[GuestInfo:${JSON.stringify(guestInfo)}]\n` + finalGhiChu;
           }
         } catch (err) {
-          const guestInfo = { name: guestName, dienThoai: info.sdtNguoiNhan?.trim() || "", address: info.diaChiGiaoHang?.trim() || "" };
+          const guestInfo = { name: guestName, dienThoai: guestPhone, address: guestAddress };
           finalGhiChu = `[GuestInfo:${JSON.stringify(guestInfo)}]\n` + finalGhiChu;
         }
       }
@@ -1872,6 +1879,9 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
             sortOrder: idx
           })),
           customerId: finalCustomerId || null,
+          nguoiNhan: info.tenNguoiNhan?.trim() || custInfo.name?.trim() || "",
+          soDienThoai: info.sdtNguoiNhan?.trim() || custInfo.dienThoai?.trim() || "",
+          diaChiGiaoHang: info.diaChiGiaoHang?.trim() || custInfo.address?.trim() || "",
           nguoiPhuTrach: (user as any)?.fullName || user?.name || undefined,
           type
         };
@@ -2700,7 +2710,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <Input
                 label={customer ? "Tên người nhận" : "Tên khách hàng"}
-                required={!custInfo.id}
+                required={!custInfo.id && !isWalkInTempCustomer}
                 disabled={isOrderReadOnly}
                 readOnly={isOrderReadOnly}
                 value={info.tenNguoiNhan}
@@ -2708,13 +2718,13 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                   if (isOrderReadOnly) return;
                   const val = e.target.value;
                   setInfo(prev => ({ ...prev, tenNguoiNhan: val }));
-                  if (!customer) setCustInfo(prev => ({ ...prev, name: val, id: "" }));
+                  if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, name: val, id: "" }));
                 }}
                 placeholder={customer?.name || "Tên người nhận"}
               />
               <Input
                 label={customer ? "SĐT người nhận" : "Số điện thoại"}
-                required={!custInfo.id}
+                required={!custInfo.id && !isWalkInTempCustomer}
                 disabled={isOrderReadOnly}
                 readOnly={isOrderReadOnly}
                 value={info.sdtNguoiNhan}
@@ -2722,7 +2732,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                   if (isOrderReadOnly) return;
                   const val = e.target.value;
                   setInfo(prev => ({ ...prev, sdtNguoiNhan: val }));
-                  if (!customer) setCustInfo(prev => ({ ...prev, dienThoai: val }));
+                  if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, dienThoai: val }));
                 }}
                 placeholder={customer?.dienThoai || "Số điện thoại"}
               />
@@ -2730,7 +2740,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
 
             <Input
               label="Địa chỉ khách hàng"
-              required={!custInfo.id}
+              required={!custInfo.id && !isWalkInTempCustomer}
               disabled={isOrderReadOnly}
               readOnly={isOrderReadOnly}
               value={custInfo.address}
@@ -2738,14 +2748,14 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                 if (isOrderReadOnly) return;
                 const val = e.target.value;
                 setCustInfo(prev => ({ ...prev, address: val }));
-                if (!customer) setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
+                if (!customer || isWalkInTempCustomer) setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
               }}
               placeholder={customer?.address || "Địa chỉ khách hàng"}
             />
 
             <Input
               label="Địa chỉ giao hàng"
-              required={!custInfo.id}
+              required={!custInfo.id && !isWalkInTempCustomer}
               disabled={isOrderReadOnly}
               readOnly={isOrderReadOnly}
               value={info.diaChiGiaoHang}
@@ -2753,7 +2763,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                 if (isOrderReadOnly) return;
                 const val = e.target.value;
                 setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
-                if (!customer) setCustInfo(prev => ({ ...prev, address: val }));
+                if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, address: val }));
               }}
               placeholder={customer?.address || "Địa chỉ giao hàng"}
             />
@@ -3383,7 +3393,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                   <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: 8 }}>
                     <Input
                       label="Tên người nhận"
-                      required={!custInfo.id}
+                      required={!custInfo.id && !isWalkInTempCustomer}
                       disabled={isOrderReadOnly}
                       readOnly={isOrderReadOnly}
                       value={info.tenNguoiNhan}
@@ -3391,14 +3401,14 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                         if (isOrderReadOnly) return;
                         const val = e.target.value;
                         setInfo(prev => ({ ...prev, tenNguoiNhan: val }));
-                        if (!customer) setCustInfo(prev => ({ ...prev, name: val, id: "" }));
+                        if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, name: val, id: "" }));
                       }}
                       placeholder={customer?.name || "Tên người nhận"}
                       style={{ height: 34, fontSize: 13 }}
                     />
                     <Input
                       label="SĐT người nhận"
-                      required={!custInfo.id}
+                      required={!custInfo.id && !isWalkInTempCustomer}
                       disabled={isOrderReadOnly}
                       readOnly={isOrderReadOnly}
                       value={info.sdtNguoiNhan}
@@ -3406,7 +3416,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                         if (isOrderReadOnly) return;
                         const val = e.target.value;
                         setInfo(prev => ({ ...prev, sdtNguoiNhan: val }));
-                        if (!customer) setCustInfo(prev => ({ ...prev, dienThoai: val }));
+                        if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, dienThoai: val }));
                       }}
                       placeholder={customer?.dienThoai || "Số điện thoại"}
                       style={{ height: 34, fontSize: 13 }}
@@ -3417,7 +3427,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                     <Input
                       label="Địa chỉ khách hàng"
-                      required={!custInfo.id}
+                      required={!custInfo.id && !isWalkInTempCustomer}
                       disabled={isOrderReadOnly}
                       readOnly={isOrderReadOnly}
                       value={custInfo.address}
@@ -3425,14 +3435,14 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                         if (isOrderReadOnly) return;
                         const val = e.target.value;
                         setCustInfo(prev => ({ ...prev, address: val }));
-                        if (!customer) setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
+                        if (!customer || isWalkInTempCustomer) setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
                       }}
                       placeholder={customer?.address || "Địa chỉ KH"}
                       style={{ height: 34, fontSize: 13 }}
                     />
                     <Input
                       label="Địa chỉ giao hàng"
-                      required={!custInfo.id}
+                      required={!custInfo.id && !isWalkInTempCustomer}
                       disabled={isOrderReadOnly}
                       readOnly={isOrderReadOnly}
                       value={info.diaChiGiaoHang}
@@ -3440,7 +3450,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                         if (isOrderReadOnly) return;
                         const val = e.target.value;
                         setInfo(prev => ({ ...prev, diaChiGiaoHang: val }));
-                        if (!customer) setCustInfo(prev => ({ ...prev, address: val }));
+                        if (!customer || isWalkInTempCustomer) setCustInfo(prev => ({ ...prev, address: val }));
                       }}
                       placeholder={customer?.address || "Địa chỉ giao"}
                       style={{ height: 34, fontSize: 13 }}

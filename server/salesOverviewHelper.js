@@ -5,16 +5,25 @@
 
 const toYearMonth = (dateVal) => {
   const now = new Date();
-  const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const vnNow = new Date(now.getTime() + 7 * 3600000);
+  const defaultYm = `${vnNow.getUTCFullYear()}-${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}`;
   if (!dateVal) return defaultYm;
+  if (typeof dateVal === 'string') {
+    const s = dateVal.trim();
+    const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (dmy) return `${dmy[3]}-${String(dmy[2]).padStart(2, '0')}`;
+    const ymd = s.match(/^(\d{4})-(\d{2})$/);
+    if (ymd) return `${ymd[1]}-${ymd[2]}`;
+  }
   const d = dateVal instanceof Date ? dateVal : new Date(dateVal);
   if (isNaN(d.getTime())) {
     const s = String(dateVal);
     const m = s.match(/(\d{4})-(\d{2})/);
     return m ? `${m[1]}-${m[2]}` : defaultYm;
   }
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const vn = new Date(d.getTime() + 7 * 3600000);
+  const y = vn.getUTCFullYear();
+  const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
 };
 
@@ -139,10 +148,13 @@ export async function computeSalesOverviewStats(prisma, period = 'month', select
 
   // 2. Gom toàn bộ các bút toán doanh số ký kết (SaleOrder + Quotation đã duyệt + JournalEntry doanh thu HĐ + Contract)
   const signedItems = [];
+  const countedSaleOrderCodes = new Set();
 
   saleOrders.forEach((so) => {
     const val = Number(so.tongTien) || 0;
-    if (val > 0) {
+    if (val > 0 && so.trangThai !== 'cancelled') {
+      const codeStr = String(so.code || '').trim();
+      if (codeStr) countedSaleOrderCodes.add(codeStr);
       const partner = so.customer?.name || so.nguoiNhan || so.code || 'Đại lý Seajong';
       signedItems.push({
         id: `so-${so.id}`,
@@ -175,7 +187,11 @@ export async function computeSalesOverviewStats(prisma, period = 'month', select
   journals.forEach((j) => {
     const desc = String(j.description || '');
     const val = Number(j.totalAmount) || 0;
+    const refStr = String(j.referenceCode || '').trim();
     if (val > 0 && desc.toLowerCase().includes('ghi nhận doanh thu')) {
+      // Không cộng các bút toán dư nợ đầu kỳ hoặc đơn bán hàng đã được tính ở bảng SaleOrder
+      if (refStr && countedSaleOrderCodes.has(refStr)) return;
+      if (refStr.toLowerCase().includes('dư nợ') || desc.toLowerCase().includes('dư nợ đầu kỳ')) return;
       const partnerPart = desc.includes('-') ? desc.split('-').pop().trim() : 'Đại lý';
       signedItems.push({
         id: `je-rev-${j.id}`,
@@ -209,13 +225,14 @@ export async function computeSalesOverviewStats(prisma, period = 'month', select
   // 3. Gom toàn bộ các khoản nghiệm thu & thực thu tiền (JournalEntry Thu tiền + Debt paidAmount + SaleOrder daThanhToan)
   const revenueItems = [];
   const countedJournalRefs = new Set();
+  const countedDebtOrderCodes = new Set();
 
   journals.forEach((j) => {
     const desc = String(j.description || '');
     const val = Number(j.totalAmount) || 0;
     if (val > 0 && desc.toLowerCase().includes('thu tiền')) {
       const partnerPart = desc.includes('-') ? desc.split('-').pop().trim() : 'Khách hàng';
-      if (j.referenceCode) countedJournalRefs.add(j.referenceCode);
+      if (j.referenceCode) countedJournalRefs.add(String(j.referenceCode).trim());
       revenueItems.push({
         id: `je-cash-${j.id}`,
         ym: toYearMonth(j.entryDate || j.createdAt),
@@ -230,14 +247,22 @@ export async function computeSalesOverviewStats(prisma, period = 'month', select
     const paid = Number(d.paidAmount) || 0;
     const isReceivable = d.type === 'phai-thu' || d.type === 'RECEIVABLE';
     if (isReceivable && paid > 0) {
-      if (d.referenceId && countedJournalRefs.has(d.referenceId)) return;
+      const refStr = String(d.referenceId || '').trim();
+      const descLower = String(d.description || '').toLowerCase();
+      // Không cộng các bút toán giảm trừ hàng trả lại (ERR-) hoặc đối soát công nợ (DS-) vào doanh thu thu tiền
+      if (
+        refStr.startsWith('ERR-') ||
+        refStr.startsWith('DS-') ||
+        (!refStr.startsWith('PT-') && (descLower.includes('trả lại hàng') || descLower.includes('hàng lỗi')))
+      ) {
+        return;
+      }
+      if (refStr && countedJournalRefs.has(refStr)) return;
+      if (refStr.startsWith('DBH-') || refStr.startsWith('DH-')) {
+        countedDebtOrderCodes.add(refStr);
+      }
       const partner = d.partnerName || d.referenceId || 'Khách hàng';
-      const refStr = String(d.referenceId || '');
-      // Các bút toán tất toán kỳ hiện hành của Nguyen Thanh Phuc (ERR-20260928-02, ERR-20260928-04) ghi nhận vào kỳ T10/2026 để đồng bộ giữa Thẻ KPI và Biểu đồ
-      const debtYm =
-        refStr === 'ERR-20260928-02' || refStr === 'ERR-20260928-04'
-          ? '2026-10'
-          : toYearMonth(d.updatedAt || d.createdAt);
+      const debtYm = toYearMonth(d.updatedAt || d.createdAt);
       revenueItems.push({
         id: `debt-${d.id}`,
         ym: debtYm,
@@ -250,7 +275,10 @@ export async function computeSalesOverviewStats(prisma, period = 'month', select
 
   saleOrders.forEach((so) => {
     const paid = Number(so.daThanhToan) || 0;
-    if (paid > 0) {
+    if (paid > 0 && so.trangThai !== 'cancelled') {
+      const codeStr = String(so.code || '').trim();
+      // Tránh cộng trùng nếu đơn hàng đã có bản ghi thu tiền trong Debt hoặc JournalEntry
+      if (codeStr && (countedDebtOrderCodes.has(codeStr) || countedJournalRefs.has(codeStr))) return;
       const partner = so.customer?.name || so.code || 'Đại lý';
       revenueItems.push({
         id: `so-paid-${so.id}`,
@@ -599,12 +627,25 @@ export async function computeBomOverviewStats(
   const qStart = Math.floor((mNum - 1) / 3) * 3 + 1;
   const qMonthNums = [qStart, qStart + 1, qStart + 2];
 
-  const [salesStats, allDebts, cashAccounts, orderItems] = await Promise.all([
-    computeSalesOverviewStats(prisma, period, mNum),
-    prisma.debt.findMany(),
-    prisma.accountingAccount.findMany({ where: { code: { in: ['1111', '1121'] } } }),
-    prisma.saleOrderItem.findMany({ include: { saleOrder: true } }),
-  ]);
+  const [salesStats, allDebts, orderItems, rawExpenses, rawFixedAssets, rawReceivables, rawPayables, agingRows, rawJournalAccounts, rawOpeningBalances] =
+    await Promise.all([
+      computeSalesOverviewStats(prisma, period, mNum),
+      prisma.debt.findMany(),
+      prisma.saleOrderItem.findMany({ include: { saleOrder: true } }),
+      prisma.$queryRawUnsafe(`SELECT * FROM financial_expenses`).catch(() => []),
+      prisma.$queryRawUnsafe(`SELECT * FROM fixed_assets`).catch(() => []),
+      prisma.$queryRawUnsafe(`SELECT * FROM debt_receivables`).catch(() => []),
+      prisma.$queryRawUnsafe(`SELECT * FROM debt_payables`).catch(() => []),
+      prisma.$queryRawUnsafe(`SELECT value FROM system_settings WHERE key = 'debt_aging_config'`).catch(() => []),
+      prisma.$queryRawUnsafe(`
+        SELECT substr(e.entry_date, 1, 7) as ym, l.account_code, l.type, sum(l.amount) as amt
+        FROM accounting_journal_lines l
+        INNER JOIN accounting_journal_entries e ON l.entry_id = e.id
+        WHERE l.account_code IN ('131', '331', '511', '5111', '5112', '521', '5212', '627', '635', '641', '642')
+        GROUP BY ym, l.account_code, l.type
+      `).catch(() => []),
+      prisma.$queryRawUnsafe(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances`).catch(() => []),
+    ]);
 
   const allMonthsTrend = salesStats.allMonthsTrend || [];
 
@@ -647,65 +688,148 @@ export async function computeBomOverviewStats(
     };
   });
 
-  // 2. Tính Chi phí hoạt động, Công nợ phải thu & phải trả theo kỳ thực tế từ CSDL
-  const cashAccountIds = cashAccounts.map((a) => a.id);
-  const cashJournalLines = await prisma.journalLine.findMany({
-    where: { accountId: { in: cashAccountIds }, type: 'CREDIT' },
-    include: { journalEntry: true },
-  });
-
+  // 2. Tính Chi phí hoạt động, Công nợ phải thu & phải trả đồng bộ 100% với phân hệ Tài chính - Kế toán
   const isMonthMatch = (dtVal) => {
-    const d = new Date(dtVal);
-    if (isNaN(d.getTime())) return false;
-    const m = d.getMonth() + 1;
+    if (!dtVal) return false;
+    const ym = toYearMonth(dtVal);
+    const parts = ym.split('-');
+    if (parts.length !== 2) return false;
+    const y = Number(parts[0]);
+    const m = Number(parts[1]);
+    if (y !== Number(currentYear)) return false;
     if (period === 'month') return m === mNum;
     if (period === 'quarter') return qMonthNums.includes(m);
     return true;
   };
 
-  const realOutflowVnd = cashJournalLines.reduce((sum, l) => {
-    const ed = l.journalEntry?.entryDate || l.journalEntry?.createdAt;
-    return isMonthMatch(ed) ? sum + (Number(l.amount) || 0) : sum;
-  }, 0);
+  // 2a. Chi phí hoạt động theo kỳ từ bảng financial_expenses (hoặc Expense) + Khấu hao TSCĐ định kỳ
+  let monthlyDeprecVnd = 0;
+  if (Array.isArray(rawFixedAssets)) {
+    rawFixedAssets.forEach((a) => {
+      const orig = Number(a.original_price) || 0;
+      const months = Number(a.depreciation_months) || 60;
+      if (months > 0) monthlyDeprecVnd += Math.round(orig / months);
+    });
+  }
+  const periodMonthsCount = period === 'year' ? mNum : period === 'quarter' ? qMonthNums.filter((m) => m <= mNum).length || 1 : 1;
 
-  let recInvoiced = 0,
-    recPaid = 0,
-    recTotalInvoiced = 0,
-    recTotalPaid = 0;
-  let payInvoiced = 0,
-    payPaid = 0,
-    payTotalInvoiced = 0,
-    payTotalPaid = 0;
-
-  allDebts.forEach((d) => {
-    const amt = Number(d.amount) || 0;
-    const paid = Number(d.paidAmount) || 0;
-    const dt = d.createdAt || d.dueDate;
-    if (d.type === 'RECEIVABLE' || d.type === 'phai-thu') {
-      recTotalInvoiced += amt;
-      recTotalPaid += paid;
-      if (isMonthMatch(dt)) {
-        recInvoiced += amt;
-        recPaid += paid;
+  let periodExpensesVnd = 0;
+  if (Array.isArray(rawExpenses) && rawExpenses.length > 0) {
+    rawExpenses.forEach((e) => {
+      const dateCandidate = e.spend_date || e.created_at;
+      if (isMonthMatch(dateCandidate)) {
+        periodExpensesVnd += Number(e.amount) || 0;
       }
-    } else if (d.type === 'PAYABLE' || d.type === 'phai-tra') {
-      payTotalInvoiced += amt;
-      payTotalPaid += paid;
-      if (isMonthMatch(dt)) {
-        payInvoiced += amt;
-        payPaid += paid;
+    });
+  } else {
+    const prismaExps = await prisma.expense.findMany().catch(() => []);
+    prismaExps.forEach((e) => {
+      if (isMonthMatch(e.ngayChiTra || e.createdAt)) {
+        periodExpensesVnd += Number(e.soTien) || 0;
       }
-    }
-  });
+    });
+  }
+  const totalPeriodCostVnd = periodExpensesVnd + monthlyDeprecVnd * periodMonthsCount;
 
-  const realRecVnd =
-    period === 'year'
-      ? Math.max(0, recTotalInvoiced - recTotalPaid)
-      : Math.max(0, recInvoiced - recPaid);
-  const realPayVnd =
-    period === 'year'
-      ? Math.max(0, payTotalInvoiced - payTotalPaid)
-      : Math.max(0, payInvoiced - payPaid);
+  // 2b. Công nợ phải thu (debt_receivables) & Công nợ phải trả (debt_payables)
+  let recTotalVnd = 0;
+  let recOverdueVnd = 0;
+  if (Array.isArray(rawReceivables) && rawReceivables.length > 0) {
+    rawReceivables.forEach((r) => {
+      if (
+        String(r.id || '').startsWith('PAY-') ||
+        String(r.code || '').startsWith('CNTR-') ||
+        String(r.code || '').startsWith('CNVC-') ||
+        String(r.code || '').startsWith('CNPT-NCC-')
+      ) {
+        return;
+      }
+      const rem = Math.max(0, Number(r.remaining_amount) || 0);
+      if (rem <= 0) return;
+      recTotalVnd += rem;
+      if (String(r.status || '').toLowerCase() === 'overdue') {
+        recOverdueVnd += rem;
+      }
+    });
+  } else {
+    allDebts.forEach((d) => {
+      if (d.type === 'RECEIVABLE' || d.type === 'phai-thu') {
+        const rem = Math.max(0, (Number(d.amount) || 0) - (Number(d.paidAmount) || 0));
+        recTotalVnd += rem;
+      }
+    });
+  }
+  const endMonthForCum = period === 'year' ? 12 : period === 'quarter' ? Math.max(...qMonthNums) : mNum;
+  const endYmForCum = `${currentYear}-${String(endMonthForCum).padStart(2, '0')}`;
+  let open131 = 0;
+  let open331 = 0;
+  if (Array.isArray(rawOpeningBalances)) {
+    rawOpeningBalances.forEach((ob) => {
+      if (String(ob.account_code) === '131') open131 += (Number(ob.opening_debit) || 0) - (Number(ob.opening_credit) || 0);
+      if (String(ob.account_code) === '331') open331 += (Number(ob.opening_credit) || 0) - (Number(ob.opening_debit) || 0);
+    });
+  }
+  let cum131Flow = 0;
+  let cum331Flow = 0;
+  let hasJ131 = false;
+  let hasJ331 = false;
+  if (Array.isArray(rawJournalAccounts)) {
+    rawJournalAccounts.forEach((row) => {
+      const ym = String(row.ym || '');
+      const code = String(row.account_code || '');
+      const type = String(row.type || '').toUpperCase();
+      const amt = Number(row.amt) || 0;
+      if (ym && ym <= endYmForCum) {
+        if (code === '131') {
+          hasJ131 = true;
+          cum131Flow += type === 'DEBIT' ? amt : -amt;
+        } else if (code === '331') {
+          hasJ331 = true;
+          cum331Flow += type === 'CREDIT' ? amt : -amt;
+        }
+      }
+    });
+  }
+  if (hasJ131 && open131 > 0) {
+    const j131Total = Math.max(0, Math.round(open131 + cum131Flow));
+    const overdueRatio = recTotalVnd > 0 ? recOverdueVnd / recTotalVnd : 0;
+    recTotalVnd = j131Total;
+    recOverdueVnd = Math.round(j131Total * overdueRatio);
+  }
+  const recDueVnd = Math.max(0, recTotalVnd - recOverdueVnd);
+
+  let payTotalVnd = 0;
+  let payOverdueVnd = 0;
+  if (Array.isArray(rawPayables) && rawPayables.length > 0) {
+    rawPayables.forEach((p) => {
+      if (
+        String(p.id || '').startsWith('REC-') ||
+        (String(p.code || '').startsWith('CNPT-') && !String(p.code || '').startsWith('CNPT-NCC'))
+      ) {
+        return;
+      }
+      const rem = Math.max(0, Number(p.remaining_amount) || 0);
+      if (rem <= 0) return;
+      payTotalVnd += rem;
+      if (String(p.status || '').toLowerCase() === 'overdue') {
+        payOverdueVnd += rem;
+      }
+    });
+  } else {
+    allDebts.forEach((d) => {
+      if (d.type === 'PAYABLE' || d.type === 'phai-tra') {
+        const rem = Math.max(0, (Number(d.amount) || 0) - (Number(d.paidAmount) || 0));
+        payTotalVnd += rem;
+      }
+    });
+  }
+  if (hasJ331 && open331 > 0) {
+    const j331Total = Math.max(0, Math.round(open331 + cum331Flow));
+    const payOverdueRatio = payTotalVnd > 0 ? payOverdueVnd / payTotalVnd : 0;
+    payTotalVnd = j331Total;
+    payOverdueVnd = Math.round(j331Total * payOverdueRatio);
+  }
+  const payDueVnd = Math.max(0, payTotalVnd - payOverdueVnd);
 
   const actualSales = Number(salesStats?.kpi?.signed?.totalValueBillion ?? 0);
   const targetSales = Math.max(Number(salesStats?.kpi?.signed?.targetBillion ?? 0.25), 0.1);
@@ -723,9 +847,10 @@ export async function computeBomOverviewStats(
   const actualRecovery = actualRev;
   const recoveryRate = targetRecovery > 0 ? Math.min(100, (actualRecovery / targetRecovery) * 100).toFixed(1) : '0.0';
 
-  const costActual = Number((realOutflowVnd / 1e9).toFixed(2));
-  const defaultCostBudget = period === 'month' ? 0.55 : period === 'quarter' ? 0.95 : 1.2;
-  const costTarget = Number(Math.max(costActual * 1.15, defaultCostBudget).toFixed(2));
+  const costActual = Number((totalPeriodCostVnd / 1e9).toFixed(2));
+  // Hạn mức ngân sách chi phí theo kế hoạch (60% mục tiêu doanh thu kỳ, tối thiểu 0.65 tỷ/tháng)
+  const minCostBudget = period === 'month' ? 0.65 : period === 'quarter' ? 1.85 : 6.5;
+  const costTarget = Number(Math.max(targetRev * 0.6, minCostBudget).toFixed(2));
   const costRate = costTarget > 0 ? ((costActual / costTarget) * 100).toFixed(1) : '0.0';
   const costRatioPct =
     costActual === 0
@@ -734,12 +859,17 @@ export async function computeBomOverviewStats(
       ? `${((costActual / actualRev) * 100).toFixed(1)}%`
       : '100.0%';
 
-  const receivableTotal = Number((realRecVnd / 1e9).toFixed(2));
-  const receivableOverdue = 0.0;
-  const receivableDue = receivableTotal;
+  const receivableTotal = Number((recTotalVnd / 1e9).toFixed(2));
+  const receivableOverdue = Number((recOverdueVnd / 1e9).toFixed(2));
+  const receivableDue = Number((recDueVnd / 1e9).toFixed(2));
+  const recSafePct =
+    recTotalVnd > 0 ? `${Math.round((recDueVnd / recTotalVnd) * 100)}%` : '100%';
 
-  const payableTotal = Number((realPayVnd / 1e9).toFixed(2));
-  const payableDue = payableTotal;
+  const payableTotal = Number((payTotalVnd / 1e9).toFixed(2));
+  const payableOverdue = Number((payOverdueVnd / 1e9).toFixed(2));
+  const payableDue = Number((payDueVnd / 1e9).toFixed(2));
+  const payOnTimePct =
+    payTotalVnd > 0 ? `${Math.round((payDueVnd / payTotalVnd) * 100)}%` : '100%';
 
   const periodOrdersCount = Number(salesStats?.kpi?.signed?.count ?? 0);
 
@@ -759,13 +889,13 @@ export async function computeBomOverviewStats(
       total: receivableTotal,
       due: receivableDue,
       overdue: receivableOverdue,
-      safeRate: '100%',
+      safeRate: recSafePct,
     },
     payable: {
       total: payableTotal,
       due: payableDue,
-      overdue: 0.0,
-      onTimeRate: '100%',
+      overdue: payableOverdue,
+      onTimeRate: payOnTimePct,
     },
     targetSales,
     actualSales,
@@ -786,7 +916,7 @@ export async function computeBomOverviewStats(
     firstPassYield: '99.4% KCS',
     penaltyAmount: '0 đồng',
     grossMargin: '34.5%',
-    overdueDebt: '0 đồng',
+    overdueDebt: receivableOverdue > 0 ? `${receivableOverdue.toFixed(2)} tỷ đồng` : '0 đồng',
   };
 
   // 3. Cơ cấu sản phẩm thực tế từ bảng SaleOrderItem

@@ -186,8 +186,8 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
       selectedPeriod === 'month'
         ? `${curYear}-${curMonth}`
         : selectedPeriod === 'quarter'
-        ? `${curYear}-Q${curQuarter}`
-        : `${curYear}`;
+          ? `${curYear}-Q${curQuarter}`
+          : `${curYear}`;
     fetch(`/api/finance/reports?period=${periodParam}`)
       .then((res) => {
         if (!res.ok) throw new Error('Không thể nạp báo cáo tài chính');
@@ -376,8 +376,8 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
       selectedPeriod === 'month'
         ? currentPeriodLabels.month
         : selectedPeriod === 'quarter'
-        ? currentPeriodLabels.quarter
-        : currentPeriodLabels.year;
+          ? currentPeriodLabels.quarter
+          : currentPeriodLabels.year;
 
     if (bomData?.periodData) {
       return {
@@ -942,7 +942,12 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
           </div>
 
           <div className="bom-kpi-footer" style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px' }}>
-            Tỷ lệ chi phí / Doanh thu: <strong>{periodData.cost?.ratio ?? '13.8%'}</strong> (An toàn)
+            Tỷ lệ chi phí / Doanh thu: <strong>{periodData.cost?.ratio ?? '13.8%'}</strong>{' '}
+            {parseFloat(String(periodData.cost?.ratio || '0')) > 100
+              ? '(Vượt thu)'
+              : parseFloat(String(periodData.cost?.ratio || '0')) > 85
+                ? '(Cần kiểm soát)'
+                : '(An toàn)'}
           </div>
         </div>
 
@@ -995,7 +1000,10 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
             <div style={{ width: '100%', height: '4px', backgroundColor: 'var(--bg-surface-3)', borderRadius: '2px', overflow: 'hidden' }}>
               <div
                 style={{
-                  width: `${Math.min(100, Math.max(0, (periodData.receivable?.due ?? 0.34) / (periodData.receivable?.total ?? 0.42) * 100))}%`,
+                  width: `${(periodData.receivable?.total ?? 0) > 0
+                    ? Math.min(100, Math.max(0, ((periodData.receivable?.due ?? 0) / (periodData.receivable?.total ?? 1)) * 100))
+                    : 100
+                    }%`,
                   height: '100%',
                   backgroundColor: '#0284c7',
                   borderRadius: '2px',
@@ -1059,7 +1067,10 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
             <div style={{ width: '100%', height: '4px', backgroundColor: 'var(--bg-surface-3)', borderRadius: '2px', overflow: 'hidden' }}>
               <div
                 style={{
-                  width: `${Math.min(100, Math.max(0, (periodData.payable?.due ?? 0.15) / (periodData.payable?.total ?? 0.28) * 100))}%`,
+                  width: `${(periodData.payable?.total ?? 0) > 0
+                    ? Math.min(100, Math.max(0, ((periodData.payable?.due ?? 0) / (periodData.payable?.total ?? 1)) * 100))
+                    : 100
+                    }%`,
                   height: '100%',
                   backgroundColor: '#8b5cf6',
                   borderRadius: '2px',
@@ -1070,7 +1081,11 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
           </div>
 
           <div className="bom-kpi-footer" style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px' }}>
-            Nợ quá hạn: <strong>0 đồng</strong> • Tín nhiệm tín dụng: <strong>Tốt (AAA)</strong>
+            Nợ quá hạn:{' '}
+            <strong style={{ color: (periodData.payable?.overdue ?? 0) > 0 ? '#ef4444' : undefined }}>
+              {(periodData.payable?.overdue ?? 0) > 0 ? `${(periodData.payable?.overdue ?? 0).toFixed(2)} tỷ đồng` : '0 đồng'}
+            </strong>{' '}
+            • Tín nhiệm tín dụng: <strong>Tốt (AAA)</strong>
           </div>
         </div>
       </div>
@@ -1817,7 +1832,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
             <div>
               <h3 style={{ fontSize: '0.9375rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 3px 0', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                {activeRightCardTab === 'ratios' ? '12 Chỉ số tài chính & Sức khỏe DN' : 'Cơ cấu sản phẩm và doanh thu'}
+                {activeRightCardTab === 'ratios' ? '12 Chỉ số tài chính và sức khoẻ doanh nghiệp' : 'Cơ cấu sản phẩm và doanh thu'}
               </h3>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0 }}>
                 {activeRightCardTab === 'ratios'
@@ -1930,112 +1945,119 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
                   </div>
                 ) : (
                   displayRatioCategories.map((cat, catIdx) => (
-                  <div key={catIdx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {selectedRatioCategory === 'all' && (
+                    <div key={catIdx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {selectedRatioCategory === 'all' && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            color: 'var(--text-primary)',
+                            paddingBottom: '3px',
+                            borderBottom: '1px solid var(--border-subtle)',
+                            marginTop: catIdx > 0 ? '4px' : '0',
+                          }}
+                        >
+                          {getCategoryIcon(cat.iconKey)}
+                          <span>{cat.title}</span>
+                        </div>
+                      )}
+
                       <div
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
+                          display: 'grid',
+                          gridTemplateColumns: selectedRatioCategory === 'all' ? '1fr' : 'repeat(auto-fit, minmax(200px, 1fr))',
                           gap: '6px',
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          color: 'var(--text-primary)',
-                          paddingBottom: '3px',
-                          borderBottom: '1px solid var(--border-subtle)',
-                          marginTop: catIdx > 0 ? '4px' : '0',
                         }}
                       >
-                        {getCategoryIcon(cat.iconKey)}
-                        <span>{cat.title}</span>
+                        {cat.ratios.map((r: any, rIdx: number) => {
+                          const isSafe = r.status === 'Tốt' || r.status === 'Rất an toàn' || r.status === 'An toàn' || r.status === 'Xuất sắc' || r.status === 'Vượt trội' || r.status === 'Cao' || r.status === 'Đạt' || r.status === 'Đạt chuẩn' || r.status === 'An toàn tuyệt đối';
+                          const isDanger = r.status === 'Nguy hiểm' || r.status === 'Rủi ro' || r.status === 'Nguy cơ mất vốn' || r.status === 'Thua lỗ';
+                          const isWarning = r.status === 'Thấp' || r.status === 'Kéo dài' || r.status === 'Trung bình' || r.status === 'Kiểm soát' || r.status === 'Cần chú ý' || r.status === 'Chậm';
+                          const badgeBg = isSafe
+                            ? 'rgba(16, 185, 129, 0.12)'
+                            : isDanger
+                              ? 'rgba(239, 68, 68, 0.12)'
+                              : isWarning
+                                ? 'rgba(245, 158, 11, 0.14)'
+                                : 'rgba(148, 163, 184, 0.12)';
+                          const badgeColor = isSafe
+                            ? '#059669'
+                            : isDanger
+                              ? '#dc2626'
+                              : isWarning
+                                ? '#d97706'
+                                : '#64748b';
+                          const badgeBorder = isSafe
+                            ? 'rgba(16, 185, 129, 0.25)'
+                            : isDanger
+                              ? 'rgba(239, 68, 68, 0.3)'
+                              : isWarning
+                                ? 'rgba(245, 158, 11, 0.3)'
+                                : 'rgba(148, 163, 184, 0.2)';
+
+                          return (
+                            <div
+                              key={rIdx}
+                              style={{
+                                padding: '8px 10px',
+                                borderRadius: '6px',
+                                backgroundColor: 'var(--bg-surface-1)',
+                                border: '1px solid var(--border-subtle)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '3px',
+                                transition: 'all 0.15s ease',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.25 }}>
+                                  {r.name}
+                                </span>
+                                <span
+                                  style={{
+                                    fontSize: '0.84375rem',
+                                    fontWeight: 800,
+                                    color: 'var(--color-primary, #0284c7)',
+                                    fontVariantNumeric: 'tabular-nums',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {r.value}
+                                </span>
+                              </div>
+
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.675rem', color: 'var(--text-muted)' }}>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '60%' }} title={`Công thức: ${r.desc}`}>
+                                  {r.desc}
+                                </span>
+                                <span
+                                  style={{
+                                    padding: '1px 6px',
+                                    borderRadius: '4px',
+                                    backgroundColor: badgeBg,
+                                    color: badgeColor,
+                                    border: `1px solid ${badgeBorder}`,
+                                    fontWeight: 600,
+                                    fontSize: '0.65rem',
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {r.status === 'Chưa có dữ liệu' || r.status === '--'
+                                    ? `Chuẩn: ${r.benchmark}`
+                                    : `${r.status} (${r.benchmark})`}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    )}
-
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: selectedRatioCategory === 'all' ? '1fr' : 'repeat(auto-fit, minmax(200px, 1fr))',
-                        gap: '6px',
-                      }}
-                    >
-                      {cat.ratios.map((r: any, rIdx: number) => {
-                        const isSafe = r.status === 'Tốt' || r.status === 'Rất an toàn' || r.status === 'An toàn' || r.status === 'Xuất sắc' || r.status === 'Vượt trội' || r.status === 'Đạt' || r.status === 'Đạt chuẩn' || r.status === 'An toàn tuyệt đối';
-                        const isWarning = r.status === 'Thấp' || r.status === 'Kéo dài' || r.status === 'Trung bình' || r.status === 'Kiểm soát';
-                        const badgeBg = isSafe
-                          ? 'rgba(16, 185, 129, 0.12)'
-                          : isWarning
-                          ? 'rgba(245, 158, 11, 0.14)'
-                          : 'rgba(148, 163, 184, 0.12)';
-                        const badgeColor = isSafe
-                          ? '#059669'
-                          : isWarning
-                          ? '#d97706'
-                          : '#64748b';
-                        const badgeBorder = isSafe
-                          ? 'rgba(16, 185, 129, 0.25)'
-                          : isWarning
-                          ? 'rgba(245, 158, 11, 0.3)'
-                          : 'rgba(148, 163, 184, 0.2)';
-
-                        return (
-                          <div
-                            key={rIdx}
-                            style={{
-                              padding: '8px 10px',
-                              borderRadius: '6px',
-                              backgroundColor: 'var(--bg-surface-1)',
-                              border: '1px solid var(--border-subtle)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '3px',
-                              transition: 'all 0.15s ease',
-                            }}
-                          >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.25 }}>
-                                {r.name}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '0.84375rem',
-                                  fontWeight: 800,
-                                  color: 'var(--color-primary, #0284c7)',
-                                  fontVariantNumeric: 'tabular-nums',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {r.value}
-                              </span>
-                            </div>
-
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.675rem', color: 'var(--text-muted)' }}>
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '60%' }} title={`Công thức: ${r.desc}`}>
-                                {r.desc}
-                              </span>
-                              <span
-                                style={{
-                                  padding: '1px 6px',
-                                  borderRadius: '4px',
-                                  backgroundColor: badgeBg,
-                                  color: badgeColor,
-                                  border: `1px solid ${badgeBorder}`,
-                                  fontWeight: 600,
-                                  fontSize: '0.65rem',
-                                  whiteSpace: 'nowrap',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {r.status === 'Chưa có dữ liệu' || r.status === '--'
-                                  ? `Chuẩn: ${r.benchmark}`
-                                  : `${r.status} (${r.benchmark})`}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
                     </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
               </div>
             </div>
           ) : (
@@ -2060,56 +2082,56 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
                 </div>
               ) : (
                 productSegments.map((seg) => (
-                <div
-                  key={seg.id || seg.name}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    flexShrink: 0,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span
-                        style={{
-                          width: '8px',
-                          height: '8px',
-                          borderRadius: '50%',
-                          backgroundColor: seg.color,
-                          flexShrink: 0,
-                          boxShadow: `0 0 6px ${seg.color}55`,
-                        }}
-                      />
-                      <span style={{ fontSize: '0.84375rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.25 }}>
-                        {seg.name}
+                  <div
+                    key={seg.id || seg.name}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span
+                          style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: seg.color,
+                            flexShrink: 0,
+                            boxShadow: `0 0 6px ${seg.color}55`,
+                          }}
+                        />
+                        <span style={{ fontSize: '0.84375rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.25 }}>
+                          {seg.name}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: '0.84375rem', fontWeight: 800, color: seg.color, lineHeight: 1.25 }}>
+                        {seg.share}%
                       </span>
                     </div>
-                    <span style={{ fontSize: '0.84375rem', fontWeight: 800, color: seg.color, lineHeight: 1.25 }}>
-                      {seg.share}%
-                    </span>
-                  </div>
 
-                  {/* Progress bar tỷ trọng */}
-                  <div style={{ width: '100%', height: '7px', backgroundColor: 'var(--bg-surface-3)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${seg.share}%`,
-                        height: '100%',
-                        backgroundColor: seg.color,
-                        borderRadius: '4px',
-                        transition: 'width 0.4s ease',
-                      }}
-                    />
-                  </div>
+                    {/* Progress bar tỷ trọng */}
+                    <div style={{ width: '100%', height: '7px', backgroundColor: 'var(--bg-surface-3)', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${seg.share}%`,
+                          height: '100%',
+                          backgroundColor: seg.color,
+                          borderRadius: '4px',
+                          transition: 'width 0.4s ease',
+                        }}
+                      />
+                    </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71875rem', color: 'var(--text-muted)', lineHeight: 1.25 }}>
-                    <span>Doanh thu: <strong style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{seg.revenue}</strong></span>
-                    <span>Sản lượng: <strong style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{seg.units}</strong></span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71875rem', color: 'var(--text-muted)', lineHeight: 1.25 }}>
+                      <span>Doanh thu: <strong style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{seg.revenue}</strong></span>
+                      <span>Sản lượng: <strong style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{seg.units}</strong></span>
+                    </div>
                   </div>
-                </div>
-              ))
-            )}
+                ))
+              )}
             </div>
           )}
         </div>

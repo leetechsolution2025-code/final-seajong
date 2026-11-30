@@ -1478,7 +1478,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
 
 
   const [custInfo, setCustInfo] = React.useState({
-    id: customer?.id || "",
+    id: customer?.id && !String(customer.id).startsWith("walkin-") ? customer.id : "",
     name: customer?.name || "",
     dienThoai: customer?.dienThoai || "",
     address: customer?.address || "",
@@ -1488,7 +1488,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
 
   React.useEffect(() => {
     setCustInfo({
-      id: customer?.id || "",
+      id: customer?.id && !String(customer.id).startsWith("walkin-") ? customer.id : "",
       name: customer?.name || "",
       dienThoai: customer?.dienThoai || "",
       address: customer?.address || "",
@@ -1503,7 +1503,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
   React.useEffect(() => {
     if (!open) return;
 
-    if (custInfo.id) {
+    if (custInfo.id && !String(custInfo.id).startsWith("walkin-")) {
       setIsCustomerNew(false);
       fetch(`/api/plan-finance/customers/${custInfo.id}`)
         .then(async res => {
@@ -2312,7 +2312,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
         : (type === "retail"
           ? (editData?.id ? editData.trangThai : "draft")
           : (mode === "draft" ? "draft" : (pheduyet ? "pending_approval" : "approved")));
-      let finalCustomerId = custInfo.id;
+      let finalCustomerId = custInfo.id && !String(custInfo.id).startsWith("walkin-") ? custInfo.id : "";
       let finalGhiChu = [info.ghiChu, info.dieuKhoanTT ? `ĐKTT: ${info.dieuKhoanTT}` : "", info.dieuKhoanGH ? `ĐKGH: ${info.dieuKhoanGH}` : ""].filter(Boolean).join("\n");
       
       if (!finalCustomerId) {
@@ -2332,7 +2332,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
           });
           if (custRes.ok) {
             const newCust = await custRes.json();
-            finalCustomerId = newCust.id;
+            finalCustomerId = newCust.id || newCust.customer?.id || "";
           } else {
             // Fallback to GuestInfo note if creation fails
             const guestInfo = { name: guestName, dienThoai: custInfo.dienThoai.trim(), address: custInfo.address.trim() };
@@ -2352,7 +2352,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
         chiPhiThiCong: info.chiPhiThiCong, thanhTien: tongCong,
         ghiChu: finalGhiChu,
         approverId: (mode === "submit" && pheduyet) ? approverId : undefined,
-        partnerId: customer?.id || undefined,
+        partnerId: customer?.id && !String(customer.id).startsWith("walkin-") ? customer.id : undefined,
         quoteType: info.quoteType,
         fileKhuVuc1: info.fileKhuVuc1,
         fileKhuVuc2: info.fileKhuVuc2,
