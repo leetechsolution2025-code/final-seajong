@@ -151,14 +151,14 @@ export function useFinanceRealtimeSync(onRefresh: () => void, enablePolling = tr
     };
     window.addEventListener('focus', handleFocus);
 
-    // 4. Polling nhẹ nhàng 10 giây/lần cho đa người dùng (chỉ chạy khi tab đang mở và không bận)
+    // 4. Polling nhẹ nhàng 30 giây/lần cho đa người dùng (chỉ chạy khi tab đang mở và không bận; event vẫn đồng bộ tức thì)
     let pollTimer: any = null;
     if (enablePolling) {
       pollTimer = setInterval(() => {
         if (!document.hidden && !isUserActivelyInteracting()) {
           triggerRefresh(false);
         }
-      }, 3000);
+      }, 30000);
     }
 
     return () => {

@@ -200,7 +200,10 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     };
 
     fetchUnread();
-    const timer = setInterval(fetchUnread, 5000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      fetchUnread();
+    }, 15000);
     return () => clearInterval(timer);
   }, [isCustomer, user?.id, user?.employee?.id, user?.employee?.code]);
 
@@ -229,7 +232,10 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     };
 
     fetchUnreadNotifications();
-    const timer = setInterval(fetchUnreadNotifications, 10000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      fetchUnreadNotifications();
+    }, 30000);
 
     const handleNotifUpdate = () => {
       fetchUnreadNotifications();
@@ -262,33 +268,11 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
 
     const loadSalesStaff = async () => {
       try {
-        const res = await fetch('/api/users');
+        const res = await fetch('/api/dealer/sales-contacts');
         let rawList: any[] = [];
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data)) rawList = data;
-        }
-        if (rawList.length === 0) {
-          const bRes = await fetch('/api/board/users');
-          if (bRes.ok) {
-            const bData = await bRes.json();
-            if (Array.isArray(bData)) {
-              rawList = bData
-                .filter((u: any) => u.employee)
-                .map((u: any) => ({
-                  id: u.id,
-                  userId: u.id,
-                  employeeId: u.employee?.id || '',
-                  code: u.employee?.code || '',
-                  name: u.employee?.fullName || u.name,
-                  phone: u.employee?.phone || '',
-                  email: u.email || '',
-                  position: u.employee?.position || 'Bán hàng',
-                  department: u.employee?.departmentName || 'Kinh doanh',
-                  departmentCode: u.employee?.departmentCode || '',
-                }));
-            }
-          }
         }
 
         const salesOnly: SalesStaffMember[] = rawList

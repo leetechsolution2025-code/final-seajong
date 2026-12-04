@@ -571,7 +571,7 @@ export const SalesDealerSupportPage: React.FC = () => {
             : undefined
         }
         icon={<Headset size={18} />}
-        width="430px"
+        width="400px"
         bodyStyle={{
           display: 'flex',
           flexDirection: 'column',

@@ -38,7 +38,7 @@ const AUDIENCE_OPTIONS: {
     inputLabel: 'Email công việc hoặc Mã nhân viên',
     inputPlaceholder: 'Nhập email công việc hoặc mã nhân viên...',
     defaultEmail: '',
-    defaultPass: 'Pass@123',
+    defaultPass: '',
   },
   {
     id: 'dealer',
@@ -47,7 +47,7 @@ const AUDIENCE_OPTIONS: {
     inputLabel: 'Số điện thoại, Mã đại lý hoặc Email',
     inputPlaceholder: 'Nhập số điện thoại, mã đại lý hoặc email...',
     defaultEmail: '',
-    defaultPass: '123456',
+    defaultPass: '',
   },
   {
     id: 'customer',
@@ -56,14 +56,14 @@ const AUDIENCE_OPTIONS: {
     inputLabel: 'Đối tượng truy cập',
     inputPlaceholder: 'Khách hàng mua sắm trực tuyến',
     defaultEmail: 'Khách hàng mua sắm',
-    defaultPass: '123456',
+    defaultPass: '',
   },
 ];
 
 export const LoginPage: React.FC = () => {
   const [loginType, setLoginType] = useState<LoginAudienceType>('staff');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('Pass@123');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);

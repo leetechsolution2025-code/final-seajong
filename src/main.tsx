@@ -6,9 +6,47 @@ import { DepartmentProvider } from './context/DepartmentContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import App from './App';
 import 'bootstrap-icons/font/bootstrap-icons.css';
+import 'react-toastify/dist/ReactToastify.css';
+import { ToastContainer } from 'react-toastify';
 import './index.css';
 
 import { ToastProvider } from './components/ui/Toast';
+
+// Tự động đính kèm JWT Authorization header & cookie phiên cho mọi request nội bộ /api/*
+if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+        ? input.href
+        : input instanceof Request
+        ? input.url
+        : '';
+    const isInternalApi =
+      urlStr.startsWith('/api/') ||
+      urlStr.startsWith(`${window.location.origin}/api/`);
+
+    if (isInternalApi) {
+      const token =
+        sessionStorage.getItem('seajong_token') ||
+        localStorage.getItem('seajong_token');
+      const headers = new Headers(
+        init?.headers || (input instanceof Request ? input.headers : undefined)
+      );
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      return originalFetch(input, {
+        ...init,
+        headers,
+        credentials: init?.credentials || 'same-origin',
+      });
+    }
+    return originalFetch(input, init);
+  };
+}
 
 // Trên điện thoại (đặc biệt là iPhone/iOS Safari): khi focus vào ô nhập liệu có thể tự động zoom lớn lên,
 // và khi nhập xong (nhấn nút "Xong" / blur) sẽ tự động thu phóng vừa vặn lại màn hình (scale = 1.0).
@@ -60,6 +98,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <DepartmentProvider>
             <ToastProvider>
               <App />
+              <ToastContainer position="top-right" autoClose={3500} newestOnTop theme="light" />
             </ToastProvider>
           </DepartmentProvider>
         </AuthProvider>

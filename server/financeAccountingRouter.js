@@ -3,17 +3,26 @@ import sqlite3 from 'sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { computeFinancialReports as computeFinancialReportsStatic } from '../services/financialReportEngine.js';
+import { syncAllSubledgersToJournal as syncAllSubledgersToJournalStatic } from '../services/journalSyncService.js';
+import { syncPrismaFinanceToAccountingTables as syncPrismaFinanceToAccountingTablesStatic } from '../services/prismaFinanceSyncService.js';
+
+const IS_PROD = process.env.NODE_ENV === 'production';
+
 async function computeFinancialReportsDynamic(targetDb, period) {
+  if (IS_PROD) return computeFinancialReportsStatic(targetDb, period);
   const mod = await import(`../services/financialReportEngine.js?t=${Date.now()}`);
   return mod.computeFinancialReports(targetDb, period);
 }
 
 async function syncAllSubledgersToJournal(targetDb) {
+  if (IS_PROD) return syncAllSubledgersToJournalStatic(targetDb);
   const mod = await import(`../services/journalSyncService.js?t=${Date.now()}`);
   return mod.syncAllSubledgersToJournal(targetDb);
 }
 
 async function syncPrismaFinanceToAccountingTables(targetDb) {
+  if (IS_PROD) return syncPrismaFinanceToAccountingTablesStatic(targetDb);
   const mod = await import(`../services/prismaFinanceSyncService.js?t=${Date.now()}`);
   return mod.syncPrismaFinanceToAccountingTables(targetDb);
 }
@@ -32,10 +41,10 @@ function createSafeSqliteDb(p) {
     if (err) console.warn('⚠️ [FinanceSQLite] Kết nối DB cảnh báo:', err.message);
   });
   if (typeof instance.configure === 'function') {
-    instance.configure('busyTimeout', 5000);
+    instance.configure('busyTimeout', 30000);
   }
   instance.run('PRAGMA journal_mode = WAL;');
-  instance.run('PRAGMA synchronous = NORMAL;');
+  instance.run('PRAGMA synchronous = FULL;');
   instance.on('error', (err) => {
     console.warn('⚠️ [FinanceSQLite rawDb error event]', err.message);
   });
@@ -55,8 +64,14 @@ if (!globalThis.__seajongFinanceRawDb || globalThis.__seajongFinanceDbInode !== 
 
 let rawDb = globalThis.__seajongFinanceRawDb;
 let lastReconnectTime = 0;
+let lastInodeCheckTime = 0;
 
 function ensureHealthyDb() {
+  const now = Date.now();
+  if (now - lastInodeCheckTime < 5000) {
+    return rawDb;
+  }
+  lastInodeCheckTime = now;
   try {
     const stat = fs.statSync(dbPath);
     if (currentInode && stat.ino !== currentInode) {
@@ -124,6 +139,36 @@ export const db = new Proxy({}, {
 
 console.log('✓ FinanceAccountingRouter đã kết nối SQLite (Auto-Heal):', dbPath);
 db.run('ALTER TABLE advance_payments ADD COLUMN approved_amount REAL', () => {});
+
+// Tự động tạo các Index tối ưu hiệu năng cho bảng Kế toán & Prisma lõi (idempotent, an toàn 100%)
+const perfIndexes = [
+  'CREATE INDEX IF NOT EXISTS idx_aje_entry_date ON accounting_journal_entries(entry_date)',
+  'CREATE INDEX IF NOT EXISTS idx_aje_source_module ON accounting_journal_entries(source_module)',
+  'CREATE INDEX IF NOT EXISTS idx_aje_ref_code ON accounting_journal_entries(reference_code)',
+  'CREATE INDEX IF NOT EXISTS idx_ajl_entry_id ON accounting_journal_lines(entry_id)',
+  'CREATE INDEX IF NOT EXISTS idx_ajl_account_type ON accounting_journal_lines(account_code, type)',
+  'CREATE INDEX IF NOT EXISTS idx_fe_spend_status ON financial_expenses(spend_date, status)',
+  'CREATE INDEX IF NOT EXISTS idx_fv_type_status_date ON financial_vouchers(voucher_type, status, date)',
+  'CREATE INDEX IF NOT EXISTS idx_po_ref_status ON payment_orders(ref_code, status)',
+  'CREATE INDEX IF NOT EXISTS idx_dr_customer ON debt_receivables(customer_id)',
+  'CREATE INDEX IF NOT EXISTS idx_dp_supplier ON debt_payables(supplier_name)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_je_date ON "JournalEntry"(entryDate)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_je_mod_ref ON "JournalEntry"(sourceModule, referenceCode)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_jl_entry ON "JournalLine"(journalEntryId)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_jl_acc_type ON "JournalLine"(accountId, type)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_debt_ref ON "Debt"(referenceId)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_debt_cust ON "Debt"(customerId)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_debt_supp ON "Debt"(supplierId)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_pn_order ON "PaymentNotification"(saleOrderId)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_pn_status ON "PaymentNotification"(status)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_so_ngaydat ON "SaleOrder"(ngayDat)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_po_ngaydat ON "PurchaseOrder"(ngayDat)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_inv_updated ON "InventoryItem"(updatedAt)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_notif_created ON "Notification"(createdAt)',
+  'CREATE INDEX IF NOT EXISTS idx_prisma_msg_created ON "Message"(createdAt)',
+];
+perfIndexes.forEach((sql) => db.run(sql, () => {}));
+
 syncPrismaFinanceToAccountingTables(db)
   .then((res) => {
     console.log('✓ Đã đồng bộ dữ liệu Tài chính - Kế toán từ DB thực tế:', res);
@@ -929,7 +974,6 @@ router.post('/api/debts/receivables', async (req, res) => {
       });
 
       res.json({ success: true, id, message: 'Đã cập nhật công nợ & điều chỉnh dư nợ đầu kỳ thành công' });
-      syncAllSubledgersToJournal(db).catch((e) => console.warn('Lỗi auto-sync journal sau khi lưu phải thu:', e.message));
       return;
     }
 
@@ -1472,9 +1516,8 @@ router.delete('/api/debts/receipts/:code', async (req, res) => {
         );
       });
 
-      // 5. Chuẩn hóa & cân đối lại toàn bộ Sổ cái kế toán qua syncAllSubledgersToJournal
+      // 5. Chuẩn hóa & cân đối lại toàn bộ Sổ cái kế toán (syncPrismaFinanceToAccountingTables đã tự gọi syncAllSubledgersToJournal)
       try {
-        await syncAllSubledgersToJournal(db);
         await syncPrismaFinanceToAccountingTables(db);
       } catch (syncErr) {
         console.warn('[Delete Receipt] Lỗi đồng bộ sổ cái kế toán:', syncErr.message);
@@ -1720,7 +1763,6 @@ router.post('/api/debts/payables', async (req, res) => {
       });
 
       res.json({ success: true, id, message: 'Đã cập nhật công nợ phải trả & điều chỉnh dư nợ đầu kỳ thành công' });
-      syncAllSubledgersToJournal(db).catch((e) => console.warn('Lỗi auto-sync journal sau khi lưu phải trả:', e.message));
       return;
     }
 
@@ -2948,11 +2990,19 @@ router.get('/api/finance/chart-of-accounts', (req, res) => {
 
 // 2. API Lấy danh sách Sổ nhật ký chung + Các dòng định khoản + Tổng hợp số liệu KPI
 router.get('/api/finance/journal-entries', async (req, res) => {
-  const { month, sourceModule, accountCode, search } = req.query;
+  const { month, sourceModule, accountCode, search, forceSync } = req.query;
 
-  // Luôn tự động đồng bộ Sổ nhật ký chung từ toàn bộ các phân hệ của bộ máy tài chính kế toán (Chi phí, Công nợ phải thu, Công nợ phải trả, Đối soát, TSCĐ)
+  // Chỉ đồng bộ lại toàn bộ khi được yêu cầu tường minh (forceSync=1) hoặc khi bảng đang rỗng
   try {
-    await syncAllSubledgersToJournal(db);
+    const needSync = forceSync === '1' || forceSync === 'true';
+    const existingCnt = needSync
+      ? 0
+      : await new Promise((resolve) => {
+          db.get('SELECT COUNT(*) as c FROM accounting_journal_entries', [], (e, row) => resolve(e ? 0 : (row?.c || 0)));
+        });
+    if (needSync || existingCnt === 0) {
+      await syncAllSubledgersToJournal(db);
+    }
   } catch (syncErr) {
     console.warn('Lỗi auto-sync Sổ nhật ký chung:', syncErr.message);
   }
@@ -2980,7 +3030,7 @@ router.get('/api/finance/journal-entries', async (req, res) => {
 
   query += ' ORDER BY entry_date DESC, created_at DESC';
 
-  db.all(query, params, (err, entries) => {
+  db.all(query, params, async (err, entries) => {
     if (err) return res.status(500).json({ error: err.message });
 
     if (!entries || entries.length === 0) {
@@ -2996,28 +3046,39 @@ router.get('/api/finance/journal-entries', async (req, res) => {
     }
 
     const entryIds = entries.map((e) => e.id);
-    const placeholders = entryIds.map(() => '?').join(',');
+    const CHUNK_SIZE = 400;
+    const allLines = [];
+    try {
+      for (let i = 0; i < entryIds.length; i += CHUNK_SIZE) {
+        const chunk = entryIds.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => '?').join(',');
+        const chunkLines = await new Promise((resolve, reject) => {
+          db.all(
+            `SELECT * FROM accounting_journal_lines WHERE entry_id IN (${placeholders}) ORDER BY entry_id, line_number ASC`,
+            chunk,
+            (lErr, rows) => (lErr ? reject(lErr) : resolve(rows || []))
+          );
+        });
+        allLines.push(...chunkLines);
+      }
+    } catch (lErr) {
+      return res.status(500).json({ error: lErr.message });
+    }
 
-    db.all(
-      `SELECT * FROM accounting_journal_lines WHERE entry_id IN (${placeholders}) ORDER BY entry_id, line_number ASC`,
-      entryIds,
-      (lErr, lines) => {
-        if (lErr) return res.status(500).json({ error: lErr.message });
-
-        const linesByEntry = {};
-        for (const line of lines || []) {
-          if (!linesByEntry[line.entry_id]) linesByEntry[line.entry_id] = [];
-          linesByEntry[line.entry_id].push({
-            id: line.id,
-            accountId: line.account_id,
-            accountCode: line.account_code,
-            accountName: line.account_name,
-            type: line.type,
-            amount: Number(line.amount || 0),
-            description: line.description,
-            partner: line.partner,
-          });
-        }
+    const linesByEntry = {};
+    for (const line of allLines) {
+      if (!linesByEntry[line.entry_id]) linesByEntry[line.entry_id] = [];
+      linesByEntry[line.entry_id].push({
+        id: line.id,
+        accountId: line.account_id,
+        accountCode: line.account_code,
+        accountName: line.account_name,
+        type: line.type,
+        amount: Number(line.amount || 0),
+        description: line.description,
+        partner: line.partner,
+      });
+    }
 
         let totalDebit = 0;
         let totalCredit = 0;
@@ -3075,8 +3136,6 @@ router.get('/api/finance/journal-entries', async (req, res) => {
             isBalanced,
           },
         });
-      }
-    );
   });
 });
 

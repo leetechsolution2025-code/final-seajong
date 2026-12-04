@@ -116,7 +116,7 @@ const calculateBomPrice = (dm: any, baseGiaBan: number, margin: number, method: 
   if (!dm) return baseGiaBan;
   if (dm.giaBan > 0) return dm.giaBan;
   if (dm.vatTu && dm.vatTu.length > 0) {
-    const totalCost = dm.vatTu.reduce((acc: number, vt: any) => acc + (vt.soLuong * (vt.inventoryItem?.giaNhap || 0)), 0);
+    const totalCost = dm.vatTu.reduce((acc: number, vt: any) => acc + (vt.soLuong * (vt.inventoryItem?.giaVon || vt.inventoryItem?.giaNhap || 0)), 0);
     if (margin > 0 && totalCost > 0) {
       if (method === 'revenue' && margin < 100) {
         return Math.round(totalCost / (1 - margin / 100));
@@ -1188,7 +1188,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
   }, [originalBomData, bomDetailData]);
 
   const getGiaNhap = (vt: any) => {
-    return Number(vt?.material?.giaNhap || vt?.inventoryItem?.giaNhap || vt?.giaNhap || 0);
+    return Number(vt?.material?.giaVon || vt?.inventoryItem?.giaVon || vt?.giaVon || vt?.material?.giaNhap || vt?.inventoryItem?.giaNhap || vt?.giaNhap || 0);
   };
 
   const totalBomCost = React.useMemo(() => {
@@ -1347,8 +1347,9 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
           name: altMaterial.name || altMaterial.tenHang,
           unit: altMaterial.unit || altMaterial.donVi,
           donVi: altMaterial.unit || altMaterial.donVi,
-          price: altMaterial.giaNhap || altMaterial.price || 0,
+          price: altMaterial.giaVon || altMaterial.giaNhap || altMaterial.price || 0,
           giaNhap: altMaterial.giaNhap || altMaterial.price || 0,
+          giaVon: altMaterial.giaVon || altMaterial.giaNhap || 0,
           giaBan: altMaterial.giaBan || 0,
           categoryId: altMaterial.categoryId,
           erpCategoryId: altMaterial.erpCategoryId,
@@ -1396,8 +1397,9 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
         name: newMaterial.name || newMaterial.tenHang,
         unit: newMaterial.unit || newMaterial.donVi || "cái",
         donVi: newMaterial.unit || newMaterial.donVi || "cái",
-        price: newMaterial.giaNhap || newMaterial.price || 0,
+        price: newMaterial.giaVon || newMaterial.giaNhap || newMaterial.price || 0,
         giaNhap: newMaterial.giaNhap || newMaterial.price || 0,
+        giaVon: newMaterial.giaVon || newMaterial.giaNhap || 0,
         giaBan: newMaterial.giaBan || 0,
         categoryId: newMaterial.categoryId,
         erpCategoryId: newMaterial.erpCategoryId,
@@ -2553,7 +2555,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
         )}
 
         {/* Left Side: Order Info */}
-        <div className={`order-modal-left ${showInfoSidebar ? "show" : ""}`} style={{ width: 380, flexShrink: 0, border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 1px 3px rgba(0,0,0,0.05)", position: "relative", display: "flex", flexDirection: "column", background: "#ffffff", overflow: "hidden" }}>
+        <div className={`order-modal-left ${showInfoSidebar ? "show" : ""}`} style={{ width: 400, flexShrink: 0, border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 1px 3px rgba(0,0,0,0.05)", position: "relative", display: "flex", flexDirection: "column", background: "#ffffff", overflow: "hidden" }}>
           <div style={{ flex: 1, padding: 10, display: "flex", flexDirection: "column", gap: 8, background: "#ffffff", overflowY: "auto" }}>
             {/* Offcanvas Header */}
             <div className="order-modal-sidebar-header" style={{ display: "none", justifyContent: "space-between", alignItems: "center", paddingBottom: 10, borderBottom: "1px solid #e2e8f0", marginBottom: 4 }}>

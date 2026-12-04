@@ -108,7 +108,10 @@ function getPreviousPeriod(targetPeriod) {
 export async function computeFinancialReports(db, period, _skipPrev = false) {
   const currentYear = new Date().getFullYear();
   const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-  const targetPeriod = period || `${currentYear}-${currentMonth}`;
+  const rawPeriod = String(period || '').trim();
+  const targetPeriod = /^\d{4}(?:-(?:0[1-9]|1[0-2])|-Q[1-4])?$/.test(rawPeriod)
+    ? rawPeriod
+    : `${currentYear}-${currentMonth}`;
   const bounds = parsePeriodBounds(targetPeriod);
   const { startIso, endIso, startYm, endYm, startMs, endMs } = bounds;
   const prevPeriod = !_skipPrev ? getPreviousPeriod(targetPeriod) : null;
@@ -215,7 +218,10 @@ export async function computeFinancialReports(db, period, _skipPrev = false) {
           AND CAST(COALESCE("ngayDat", "createdAt") AS INTEGER) <= ${endMs}
       `,
       payrolls: "SELECT sum(net_salary) as net_salary, sum(insurance_salary) as ins_salary, sum(insurance_deduction) as emp_ins, sum(ROUND(COALESCE(insurance_salary, 0) * 0.215)) as corp_ins, sum(tax_deduction) as tax_deduction, sum(advance_or_penalties) as advances FROM monthly_payrolls",
-      initialDeclaration: `SELECT data_json FROM financial_initial_declarations WHERE period = '${targetPeriod}' OR period LIKE '${currentYear}%' ORDER BY CASE WHEN period = '${targetPeriod}' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`,
+      initialDeclaration: {
+        sql: `SELECT data_json FROM financial_initial_declarations WHERE period = ? OR period LIKE ? ORDER BY CASE WHEN period = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1`,
+        params: [targetPeriod, `${currentYear}%`, targetPeriod],
+      },
       fixedAssetsList: `SELECT id, code, name, category, original_price, residual_value, accumulated_depreciation, purchased_date FROM fixed_assets WHERE (${faDateIso} = '' OR ${faDateIso} <= '${endIso}') ORDER BY original_price DESC`,
       receivablesList: "SELECT id, code, customer_name, project_name, contract_value, paid_amount, remaining_amount, due_date, status_label, entries_json FROM debt_receivables ORDER BY remaining_amount DESC",
       payablesList: "SELECT id, code, supplier_name, po_code, total_amount, paid_amount, remaining_amount, due_date, status_label, entries_json FROM debt_payables ORDER BY remaining_amount DESC",
@@ -264,9 +270,11 @@ export async function computeFinancialReports(db, period, _skipPrev = false) {
       'expensesList', 'goodsList', 'payrollsList', 'contractsList'
     ]);
 
-    for (const [key, sql] of Object.entries(queries)) {
+    for (const [key, queryDef] of Object.entries(queries)) {
+      const sql = typeof queryDef === 'string' ? queryDef : queryDef.sql;
+      const params = typeof queryDef === 'string' ? [] : (queryDef.params || []);
       if (listQueryKeys.has(key)) {
-        db.all(sql, [], (err, rows) => {
+        db.all(sql, params, (err, rows) => {
           if (err) {
             console.error(`Error querying ${key}:`, err);
             results[key] = [];
@@ -276,7 +284,7 @@ export async function computeFinancialReports(db, period, _skipPrev = false) {
           checkDone();
         });
       } else {
-        db.get(sql, [], (err, row) => {
+        db.get(sql, params, (err, row) => {
           if (err) {
             console.error(`Error querying ${key}:`, err);
             results[key] = {};

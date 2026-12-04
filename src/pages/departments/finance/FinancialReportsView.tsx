@@ -326,8 +326,8 @@ export const FinancialReportsView: React.FC<FinancialReportsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ period: periodFilter }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         onShowToast?.(
           'success',
           'Chốt sổ & Kết chuyển thành công',

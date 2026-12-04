@@ -346,9 +346,11 @@ export function ProductionBomPage() {
         (sum: number, item: any) =>
           sum +
           (Number(item.soLuong) || 0) *
-            (item.material?.price ||
+            (item.material?.giaVon ||
+              item.inventoryItem?.giaVon ||
               item.material?.giaNhap ||
               item.inventoryItem?.giaNhap ||
+              item.material?.price ||
               0),
         0
       ),
@@ -1320,9 +1322,11 @@ export function ProductionBomPage() {
                             const count = query ? swapCounts[query] || 0 : 0;
                             const isSwapDisabled = (count !== -1 && count <= 1) || !isProdAdmin;
                             const unitPrice =
-                              row.material?.price ||
+                              row.material?.giaVon ||
+                              row.inventoryItem?.giaVon ||
                               row.material?.giaNhap ||
                               row.inventoryItem?.giaNhap ||
+                              row.material?.price ||
                               0;
                             const lineTotal = (Number(row.soLuong) || 0) * unitPrice;
 
@@ -1783,7 +1787,7 @@ export function ProductionBomPage() {
                       <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 mt-1">
                         <span>Mã: {m.code}</span>
                         <span>ĐVT: {m.donVi || m.unit}</span>
-                        <span>{(m.giaNhap || m.price || 0).toLocaleString("vi-VN")} đ</span>
+                        <span>{(m.giaVon || m.giaNhap || m.price || 0).toLocaleString("vi-VN")} đ</span>
                         <span>
                           Tồn:{" "}
                           <strong

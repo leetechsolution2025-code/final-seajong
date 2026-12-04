@@ -43,6 +43,8 @@ export interface TableToolbarProps {
   // Cấu hình Dropdown Menu ở cuối bên phải
   showMenu?: boolean; // Luôn mặc định là true (luôn có icon gear ở cuối bên phải)
   menuItems?: TableToolbarMenuItem[];
+  extraMenuItems?: TableToolbarMenuItem[];
+  menuHasActiveFilter?: boolean;
   menuContent?: React.ReactNode | ((closeMenu: () => void) => React.ReactNode);
   onRefresh?: () => void;
   onExportExcel?: () => void;
@@ -70,6 +72,8 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   style,
   showMenu = true,
   menuItems,
+  extraMenuItems,
+  menuHasActiveFilter = false,
   menuContent,
   onRefresh,
   onExportExcel,
@@ -141,6 +145,17 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
       },
     });
 
+    // Các mục bổ sung (nếu có) trước đường kẻ phân cách
+    if (extraMenuItems && extraMenuItems.length > 0) {
+      items.push({
+        id: 'divider-extra',
+        label: '',
+        divider: true,
+        onClick: () => {},
+      });
+      items.push(...extraMenuItems);
+    }
+
     // Đường kẻ phân cách
     items.push({
       id: 'divider',
@@ -158,7 +173,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
     });
 
     return items;
-  }, [menuItems, onExportExcel, onPrint, printLabel, onRefresh]);
+  }, [menuItems, extraMenuItems, onExportExcel, onPrint, printLabel, onRefresh]);
 
   return (
     <div
@@ -272,8 +287,17 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               aria-expanded={isMenuOpen}
               aria-haspopup="true"
               style={{
-                backgroundColor: isMenuOpen ? 'var(--bg-surface-3, #f1f5f9)' : 'transparent',
-                color: isMenuOpen ? 'var(--color-primary, #0284c7)' : 'var(--text-secondary, #64748b)',
+                position: 'relative',
+                backgroundColor: isMenuOpen
+                  ? 'var(--bg-surface-3, #f1f5f9)'
+                  : menuHasActiveFilter
+                  ? 'rgba(217, 119, 6, 0.12)'
+                  : 'transparent',
+                color: isMenuOpen
+                  ? 'var(--color-primary, #0284c7)'
+                  : menuHasActiveFilter
+                  ? '#d97706'
+                  : 'var(--text-secondary, #64748b)',
                 border: 'none',
                 outline: 'none',
                 boxShadow: 'none',
@@ -290,18 +314,39 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
               }}
               onMouseEnter={(e) => {
                 if (!isMenuOpen) {
-                  e.currentTarget.style.backgroundColor = 'var(--bg-surface-3, #f1f5f9)';
-                  e.currentTarget.style.color = 'var(--text-primary, #1e293b)';
+                  e.currentTarget.style.backgroundColor = menuHasActiveFilter
+                    ? 'rgba(217, 119, 6, 0.2)'
+                    : 'var(--bg-surface-3, #f1f5f9)';
+                  e.currentTarget.style.color = menuHasActiveFilter
+                    ? '#b45309'
+                    : 'var(--text-primary, #1e293b)';
                 }
               }}
               onMouseLeave={(e) => {
                 if (!isMenuOpen) {
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                  e.currentTarget.style.color = 'var(--text-secondary, #64748b)';
+                  e.currentTarget.style.backgroundColor = menuHasActiveFilter
+                    ? 'rgba(217, 119, 6, 0.12)'
+                    : 'transparent';
+                  e.currentTarget.style.color = menuHasActiveFilter
+                    ? '#d97706'
+                    : 'var(--text-secondary, #64748b)';
                 }
               }}
             >
               <Gear size={16} />
+              {menuHasActiveFilter && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '5px',
+                    right: '5px',
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '50%',
+                    backgroundColor: '#d97706',
+                  }}
+                />
+              )}
             </button>
 
             {isMenuOpen && (

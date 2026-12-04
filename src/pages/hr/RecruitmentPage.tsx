@@ -29,7 +29,10 @@ export const RecruitmentPage: React.FC = () => {
       } catch {}
     };
     fetchCounts();
-    const timer = setInterval(fetchCounts, 5000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      fetchCounts();
+    }, 30000);
     return () => clearInterval(timer);
   }, []);
 

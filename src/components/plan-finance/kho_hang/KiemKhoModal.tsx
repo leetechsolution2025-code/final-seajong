@@ -21,7 +21,6 @@ import { Toggle }                    from "@/components/common/Toggle";
 import { EmployeeSelect }            from "@/components/common/EmployeeSelect";
 import { Button }                    from "@/components/common/Button";
 import { FullWidthTable }            from "@/components/common/FullWidthTable";
-import * as XLSX                     from "xlsx";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Warehouse { id: string; code: string | null; name: string; isActive: boolean; }
@@ -158,8 +157,9 @@ export function KiemKhoModal({ onClose, onSaved }: KiemKhoModalProps) {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
+        const XLSX = await import("xlsx");
         const bstr = evt.target?.result;
         const wb = XLSX.read(bstr, { type: "binary" });
         const wsname = wb.SheetNames[0];

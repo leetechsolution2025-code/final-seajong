@@ -2976,7 +2976,7 @@ export const DealerPortalPage: React.FC = () => {
         title={editingSupportTicketId ? 'Chỉnh sửa yêu cầu hỗ trợ' : 'Tạo yêu cầu mới'}
         description={overviewData?.customer?.code ? `Đại lý: ${overviewData.customer.code} - ${overviewData.customer.name}` : undefined}
         icon={<Headset size={18} />}
-        width="420px"
+        width="400px"
         bodyStyle={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}
         footer={
           <div className="flex items-center gap-2 w-full">

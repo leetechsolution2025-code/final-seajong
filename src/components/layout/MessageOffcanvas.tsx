@@ -1723,13 +1723,14 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
     [isCustomer, activeStaff?.id, getChatHeaders, onUnreadChange]
   );
 
-  // Nạp hội thoại & tự động polling mỗi 2.5s khi Khách hàng đang mở khung chat
+  // Nạp hội thoại & tự động polling mỗi 6s khi Khách hàng đang mở khung chat và tab hiển thị
   useEffect(() => {
     if (!isOpen || !isCustomer) return;
     fetchCustomerThread(false);
     const timer = setInterval(() => {
+      if (document.hidden) return;
       fetchCustomerThread(true);
-    }, 2500);
+    }, 6000);
     return () => clearInterval(timer);
   }, [isOpen, isCustomer, activeStaff?.id, fetchCustomerThread]);
 
@@ -1871,8 +1872,9 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
   useEffect(() => {
     if (!isOpen || isCustomer) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       fetchMessages(true);
-    }, 3500);
+    }, 10000);
     return () => clearInterval(timer);
   }, [isOpen, isCustomer, fetchMessages]);
 
@@ -1911,14 +1913,15 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
     [getChatHeaders]
   );
 
-  // Polling hội thoại chi tiết mỗi 2.5s khi nhân viên đang mở 1 cuộc trò chuyện
+  // Polling hội thoại chi tiết mỗi 6s khi nhân viên đang mở 1 cuộc trò chuyện
   useEffect(() => {
     if (!isOpen || isCustomer || view !== 'detail' || !selected) return;
     const partnerId = getPartnerUserId(selected);
     if (!partnerId) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       fetchStaffConversation(partnerId, true);
-    }, 2500);
+    }, 6000);
     return () => clearInterval(timer);
   }, [isOpen, isCustomer, view, selected, getPartnerUserId, fetchStaffConversation]);
 

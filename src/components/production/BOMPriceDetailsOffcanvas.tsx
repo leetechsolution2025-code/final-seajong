@@ -64,7 +64,7 @@ export default function BOMPriceDetailsOffcanvas({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(bomData?.vatTu || []).map((item: any, idx: number) => {
-                  const price = item.material?.price || item.material?.giaNhap || 0;
+                  const price = item.material?.giaVon || item.inventoryItem?.giaVon || item.material?.giaNhap || item.inventoryItem?.giaNhap || item.material?.price || 0;
                   const qty = Number(item.soLuong) || 0;
                   const total = price * qty;
                   return (

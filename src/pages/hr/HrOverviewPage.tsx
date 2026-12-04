@@ -249,7 +249,10 @@ export const HrOverviewPage: React.FC = () => {
 
   useEffect(() => {
     fetchHrData();
-    const timer = setInterval(fetchHrData, 15000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      fetchHrData();
+    }, 60000);
     return () => clearInterval(timer);
   }, []);
 

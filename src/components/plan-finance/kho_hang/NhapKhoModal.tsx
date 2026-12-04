@@ -831,6 +831,7 @@ export function NhapKhoModal({
           purchaseOrderId: selectedPO?.id || initialPurchaseOrderId || (initialItems && initialItems[0]?.purchaseOrderId) || undefined,
           lyDo: [loaiNhapKho, lyDo, soBienBanQC ? `Số BB QC: ${soBienBanQC}` : "", ghiChu ? `Ghi chú: ${ghiChu}` : "", chiPhiVanChuyen > 0 ? `Phí vận chuyển: ${fmtVnd(chiPhiVanChuyen)}` : ""].filter(Boolean).join(" - ") || undefined,
           nguoiThucHien: nguoiThucHien || undefined,
+          shippingFee: chiPhiVanChuyen || 0,
           lines: validLines.map(l => {
             const soLuong = l.soLuongThucTe ?? l.soLuong;
             const thanhTien = soLuong * l.donGia;
@@ -844,7 +845,8 @@ export function NhapKhoModal({
               donVi: l.item?.donVi || "Cái",
               soLuong: soLuong,
               soLuongCT: l.soLuong,
-              donGia: giaVonDonVi || l.donGia || undefined,
+              donGia: l.donGia || 0,
+              giaVonDonVi: giaVonDonVi || l.donGia || undefined,
               viTriHang: l.viTriHang || undefined,
               viTriCot: l.viTriCot || undefined,
               viTriTang: l.viTriTang || undefined,

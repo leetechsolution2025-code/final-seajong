@@ -629,6 +629,10 @@ export const DataManagementPage: React.FC = () => {
 
     const targetUrl = `/api/board/data/inspect-upload?filename=${encodeURIComponent(file.name)}`;
     xhr.open('POST', targetUrl, true);
+    const authToken = sessionStorage.getItem('seajong_token') || localStorage.getItem('seajong_token');
+    if (authToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+    }
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
     xhr.send(file);

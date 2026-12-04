@@ -10,8 +10,10 @@ const dbPath = path.join(__dirname, '..', 'prisma', 'dev.db');
 function getDbConnection() {
   const db = new sqlite3.Database(dbPath);
   if (typeof db.configure === 'function') {
-    db.configure('busyTimeout', 5000);
+    db.configure('busyTimeout', 30000);
   }
+  db.run('PRAGMA journal_mode = WAL;');
+  db.run('PRAGMA synchronous = FULL;');
   return db;
 }
 
@@ -540,7 +542,7 @@ export async function syncPersonalRequestAdvanceToFinance(requestId, prismaInsta
       if (isCash) {
         await runQuery(
           db,
-          "UPDATE cash_and_bank_assets SET balance = MAX(0, balance - ?), updated_at = CURRENT_TIMESTAMP WHERE type = 'cash' LIMIT 1",
+          "UPDATE cash_and_bank_assets SET balance = MAX(0, balance - ?), updated_at = CURRENT_TIMESTAMP WHERE id = (SELECT id FROM cash_and_bank_assets WHERE type = 'cash' ORDER BY balance DESC LIMIT 1)",
           [amount]
         ).catch(() => {});
       } else {

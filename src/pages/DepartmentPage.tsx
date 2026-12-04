@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { StepPage } from '../components/common/StepPage';
 import { TableToolbar } from '../components/common/TableToolbar';
 import { FullWidthTable } from '../components/common/FullWidthTable';
@@ -24,13 +24,26 @@ import { Button } from '../components/common/Button';
 import { DepartmentActionMenu } from '../components/common/DepartmentActionMenu';
 import { useDepartment } from '../context/DepartmentContext';
 import { EventOffcanvas } from '../components/common/EventOffcanvas';
-import { SalesOverviewPage } from './sales/SalesOverviewPage';
-import { FinanceOverviewPage } from './finance/FinanceOverviewPage';
-import { LogisticsOverviewPage } from './logistics/LogisticsOverviewPage';
-import { ProductionOverviewPage } from './production/ProductionOverviewPage';
-import { QaOverviewPage } from './qa/QaOverviewPage';
-import { PurchaseOverviewPage } from './purchase/PurchaseOverviewPage';
-import { HrOverviewPage } from './hr/HrOverviewPage';
+
+const lazyDept = (loader: () => Promise<Record<string, any>>, exportName: string) =>
+  lazy(() => loader().then((m) => ({ default: m[exportName] as React.ComponentType<any> })));
+
+const SalesOverviewPage = lazyDept(() => import('./sales/SalesOverviewPage'), 'SalesOverviewPage');
+const FinanceOverviewPage = lazyDept(() => import('./finance/FinanceOverviewPage'), 'FinanceOverviewPage');
+const LogisticsOverviewPage = lazyDept(() => import('./logistics/LogisticsOverviewPage'), 'LogisticsOverviewPage');
+const ProductionOverviewPage = lazyDept(() => import('./production/ProductionOverviewPage'), 'ProductionOverviewPage');
+const QaOverviewPage = lazyDept(() => import('./qa/QaOverviewPage'), 'QaOverviewPage');
+const PurchaseOverviewPage = lazyDept(() => import('./purchase/PurchaseOverviewPage'), 'PurchaseOverviewPage');
+const HrOverviewPage = lazyDept(() => import('./hr/HrOverviewPage'), 'HrOverviewPage');
+
+const DeptFallback: React.FC = () => (
+  <div className="flex-1 flex items-center justify-center p-8 min-h-[320px]">
+    <div className="flex items-center gap-2.5 text-slate-500 text-xs font-medium">
+      <span className="inline-block w-4 h-4 border-2 border-cyan-600 border-t-transparent rounded-full animate-spin" />
+      <span>Đang tải tổng quan phòng ban...</span>
+    </div>
+  </div>
+);
 
 interface CustomerLead {
   id: string;
@@ -51,37 +64,37 @@ export const DepartmentPage: React.FC<{ deptCode?: string }> = ({ deptCode }) =>
   const currentDept = (deptCode || activeDeptCode || '').toLowerCase();
 
   if (currentDept === 'sales' || currentDept === 'kd' || currentDept === 'kinh-doanh') {
-    return <SalesOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><SalesOverviewPage /></Suspense>;
   }
 
   // ── PHÒNG TÀI CHÍNH – KẾ TOÁN (FINANCE) ──
   if (currentDept === 'finance' || currentDept === 'tai-chinh' || currentDept === 'ke-toan') {
-    return <FinanceOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><FinanceOverviewPage /></Suspense>;
   }
 
   // ── BỘ PHẬN KHO HÀNG (LOGISTICS / KHO VẬN) ──
   if (currentDept === 'logistics' || currentDept === 'kho' || currentDept === 'kho-hang' || currentDept === 'warehouse') {
-    return <LogisticsOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><LogisticsOverviewPage /></Suspense>;
   }
 
   // ── BỘ PHẬN SẢN XUẤT (PRODUCTION) ──
   if (currentDept === 'production' || currentDept === 'san-xuat' || currentDept === 'sx') {
-    return <ProductionOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><ProductionOverviewPage /></Suspense>;
   }
 
   // ── BỘ PHẬN QUẢN LÝ CHẤT LƯỢNG (QA / QC) ──
   if (currentDept === 'qa' || currentDept === 'qc' || currentDept === 'quality' || currentDept === 'quan-ly-chat-luong') {
-    return <QaOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><QaOverviewPage /></Suspense>;
   }
 
   // ── BỘ PHẬN MUA HÀNG (PURCHASE / PROCUREMENT) ──
   if (currentDept === 'purchase' || currentDept === 'procurement' || currentDept === 'mua-hang' || currentDept === 'purchasing') {
-    return <PurchaseOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><PurchaseOverviewPage /></Suspense>;
   }
 
   // ── BỘ PHẬN NHÂN SỰ (HR / HÀNH CHÍNH NHÂN SỰ) ──
   if (currentDept === 'hr' || currentDept === 'nhan-su' || currentDept === 'admin' || currentDept === 'hanh-chinh') {
-    return <HrOverviewPage />;
+    return <Suspense fallback={<DeptFallback />}><HrOverviewPage /></Suspense>;
   }
 
   // === WORKFLOW STEP STATE ===

@@ -249,7 +249,10 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
     window.addEventListener('storage', handleSync);
     window.addEventListener('focus', handleSync);
 
-    const interval = setInterval(() => fetchRequests(true), 5000);
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      fetchRequests(true);
+    }, 20000);
 
     return () => {
       window.removeEventListener('decodoor_request_created', handleSync);

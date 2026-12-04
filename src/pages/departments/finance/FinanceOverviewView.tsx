@@ -400,8 +400,6 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
 
   useEffect(() => {
     loadRealStats(selectedPeriod, selectedMonth);
-    const interval = setInterval(() => loadRealStats(selectedPeriod, selectedMonth), 6000);
-    return () => clearInterval(interval);
   }, [selectedPeriod, selectedMonth]);
 
   const handleExecutePayment = async (orderId: string) => {

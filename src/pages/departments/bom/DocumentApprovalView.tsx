@@ -265,7 +265,10 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
     };
 
     fetchDocuments();
-    const intervalId = setInterval(fetchDocuments, 3500);
+    const intervalId = setInterval(() => {
+      if (document.hidden) return;
+      fetchDocuments();
+    }, 20000);
 
     return () => {
       isSubscribed = false;
@@ -1038,9 +1041,10 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
     setSelectedIds([]);
 
     // Cập nhật CSDL và gửi thông báo cho từng người trình
+    let syncFailedCount = 0;
     for (const doc of targetDocs) {
       try {
-        await fetch(`/api/approval-documents/${doc.id}/status`, {
+        const statusRes = await fetch(`/api/approval-documents/${doc.id}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1050,6 +1054,10 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
             approverCode,
           }),
         });
+        if (!statusRes.ok) {
+          console.error('Lỗi cập nhật trạng thái văn bản phê duyệt:', doc.id, statusRes.status);
+          syncFailedCount += 1;
+        }
 
         await fetch('/api/notifications', {
           method: 'POST',
@@ -1121,7 +1129,7 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
           tenderCol4 = new Date().toLocaleDateString('vi-VN');
         }
 
-        await fetch('/api/admin/hr-items', {
+        const hrItemRes = await fetch('/api/admin/hr-items', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1135,10 +1143,14 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
             status: 'not_started',
             statusLabel: 'Chưa thực hiện',
           }),
-        }).catch(() => {});
+        });
+        if (!hrItemRes.ok) {
+          console.error('Lỗi tạo mục chuẩn bị hồ sơ thầu:', hrItemRes.status);
+          syncFailedCount += 1;
+        }
 
         // Cập nhật trạng thái gói thầu sang "Tham gia"
-        await fetch(`/api/tenders/${tenderCode}/status`, {
+        const tenderStatusRes = await fetch(`/api/tenders/${tenderCode}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1146,8 +1158,15 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
             statusLabel: 'Tham gia',
             badgeVariant: 'success',
           }),
-        }).catch(() => {});
-      } catch {}
+        });
+        if (!tenderStatusRes.ok) {
+          console.error('Lỗi cập nhật trạng thái gói thầu:', tenderStatusRes.status);
+          syncFailedCount += 1;
+        }
+      } catch (err) {
+        console.error('Lỗi đồng bộ gói thầu sau phê duyệt:', err);
+        syncFailedCount += 1;
+      }
     }
 
     window.dispatchEvent(new CustomEvent('decodoor_tender_updated'));
@@ -1160,7 +1179,11 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
     window.dispatchEvent(new CustomEvent('decodoor_quotations_updated'));
     window.dispatchEvent(new CustomEvent('decodoor_contracts_updated'));
     window.dispatchEvent(new CustomEvent('decodoor_contract_created'));
-    onShowToast?.('success', 'Phê duyệt thành công', `Đã phê duyệt hàng loạt ${count} văn bản và tự động cập nhật sang phân hệ Lập hồ sơ dự thầu`);
+    if (syncFailedCount > 0) {
+      onShowToast?.('warning', 'Phê duyệt hoàn tất (có cảnh báo đồng bộ)', `Đã phê duyệt ${count} văn bản nhưng có ${syncFailedCount} tác vụ đồng bộ hồ sơ thầu gặp lỗi.`);
+    } else {
+      onShowToast?.('success', 'Phê duyệt thành công', `Đã phê duyệt hàng loạt ${count} văn bản và tự động cập nhật sang phân hệ Lập hồ sơ dự thầu`);
+    }
   };
 
   // Tạo mới văn bản trình duyệt

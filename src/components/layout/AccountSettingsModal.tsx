@@ -301,7 +301,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                     type={showPw ? 'text' : 'password'}
                     value={currentPw}
                     onChange={(e) => setCurrentPw(e.target.value)}
-                    placeholder="Nhập mật khẩu hiện tại (Pass@123)"
+                    placeholder="Nhập mật khẩu hiện tại"
                     required
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:border-pink-500 focus:bg-white font-mono"
                   />

@@ -1450,7 +1450,15 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           accountCredit: payoutCreditAccount || outflowItem.accountCredit,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onShowToast?.(
+          'error',
+          'Giải ngân thất bại',
+          data?.error || data?.message || `Máy chủ từ chối thao tác giải ngân (HTTP ${res.status}).`
+        );
+        return null;
+      }
       const voucherNum = data?.voucherCode || `PC-${Date.now().toString().slice(-6)}`;
 
       setOutflows((prev) =>
@@ -1474,29 +1482,14 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
         `Đã xuất quỹ ${formatVND(outflowItem.amount)} bởi ${payoutExecutor}, tự động lập Phiếu chi ${voucherNum} và ghi sổ kép Nhật ký chung.`
       );
       return voucherNum;
-    } catch {
-      const voucherNum = `PC-${Date.now().toString().slice(-6)}`;
-      setOutflows((prev) =>
-        prev.map((o) =>
-          o.id === outflowItem.id
-            ? {
-                ...o,
-                status: 'da_chi',
-                method: payoutMethod,
-                voucherCode: voucherNum,
-                accountDebit: payoutDebitAccount || o.accountDebit,
-                accountCredit: payoutCreditAccount || o.accountCredit,
-              }
-            : o
-        )
-      );
-      notifyFinanceUpdated();
+    } catch (err) {
+      console.error('Lỗi giải ngân lệnh chi:', err);
       onShowToast?.(
-        'success',
-        'Giải ngân & Hạch toán thành công',
-        `Đã xuất quỹ ${formatVND(outflowItem.amount)} bởi ${payoutExecutor}, tự động lập Phiếu chi ${voucherNum} và ghi sổ kép Nhật ký chung.`
+        'error',
+        'Lỗi kết nối khi giải ngân',
+        'Không thể kết nối máy chủ để xác nhận chi tiền. Vui lòng thử lại sau.'
       );
-      return voucherNum;
+      return null;
     }
   };
 
@@ -1922,18 +1915,32 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                     onClick={() => setSelectedOrder(ord)}
                     onEdit={() => setSelectedOrder(ord)}
                     onDelete={async () => {
-                      await fetch(`/api/plan-finance/sales/${encodeURIComponent(ord.id)}`, {
-                        method: 'DELETE',
-                      }).catch(() => {});
-                      setOrders((prev) => prev.filter((o) => o.id !== ord.id));
-                      setSelectedOrderIds((prev) => {
-                        const next = new Set(prev);
-                        next.delete(ord.id);
-                        return next;
-                      });
-                      notifyFinanceUpdated();
-                      loadBackendData();
-                      onShowToast?.('success', 'Đã xóa đơn hàng', `Đã xóa đơn hàng ${ord.code} khỏi hệ thống.`);
+                      try {
+                        const delRes = await fetch(`/api/plan-finance/sales/${encodeURIComponent(ord.id)}`, {
+                          method: 'DELETE',
+                        });
+                        if (!delRes.ok) {
+                          const errBody = await delRes.json().catch(() => ({}));
+                          onShowToast?.(
+                            'error',
+                            'Không thể xóa đơn hàng',
+                            errBody?.error || errBody?.message || `Lỗi máy chủ (HTTP ${delRes.status}).`
+                          );
+                          return;
+                        }
+                        setOrders((prev) => prev.filter((o) => o.id !== ord.id));
+                        setSelectedOrderIds((prev) => {
+                          const next = new Set(prev);
+                          next.delete(ord.id);
+                          return next;
+                        });
+                        notifyFinanceUpdated();
+                        loadBackendData();
+                        onShowToast?.('success', 'Đã xóa đơn hàng', `Đã xóa đơn hàng ${ord.code} khỏi hệ thống.`);
+                      } catch (err) {
+                        console.error('Lỗi xóa đơn hàng:', err);
+                        onShowToast?.('error', 'Lỗi kết nối', 'Không thể kết nối máy chủ để xóa đơn hàng.');
+                      }
                     }}
                     deleteConfirmTitle="Xác nhận xóa dữ liệu đơn hàng"
                     deleteConfirmMessage={`Bạn có chắc chắn muốn xóa đơn hàng "${ord.code}" của khách hàng "${ord.customerName}" khỏi hệ thống? Dữ liệu sau khi xóa sẽ không thể phục hồi.`}

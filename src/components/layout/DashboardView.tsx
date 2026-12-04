@@ -1,81 +1,106 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useDepartment } from '../../context/DepartmentContext';
-import { BoardPage } from '../../pages/BoardPage';
-import { DepartmentPage } from '../../pages/DepartmentPage';
-
-import { FeatureDetailView } from './FeatureDetailView';
-import { EmployeesPage } from '../../pages/hr/EmployeesPage';
-import { RecruitmentPage } from '../../pages/hr/RecruitmentPage';
-import { ProbationPage } from '../../pages/hr/ProbationPage';
-import { TrainingPage } from '../../pages/hr/TrainingPage';
-import { AttendancePayrollPage } from '../../pages/hr/AttendancePayrollPage';
-import { InsurancePage } from '../../pages/hr/InsurancePage';
-import { StationeryToolsPage } from '../../pages/hr/StationeryToolsPage';
-import { SalaryAdjustmentsPage } from '../../pages/hr/SalaryAdjustmentsPage';
-import { PromotionsPage } from '../../pages/hr/PromotionsPage';
-import { TerminationsPage } from '../../pages/hr/TerminationsPage';
-import { MarketingProductsPage } from '../../pages/marketing/MarketingProductsPage';
-import { BrandIdentityPage } from '../../pages/marketing/BrandIdentityPage';
-import { MarketingPlanPage } from '../../pages/marketing/MarketingPlanPage';
-import { MarketingDealersPage } from '../../pages/marketing/MarketingDealersPage';
-import { MarketingCompetitorsPage } from '../../pages/marketing/MarketingCompetitorsPage';
-import { MarketingMarketAnalysisPage } from '../../pages/marketing/MarketingMarketAnalysisPage';
-import { SalesPartnersPage } from '../../pages/sales/SalesPartnersPage';
-import { SalesCustomersPage } from '../../pages/sales/SalesCustomersPage';
-import { SalesRoutesPage } from '../../pages/sales/SalesRoutesPage';
-import { SalesPricingPage } from '../../pages/sales/SalesPricingPage';
-import { SalesPlanPage } from '../../pages/sales/SalesPlanPage';
-import { SalesBusinessResultsPage } from '../../pages/sales/SalesBusinessResultsPage';
-import { SalesReportPage } from '../../pages/sales/SalesReportPage';
-import { SalesInternalReportsPage } from '../../pages/sales/SalesInternalReportsPage';
-import { SalesOrdersPage } from '../../pages/sales/SalesOrdersPage';
-import { SalesOrderTrackingPage } from '../../pages/sales/SalesOrderTrackingPage';
-import { SalesDealerSupportPage } from '../../pages/sales/SalesDealerSupportPage';
-import { SalesInventoryPage } from '../../pages/sales/SalesInventoryPage';
-import { FinanceOverviewPage } from '../../pages/finance/FinanceOverviewPage';
-import { FinanceCashflowPage } from '../../pages/finance/FinanceCashflowPage';
-import { FinanceDebtsPage } from '../../pages/finance/FinanceDebtsPage';
-import { FinanceAssetsPage } from '../../pages/finance/FinanceAssetsPage';
-import { FinanceReportsPage } from '../../pages/finance/FinanceReportsPage';
-import { FinanceJournalPage } from '../../pages/finance/FinanceJournalPage';
-import { FinanceDeclarationPage } from '../../pages/finance/FinanceDeclarationPage';
-import { FinanceAdvancesPage } from '../../pages/finance/FinanceAdvancesPage';
-import { LogisticsOverviewPage } from '../../pages/logistics/LogisticsOverviewPage';
-import { LogisticsInboundPage } from '../../pages/logistics/LogisticsInboundPage';
-import { LogisticsMaterialPickingPage } from '../../pages/logistics/LogisticsMaterialPickingPage';
-import { LogisticsBatchPackingPage } from '../../pages/logistics/LogisticsBatchPackingPage';
-import { LogisticsShipmentTrackingPage } from '../../pages/logistics/LogisticsShipmentTrackingPage';
-import { WarehousesPage } from '../../pages/logistics/WarehousesPage';
-import { LogisticsReportsPage } from '../../pages/logistics/LogisticsReportsPage';
-import { InventoryOptimizationPage } from '../../pages/logistics/InventoryOptimizationPage';
-import { LogisticsAuditLogsPage } from '../../pages/logistics/LogisticsAuditLogsPage';
-import { DocumentApprovalPage } from '../../pages/departments/bom/DocumentApprovalPage';
-import { CategoryManagementPage } from '../../pages/departments/bom/CategoryManagementPage';
-import { LaborRulesPage } from '../../pages/departments/bom/LaborRulesPage';
-import { UserAuthManagementPage } from '../../pages/departments/bom/UserAuthManagementPage';
-import { DirectorPlanPage } from '../../pages/departments/bom/DirectorPlanPage';
-import { TaskManagementPage } from '../../pages/departments/bom/TaskManagementPage';
-import { MyTasksPage } from '../../pages/departments/bom/MyTasksPage';
-import { MyRequestsPage } from '../../pages/departments/bom/MyRequestsPage';
-import { MyAttendancePage } from '../../pages/departments/bom/MyAttendancePage';
-import { DealerPortalPage } from '../../pages/dealer/DealerPortalPage';
-import { CustomerPortalPage } from '../../pages/customer/CustomerPortalPage';
-import { ProductionOverviewPage } from '../../pages/production/ProductionOverviewPage';
-import { ProductionDefectsPage } from '../../pages/production/ProductionDefectsPage';
-import { ProductionBomPage } from '../../pages/production/ProductionBomPage';
-import { QaOverviewPage } from '../../pages/qa/QaOverviewPage';
-import { QaStandardsPage } from '../../pages/qa/QaStandardsPage';
-import { QaDefectsSummaryPage } from '../../pages/qa/QaDefectsSummaryPage';
-import { PurchaseOverviewPage } from '../../pages/purchase/PurchaseOverviewPage';
-import { PurchaseSuppliersPage } from '../../pages/purchase/PurchaseSuppliersPage';
-import { PurchaseDefectiveGoodsPage } from '../../pages/purchase/PurchaseDefectiveGoodsPage';
-import { DataManagementPage } from '../../pages/departments/bom/DataManagementPage';
-import { MeetingNotebookPage } from '../../pages/common/MeetingNotebookPage';
-import { InternalDocumentLibraryPage } from '../../pages/common/InternalDocumentLibraryPage';
 import { useAuth } from '../../context/AuthContext';
 import { canAccessDepartment, isMenuLocked, getMenuLockReason } from '../../lib/permissions';
 
-export const DashboardView: React.FC = () => {
+const lazyNamed = <T extends React.ComponentType<any>>(
+  loader: () => Promise<Record<string, any>>,
+  exportName: string
+) => lazy(() => loader().then((m) => ({ default: m[exportName] as T })));
+
+const BoardPage = lazyNamed(() => import('../../pages/BoardPage'), 'BoardPage');
+const DepartmentPage = lazyNamed(() => import('../../pages/DepartmentPage'), 'DepartmentPage');
+const FeatureDetailView = lazyNamed(() => import('./FeatureDetailView'), 'FeatureDetailView');
+
+const EmployeesPage = lazyNamed(() => import('../../pages/hr/EmployeesPage'), 'EmployeesPage');
+const RecruitmentPage = lazyNamed(() => import('../../pages/hr/RecruitmentPage'), 'RecruitmentPage');
+const ProbationPage = lazyNamed(() => import('../../pages/hr/ProbationPage'), 'ProbationPage');
+const TrainingPage = lazyNamed(() => import('../../pages/hr/TrainingPage'), 'TrainingPage');
+const AttendancePayrollPage = lazyNamed(() => import('../../pages/hr/AttendancePayrollPage'), 'AttendancePayrollPage');
+const InsurancePage = lazyNamed(() => import('../../pages/hr/InsurancePage'), 'InsurancePage');
+const StationeryToolsPage = lazyNamed(() => import('../../pages/hr/StationeryToolsPage'), 'StationeryToolsPage');
+const SalaryAdjustmentsPage = lazyNamed(() => import('../../pages/hr/SalaryAdjustmentsPage'), 'SalaryAdjustmentsPage');
+const PromotionsPage = lazyNamed(() => import('../../pages/hr/PromotionsPage'), 'PromotionsPage');
+const TerminationsPage = lazyNamed(() => import('../../pages/hr/TerminationsPage'), 'TerminationsPage');
+
+const MarketingProductsPage = lazyNamed(() => import('../../pages/marketing/MarketingProductsPage'), 'MarketingProductsPage');
+const BrandIdentityPage = lazyNamed(() => import('../../pages/marketing/BrandIdentityPage'), 'BrandIdentityPage');
+const MarketingPlanPage = lazyNamed(() => import('../../pages/marketing/MarketingPlanPage'), 'MarketingPlanPage');
+const MarketingDealersPage = lazyNamed(() => import('../../pages/marketing/MarketingDealersPage'), 'MarketingDealersPage');
+const MarketingCompetitorsPage = lazyNamed(() => import('../../pages/marketing/MarketingCompetitorsPage'), 'MarketingCompetitorsPage');
+const MarketingMarketAnalysisPage = lazyNamed(() => import('../../pages/marketing/MarketingMarketAnalysisPage'), 'MarketingMarketAnalysisPage');
+
+const SalesPartnersPage = lazyNamed(() => import('../../pages/sales/SalesPartnersPage'), 'SalesPartnersPage');
+const SalesCustomersPage = lazyNamed(() => import('../../pages/sales/SalesCustomersPage'), 'SalesCustomersPage');
+const SalesRoutesPage = lazyNamed(() => import('../../pages/sales/SalesRoutesPage'), 'SalesRoutesPage');
+const SalesPricingPage = lazyNamed(() => import('../../pages/sales/SalesPricingPage'), 'SalesPricingPage');
+const SalesPlanPage = lazyNamed(() => import('../../pages/sales/SalesPlanPage'), 'SalesPlanPage');
+const SalesBusinessResultsPage = lazyNamed(() => import('../../pages/sales/SalesBusinessResultsPage'), 'SalesBusinessResultsPage');
+const SalesReportPage = lazyNamed(() => import('../../pages/sales/SalesReportPage'), 'SalesReportPage');
+const SalesInternalReportsPage = lazyNamed(() => import('../../pages/sales/SalesInternalReportsPage'), 'SalesInternalReportsPage');
+const SalesOrdersPage = lazyNamed(() => import('../../pages/sales/SalesOrdersPage'), 'SalesOrdersPage');
+const SalesOrderTrackingPage = lazyNamed(() => import('../../pages/sales/SalesOrderTrackingPage'), 'SalesOrderTrackingPage');
+const SalesDealerSupportPage = lazyNamed(() => import('../../pages/sales/SalesDealerSupportPage'), 'SalesDealerSupportPage');
+const SalesInventoryPage = lazyNamed(() => import('../../pages/sales/SalesInventoryPage'), 'SalesInventoryPage');
+
+const FinanceOverviewPage = lazyNamed(() => import('../../pages/finance/FinanceOverviewPage'), 'FinanceOverviewPage');
+const FinanceCashflowPage = lazyNamed(() => import('../../pages/finance/FinanceCashflowPage'), 'FinanceCashflowPage');
+const FinanceDebtsPage = lazyNamed(() => import('../../pages/finance/FinanceDebtsPage'), 'FinanceDebtsPage');
+const FinanceAssetsPage = lazyNamed(() => import('../../pages/finance/FinanceAssetsPage'), 'FinanceAssetsPage');
+const FinanceReportsPage = lazyNamed(() => import('../../pages/finance/FinanceReportsPage'), 'FinanceReportsPage');
+const FinanceJournalPage = lazyNamed(() => import('../../pages/finance/FinanceJournalPage'), 'FinanceJournalPage');
+const FinanceDeclarationPage = lazyNamed(() => import('../../pages/finance/FinanceDeclarationPage'), 'FinanceDeclarationPage');
+const FinanceAdvancesPage = lazyNamed(() => import('../../pages/finance/FinanceAdvancesPage'), 'FinanceAdvancesPage');
+
+const LogisticsOverviewPage = lazyNamed(() => import('../../pages/logistics/LogisticsOverviewPage'), 'LogisticsOverviewPage');
+const LogisticsInboundPage = lazyNamed(() => import('../../pages/logistics/LogisticsInboundPage'), 'LogisticsInboundPage');
+const LogisticsMaterialPickingPage = lazyNamed(() => import('../../pages/logistics/LogisticsMaterialPickingPage'), 'LogisticsMaterialPickingPage');
+const LogisticsBatchPackingPage = lazyNamed(() => import('../../pages/logistics/LogisticsBatchPackingPage'), 'LogisticsBatchPackingPage');
+const LogisticsShipmentTrackingPage = lazyNamed(() => import('../../pages/logistics/LogisticsShipmentTrackingPage'), 'LogisticsShipmentTrackingPage');
+const WarehousesPage = lazyNamed(() => import('../../pages/logistics/WarehousesPage'), 'WarehousesPage');
+const LogisticsReportsPage = lazyNamed(() => import('../../pages/logistics/LogisticsReportsPage'), 'LogisticsReportsPage');
+const InventoryOptimizationPage = lazyNamed(() => import('../../pages/logistics/InventoryOptimizationPage'), 'InventoryOptimizationPage');
+const LogisticsAuditLogsPage = lazyNamed(() => import('../../pages/logistics/LogisticsAuditLogsPage'), 'LogisticsAuditLogsPage');
+
+const DocumentApprovalPage = lazyNamed(() => import('../../pages/departments/bom/DocumentApprovalPage'), 'DocumentApprovalPage');
+const CategoryManagementPage = lazyNamed(() => import('../../pages/departments/bom/CategoryManagementPage'), 'CategoryManagementPage');
+const LaborRulesPage = lazyNamed(() => import('../../pages/departments/bom/LaborRulesPage'), 'LaborRulesPage');
+const UserAuthManagementPage = lazyNamed(() => import('../../pages/departments/bom/UserAuthManagementPage'), 'UserAuthManagementPage');
+const DirectorPlanPage = lazyNamed(() => import('../../pages/departments/bom/DirectorPlanPage'), 'DirectorPlanPage');
+const TaskManagementPage = lazyNamed(() => import('../../pages/departments/bom/TaskManagementPage'), 'TaskManagementPage');
+const MyTasksPage = lazyNamed(() => import('../../pages/departments/bom/MyTasksPage'), 'MyTasksPage');
+const MyRequestsPage = lazyNamed(() => import('../../pages/departments/bom/MyRequestsPage'), 'MyRequestsPage');
+const MyAttendancePage = lazyNamed(() => import('../../pages/departments/bom/MyAttendancePage'), 'MyAttendancePage');
+const DataManagementPage = lazyNamed(() => import('../../pages/departments/bom/DataManagementPage'), 'DataManagementPage');
+
+const DealerPortalPage = lazyNamed(() => import('../../pages/dealer/DealerPortalPage'), 'DealerPortalPage');
+const CustomerPortalPage = lazyNamed(() => import('../../pages/customer/CustomerPortalPage'), 'CustomerPortalPage');
+
+const ProductionOverviewPage = lazyNamed(() => import('../../pages/production/ProductionOverviewPage'), 'ProductionOverviewPage');
+const ProductionDefectsPage = lazyNamed(() => import('../../pages/production/ProductionDefectsPage'), 'ProductionDefectsPage');
+const ProductionBomPage = lazyNamed(() => import('../../pages/production/ProductionBomPage'), 'ProductionBomPage');
+
+const QaOverviewPage = lazyNamed(() => import('../../pages/qa/QaOverviewPage'), 'QaOverviewPage');
+const QaStandardsPage = lazyNamed(() => import('../../pages/qa/QaStandardsPage'), 'QaStandardsPage');
+const QaDefectsSummaryPage = lazyNamed(() => import('../../pages/qa/QaDefectsSummaryPage'), 'QaDefectsSummaryPage');
+
+const PurchaseOverviewPage = lazyNamed(() => import('../../pages/purchase/PurchaseOverviewPage'), 'PurchaseOverviewPage');
+const PurchaseSuppliersPage = lazyNamed(() => import('../../pages/purchase/PurchaseSuppliersPage'), 'PurchaseSuppliersPage');
+const PurchaseDefectiveGoodsPage = lazyNamed(() => import('../../pages/purchase/PurchaseDefectiveGoodsPage'), 'PurchaseDefectiveGoodsPage');
+
+const MeetingNotebookPage = lazyNamed(() => import('../../pages/common/MeetingNotebookPage'), 'MeetingNotebookPage');
+const InternalDocumentLibraryPage = lazyNamed(() => import('../../pages/common/InternalDocumentLibraryPage'), 'InternalDocumentLibraryPage');
+
+const PageSuspenseFallback: React.FC = () => (
+  <div className="flex-1 flex items-center justify-center p-8 min-h-[320px]">
+    <div className="flex items-center gap-2.5 text-slate-500 text-xs font-medium">
+      <span className="inline-block w-4 h-4 border-2 border-cyan-600 border-t-transparent rounded-full animate-spin" />
+      <span>Đang tải phân hệ...</span>
+    </div>
+  </div>
+);
+
+const DashboardViewContent: React.FC = () => {
   const { activeDeptCode, activeMenuKey, setActiveMenuKey, navigateToUserDept } = useDepartment();
   const { user } = useAuth();
 
@@ -598,5 +623,11 @@ export const DashboardView: React.FC = () => {
 
   return <DepartmentPage deptCode={activeDeptCode} />;
 };
+
+export const DashboardView: React.FC = () => (
+  <Suspense fallback={<PageSuspenseFallback />}>
+    <DashboardViewContent />
+  </Suspense>
+);
 
 export default DashboardView;

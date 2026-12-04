@@ -666,7 +666,7 @@ export function ChiTietHangHoaOffcanvas({ open, item, onClose, onDeleted, onUpda
                         <div><Lbl t="Tồn tối thiểu" /><input type="number" min={0} value={editForm.soLuongMin} onChange={e => setEditForm(f => ({ ...f, soLuongMin: Number(e.target.value) }))} style={IS} /></div>
                       </div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-                        <div><Lbl t="Giá nhập (₫)" /><CurrencyInput value={Number(editForm.giaNhap)} onChange={v => setEditForm(f => ({ ...f, giaNhap: v }))} style={IS} /></div>
+                        <div><Lbl t="Giá nhập (₫)" /><CurrencyInput value={Number(editForm.giaNhap)} onChange={() => {}} disabled style={{ ...IS, background: "#f1f5f9", color: "#64748b", cursor: "not-allowed" }} /></div>
                         <div><Lbl t="Giá vốn (₫)" /><CurrencyInput value={Number(editForm.giaVon ?? editForm.giaNhap ?? 0)} onChange={v => setEditForm(f => ({ ...f, giaVon: v }))} style={IS} /></div>
                         <div><Lbl t="Giá bán (₫)" /><CurrencyInput value={Number(editForm.giaBan)} onChange={v => setEditForm(f => ({ ...f, giaBan: v }))} style={IS} /></div>
                       </div>

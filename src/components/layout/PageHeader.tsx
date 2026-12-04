@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 
 export interface PageHeaderProps {
   /** Tên phòng ban / tiêu đề trang */
@@ -11,10 +11,6 @@ export interface PageHeaderProps {
   color?: 'rose' | 'indigo' | 'emerald' | 'amber' | 'blue' | 'violet' | 'cyan';
   /** Badge hiển thị cạnh tiêu đề (VD: "SECURITY", "FINANCE") */
   badge?: string;
-  /** Không cho phép nút bấm bên trong PageTitle theo AGENTS.md */
-  showBackButton?: boolean;
-  backUrl?: string;
-  children?: React.ReactNode;
 }
 
 const WEEKDAYS = [
@@ -37,17 +33,14 @@ const COLOR_MAP: Record<string, { bg: string; icon: string }> = {
   cyan: { bg: 'ph-icon-box-cyan', icon: 'ph-icon-cyan' },
 };
 
-export const PageHeader: React.FC<PageHeaderProps> = ({
-  title,
-  description,
-  icon = 'bi-grid',
-  color = 'cyan',
-  badge,
-}) => {
-  const [now, setNow] = useState<Date>(new Date());
+/** Đồng hồ điện tử tách riêng để tránh re-render toàn bộ PageHeader mỗi giây */
+const PageHeaderClock: React.FC = memo(() => {
+  const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
+    const timer = setInterval(() => {
+      if (!document.hidden) setNow(new Date());
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -63,11 +56,28 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   const year = now.getFullYear();
   const dateStr = `${WEEKDAYS[now.getDay()]}, ngày ${day} tháng ${month} năm ${year}`;
 
+  return (
+    <div className="page-header-right hidden sm:flex">
+      <div className="flex flex-col text-right select-none pl-2 border-l border-slate-300/60">
+        <span className="page-header-clock font-mono">{timeStr}</span>
+        <span className="page-header-date">{dateStr}</span>
+      </div>
+    </div>
+  );
+});
+
+export const PageHeader: React.FC<PageHeaderProps> = memo(({
+  title,
+  description,
+  icon = 'bi-grid',
+  color = 'cyan',
+  badge,
+}) => {
   const colors = COLOR_MAP[color] ?? COLOR_MAP.indigo;
 
   return (
     <div className="page-header-bar select-none">
-      {/* ── LEFT: Icon box + Tên phòng ban + mô tả (TUYỆT ĐỐI KHÔNG CÓ NÚT BẤM) ── */}
+      {/* ── LEFT: Icon box + Tên phòng ban + badge + mô tả (TUYỆT ĐỐI KHÔNG CÓ NÚT BẤM) ── */}
       <div className="page-header-left">
         {/* Icon box với hiệu ứng màu chuẩn client-seajong */}
         <div className={`ph-icon-box ${colors.bg}`}>
@@ -76,8 +86,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 
         {/* Text */}
         <div className="ph-text">
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="page-header-title">{title}</h1>
+            {badge && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-cyan-50 text-cyan-700 border border-cyan-200/80">
+                {badge}
+              </span>
+            )}
           </div>
           {description && (
             <p className="page-header-desc" title={description}>
@@ -88,15 +103,10 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
 
       {/* ── RIGHT: Chỉ hiển thị đồng hồ điện tử thời gian thực (TUYỆT ĐỐI KHÔNG CÓ NÚT BẤM) ── */}
-      <div className="page-header-right hidden sm:flex">
-        <div className="flex flex-col text-right select-none pl-2 border-l border-slate-300/60">
-          <span className="page-header-clock font-mono">{timeStr}</span>
-          <span className="page-header-date">{dateStr}</span>
-        </div>
-      </div>
+      <PageHeaderClock />
     </div>
   );
-};
+});
 
 // Alias export PageTitle
 export const PageTitle = PageHeader;

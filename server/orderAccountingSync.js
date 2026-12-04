@@ -13,6 +13,7 @@ import { db as defaultDb } from './financeAccountingRouter.js';
  */
 
 export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, prismaInstance = null, syncSqlite = true) {
+  const createdPrisma = !prismaInstance;
   const prisma = prismaInstance || new PrismaClient();
 
   try {
@@ -312,6 +313,10 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
   } catch (err) {
     console.error(`[SyncOrderAccounting] Lỗi đồng bộ đơn hàng ${orderIdentifier}:`, err);
     return { success: false, error: err.message };
+  } finally {
+    if (createdPrisma) {
+      await prisma.$disconnect().catch(() => {});
+    }
   }
 }
 
@@ -319,28 +324,35 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
  * Đồng bộ toàn bộ các đơn hàng hiện có trong database vào bộ máy Kế toán & Công nợ
  */
 export async function syncAllExistingOrdersToAccounting(db = null, prismaInstance = null) {
+  const createdPrisma = !prismaInstance;
   const prisma = prismaInstance || new PrismaClient();
-  const allOrders = await prisma.saleOrder.findMany({
-    orderBy: { createdAt: 'asc' }
-  });
+  try {
+    const allOrders = await prisma.saleOrder.findMany({
+      orderBy: { createdAt: 'asc' }
+    });
 
-  console.log(`[SyncAllOrders] Bắt đầu đồng bộ ${allOrders.length} đơn hàng vào Kế toán & Công nợ...`);
-  let successCount = 0;
-  for (const o of allOrders) {
-    const res = await syncOrderToAccountingAndDebt(o.id, null, prisma, false);
-    if (res.success) successCount++;
-  }
+    console.log(`[SyncAllOrders] Bắt đầu đồng bộ ${allOrders.length} đơn hàng vào Kế toán & Công nợ...`);
+    let successCount = 0;
+    for (const o of allOrders) {
+      const res = await syncOrderToAccountingAndDebt(o.id, null, prisma, false);
+      if (res.success) successCount++;
+    }
 
-  const targetDb = db || defaultDb;
-  if (targetDb) {
-    try {
-      await syncPrismaFinanceToAccountingTables(targetDb);
-      console.log('✓ Đã đồng bộ toàn bộ bảng Kế toán - Tài chính SQLite thành công!');
-    } catch (e) {
-      console.warn('Cảnh báo đồng bộ SQLite:', e.message);
+    const targetDb = db || defaultDb;
+    if (targetDb) {
+      try {
+        await syncPrismaFinanceToAccountingTables(targetDb);
+        console.log('✓ Đã đồng bộ toàn bộ bảng Kế toán - Tài chính SQLite thành công!');
+      } catch (e) {
+        console.warn('Cảnh báo đồng bộ SQLite:', e.message);
+      }
+    }
+
+    return { total: allOrders.length, synced: successCount };
+  } finally {
+    if (createdPrisma) {
+      await prisma.$disconnect().catch(() => {});
     }
   }
-
-  return { total: allOrders.length, synced: successCount };
 }
 

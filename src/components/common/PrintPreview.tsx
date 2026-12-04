@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import {
   Printer,
   Download,
@@ -364,6 +362,11 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
       // Vùng khả dụng cho nội dung văn bản trên từng trang
       const contentWidthMm = Math.max(10, widthMm - leftMm - rightMm);
       const contentHeightMm = Math.max(10, heightMm - topMm - bottomMm);
+
+      const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+        import('jspdf'),
+        import('html2canvas'),
+      ]);
 
       const pdf = new jsPDF({
         orientation: isPortrait ? 'portrait' : 'landscape',

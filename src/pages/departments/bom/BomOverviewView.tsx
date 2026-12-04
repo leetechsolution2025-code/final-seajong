@@ -497,10 +497,11 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
     // Nạp lần đầu
     refreshRealtime();
 
-    // 1. Polling tự động định kỳ mỗi 15 giây
+    // 1. Polling tự động định kỳ mỗi 60 giây (chỉ khi tab hiển thị)
     const intervalId = setInterval(() => {
+      if (document.hidden) return;
       refreshRealtime();
-    }, 15000);
+    }, 60000);
 
     // 2. Bắt sự kiện thay đổi dữ liệu liên tab hoặc từ các màn hình khác
     const handleStorageChange = (e: StorageEvent) => {

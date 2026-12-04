@@ -613,6 +613,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
                       label="Giá nhập"
                       value={form.giaNhap}
                       hideZero={false}
+                      disabled={effectiveMode === 'edit'}
                       suffix="VNĐ"
                       onValueChange={(num) =>
                         setForm((f) => ({

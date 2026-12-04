@@ -1683,7 +1683,17 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: uid, records: recordsPayload }),
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (!res.ok) {
+          console.error('[Timekeeping] Lưu chấm công lên máy chủ thất bại:', res.status);
+          onShowToast?.('error', 'Lỗi lưu chấm công', `Không thể đồng bộ dữ liệu chấm công (HTTP ${res.status}).`);
+        }
+      })
+      .catch((err) => {
+        console.error('[Timekeeping] Lỗi kết nối khi lưu chấm công:', err);
+        onShowToast?.('error', 'Lỗi kết nối chấm công', 'Không thể kết nối máy chủ để đồng bộ bảng công.');
+      });
   };
 
   // Cập nhật bản ghi hôm nay trong danh sách

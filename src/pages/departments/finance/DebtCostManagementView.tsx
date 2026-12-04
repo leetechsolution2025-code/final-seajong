@@ -2731,7 +2731,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
 
     try {
       // 1. Tạo yêu cầu chi tiền (chưa phát sinh công nợ, gửi trình Giám đốc phê duyệt)
-      await fetch('/api/finance/payment-orders', {
+      const poRes = await fetch('/api/finance/payment-orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2756,12 +2756,21 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           approvalNote: `Yêu cầu trình Ban Giám đốc phê duyệt ${isAdv ? 'tạm ứng' : 'thanh toán'} cho đối tác ${suppName}`,
         }),
       });
+      if (!poRes.ok) {
+        const errData = await poRes.json().catch(() => ({}));
+        onShowToast?.(
+          'error',
+          'Không thể gửi yêu cầu chi tiền',
+          errData?.error || errData?.message || `Máy chủ trả về lỗi HTTP ${poRes.status}.`
+        );
+        return;
+      }
 
       // 2. Đồng bộ sang approval_documents để Giám đốc duyệt trực tiếp
       const docSummary = `Đối tác: ${suppName} • Số tiền: ${formatMoneyInput(paidNum)} đ • Hình thức: ${paymentMethod} • Mục đích: ${paymentNote}`;
       const docContent = `Kính gửi Ban Giám đốc,\n\nBộ phận Kế toán kính trình Ban Giám đốc xem xét phê duyệt ${isAdv ? 'ứng trước tiền mua hàng' : 'chi tiền thanh toán nợ'} cho đối tác:\n- Đối tác thụ hưởng: ${suppName} (${currentItem.supplierAddress || 'Hà Nội'})\n- Số tiền đề xuất: ${formatMoneyInput(paidNum)} đ (${convertNumberToVietnameseWords(paidNum)})\n- Lý do chi: ${paymentNote}\n- Phương thức: ${paymentMethod} (Nguồn trích: ${payableSourceBank} ➔ Thụ hưởng: ${payableDestBank} - STK: ${payableDestAccount})\n- Hồ sơ đính kèm: ${payableOriginalDocsCount}\n\nKính đề nghị Ban Giám đốc xem xét phê duyệt để chuyển thành Lệnh chi tiền giải ngân.`;
 
-      await fetch('/api/approval-requests', {
+      const approvalRes = await fetch('/api/approval-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2787,9 +2796,18 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             content: docContent,
           },
         }),
-      }).catch(() => { });
+      });
+      if (!approvalRes.ok) {
+        console.warn('Cảnh báo: Không đồng bộ được sang approval-requests:', approvalRes.status);
+      }
     } catch (err) {
       console.error('Error submitting payment request:', err);
+      onShowToast?.(
+        'error',
+        'Lỗi kết nối',
+        'Không thể gửi yêu cầu chi tiền lên máy chủ. Vui lòng thử lại.'
+      );
+      return;
     }
 
     // Đóng form, thông báo đã gửi trình Giám đốc phê duyệt (CHƯA PHÁT SINH CÔNG NỢ)

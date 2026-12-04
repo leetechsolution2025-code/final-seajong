@@ -4,15 +4,18 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import dns from 'node:dns';
+import net from 'node:net';
 import { fileURLToPath } from 'url';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import * as cheerio from 'cheerio';
-const { default: financeAccountingRouter, db: sqliteDb } = await import(`./server/financeAccountingRouter.js?t=${Date.now()}`);
+import financeAccountingRouter, { db as sqliteDb } from './server/financeAccountingRouter.js';
 import { syncPrismaFinanceToAccountingTables } from './services/prismaFinanceSyncService.js';
 import {
   computeSalesOverviewStats,
+  computeBomOverviewStats,
   getCalendarEvents,
   createCalendarEvent,
   updateCalendarEvent,
@@ -31,6 +34,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3005;
 const JWT_SECRET = process.env.JWT_SECRET || 'seajong_default_secret_key_2026';
 
@@ -162,22 +166,236 @@ if (!fs.existsSync(legacyUploadDir)) {
   fs.mkdirSync(legacyUploadDir, { recursive: true });
 }
 
-// Middleware
+// Helper: Whitelist đuôi file upload an toàn (chống Stored XSS .html/.svg/.js)
+const ALLOWED_UPLOAD_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp',
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.csv', '.txt', '.ppt', '.pptx',
+  '.zip', '.rar', '.mp3', '.wav', '.mp4', '.mov', '.webm',
+]);
+const ALLOWED_DOC_UPLOAD_EXTS = new Set([
+  '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.doc', '.docx', '.xls', '.xlsx',
+]);
+const ALLOWED_IMAGE_UPLOAD_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
+
+function sanitizeSafeUploadFileName(rawName, fallbackBase = 'file', allowedExts = ALLOWED_UPLOAD_EXTS) {
+  const raw = path.basename(String(rawName || fallbackBase).trim());
+  const ext = path.extname(raw).toLowerCase();
+  if (!ext || !allowedExts.has(ext)) {
+    return null;
+  }
+  const base = path.basename(raw, path.extname(raw))
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 80) || fallbackBase;
+  return `${base}${ext}`;
+}
+
+function isPrivateIpAddress(ip) {
+  if (!ip) return true;
+  if (ip === '::1' || ip.startsWith('fe80:') || ip.startsWith('fc') || ip.startsWith('fd')) return true;
+  const v4 = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+  const parts = v4.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return net.isIP(ip) !== 6;
+  const [a, b] = parts;
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+const IMAGE_PROXY_ALLOWED_HOSTS = ['seajong.com', 'seajong.vn', 'fseajong.leetech.vn'];
+function isAllowedImageProxyHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  if (!h || net.isIP(h) !== 0) return false;
+  return IMAGE_PROXY_ALLOWED_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+// Lightweight in-memory login rate limiter (chống brute-force mật khẩu)
+const loginAttemptStore = new Map();
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_RATE_MAX_ATTEMPTS = 15;
+function getLoginRateKey(req, identifier) {
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+  const id = String(identifier || '').trim().toLowerCase().slice(0, 64);
+  return `${ip}::${id}`;
+}
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const entry = loginAttemptStore.get(key);
+  if (!entry || now > entry.resetAt) return { blocked: false };
+  if (entry.count >= LOGIN_RATE_MAX_ATTEMPTS) {
+    return { blocked: true, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { blocked: false };
+}
+function recordFailedLogin(key) {
+  const now = Date.now();
+  const entry = loginAttemptStore.get(key);
+  if (!entry || now > entry.resetAt) {
+    loginAttemptStore.set(key, { count: 1, resetAt: now + LOGIN_RATE_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+  if (loginAttemptStore.size > 5000) {
+    for (const [k, v] of loginAttemptStore.entries()) {
+      if (now > v.resetAt) loginAttemptStore.delete(k);
+    }
+  }
+}
+function clearFailedLogin(key) {
+  loginAttemptStore.delete(key);
+}
+
+// Middleware bảo mật headers & CORS whitelist
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://fseajong.leetech.vn',
+  'http://fseajong.leetech.vn',
+  'http://localhost:5173',
+  'http://localhost:3005',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:3005',
+  ...(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+]);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
 app.use(cors({
-  origin: true,
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (ALLOWED_CORS_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
   credentials: true,
 }));
 app.use(cookieParser());
-app.use(express.json({ limit: '500mb' }));
-app.use(express.urlencoded({ limit: '500mb', extended: true }));
-app.use('/uploads', express.static(uploadDir));
-app.use('/uploads', express.static(legacyUploadDir));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+const uploadStaticOptions = {
+  setHeaders(res, filePath) {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const ext = path.extname(filePath).toLowerCase();
+    if (['.html', '.htm', '.svg', '.js', '.mjs', '.xhtml'].includes(ext)) {
+      res.setHeader('Content-Disposition', 'attachment');
+      res.setHeader('Content-Security-Policy', 'sandbox');
+    }
+  },
+};
+app.use('/uploads', express.static(uploadDir, uploadStaticOptions));
+app.use('/uploads', express.static(legacyUploadDir, uploadStaticOptions));
+
+// Global API Authentication & RBAC Gate (bảo vệ toàn bộ /api/* kể cả financeAccountingRouter)
+const PORTAL_ALLOWED_PREFIXES = [
+  '/auth',
+  '/dealer',
+  '/seajong/categories',
+  '/seajong/image-proxy',
+  '/messages',
+  '/notifications',
+  '/upload',
+];
+
+function globalApiAuthAndRbac(req, res, next) {
+  if (req.method === 'OPTIONS') return next();
+  const p = req.path || '/';
+
+  // 1. Public allowlist tối thiểu (phục vụ màn hình đăng nhập, healthcheck, tải ảnh proxy đã khóa domain)
+  if (
+    req.method === 'GET' &&
+    (p === '/health' ||
+      p === '/system/version' ||
+      p === '/company' ||
+      p === '/company/' ||
+      p === '/seajong/image-proxy')
+  ) {
+    return next();
+  }
+  if (req.method === 'POST' && (p === '/auth/login' || p === '/auth/logout')) {
+    return next();
+  }
+
+  // 2. Bắt buộc xác thực JWT (Bearer header hoặc HttpOnly cookie) cho mọi API còn lại
+  const authHeader = req.headers['authorization'];
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const token = bearerToken || req.cookies?.token;
+
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      error: 'Chưa đăng nhập',
+      message: 'Vui lòng đăng nhập để sử dụng hệ thống.',
+    });
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(401).json({
+      success: false,
+      error: 'Phiên làm việc hết hạn hoặc không hợp lệ',
+      message: 'Phiên làm việc hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.',
+    });
+  }
+  req.user = decoded;
+  const role = String(decoded?.role || '').toUpperCase();
+  const isAdmin = role === 'ADMIN' || role === 'SUPERADMIN';
+
+  // 3. RBAC cấp Quản trị (ADMIN / SUPERADMIN) cho các endpoint nhạy cảm tối cao
+  if (
+    p === '/board/data' ||
+    p.startsWith('/board/data/') ||
+    ((p === '/board/users' || p.startsWith('/board/users/')) && req.method !== 'GET') ||
+    p === '/demo-users' ||
+    p.startsWith('/demo-users/') ||
+    ((p === '/company' || p === '/company/') && req.method !== 'GET') ||
+    ((p === '/system-settings' || p.startsWith('/system-settings/')) && req.method !== 'GET')
+  ) {
+    if (!isAdmin) {
+      return res.status(403).json({
+        success: false,
+        error: 'Không có quyền truy cập',
+        message: 'Chỉ quản trị viên mới có quyền thực hiện thao tác này.',
+      });
+    }
+  }
+
+  // 4. Cách ly tuyệt đối tài khoản cổng ngoài (DEALER / CUSTOMER) khỏi toàn bộ API nội bộ doanh nghiệp
+  if (role === 'DEALER' || role === 'CUSTOMER') {
+    const isPortalAllowed =
+      (req.method === 'GET' && (p === '/departments' || p === '/departments/')) ||
+      PORTAL_ALLOWED_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+
+    if (!isPortalAllowed) {
+      return res.status(403).json({
+        success: false,
+        error: 'Truy cập bị từ chối',
+        message: 'Tài khoản cổng đối tác/khách hàng không có quyền truy cập API nội bộ.',
+      });
+    }
+  }
+
+  return next();
+}
+
+app.use('/api', globalApiAuthAndRbac);
 
 // Bộ máy tính toán và API nghiệp vụ Tài chính – Kế toán chuẩn Thông tư 200
 app.use(financeAccountingRouter);
 
 // Helper: Token auth middleware
 const authenticateToken = (req, res, next) => {
+  if (req.user) return next();
   const authHeader = req.headers['authorization'];
   const token = (authHeader && authHeader.split(' ')[1]) || req.cookies?.token;
 
@@ -187,55 +405,40 @@ const authenticateToken = (req, res, next) => {
 
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
-      return res.status(403).json({ success: false, message: 'Phiên làm việc hết hạn hoặc không hợp lệ' });
+      return res.status(401).json({ success: false, message: 'Phiên làm việc hết hạn hoặc không hợp lệ' });
     }
     req.user = decoded;
     next();
   });
 };
 
-// Helper: Resolve authenticated user id from header or token
+// Helper: Resolve authenticated user id from verified JWT only (chống giả mạo x-chat-user-id / currentUserId)
 async function resolveCurrentAuthUserId(req) {
-  const authHeader = req.headers['authorization'];
-  const token = (authHeader && authHeader.split(' ')[1]) || req.cookies?.token;
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      if (decoded?.id) {
-        return decoded.id;
+  let decoded = req.user || null;
+  if (!decoded) {
+    const authHeader = req.headers['authorization'];
+    const token = (authHeader && authHeader.split(' ')[1]) || req.cookies?.token;
+    if (token) {
+      try {
+        decoded = jwt.verify(token, JWT_SECRET);
+      } catch {
+        return null;
       }
-      if (decoded?.employee?.id) {
-        const u = await prisma.user.findFirst({
-          where: { employee: { id: decoded.employee.id } },
-          select: { id: true },
-        });
-        if (u) return u.id;
-      }
-    } catch {
-      // ignore
     }
   }
-
-  const headerUserId = req.headers['x-chat-user-id'] || req.query?.currentUserId;
-  if (headerUserId) {
+  if (!decoded) return null;
+  if (decoded?.id) return decoded.id;
+  if (decoded?.employee?.id) {
     try {
-      const user = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { id: String(headerUserId) },
-            { email: String(headerUserId) },
-            { employee: { id: String(headerUserId) } },
-            { employee: { code: String(headerUserId) } },
-          ],
-        },
+      const u = await prisma.user.findFirst({
+        where: { employee: { id: decoded.employee.id } },
         select: { id: true },
       });
-      if (user) return user.id;
+      if (u) return u.id;
     } catch {
       // ignore
     }
   }
-
   return null;
 }
 
@@ -538,13 +741,16 @@ const handleSaveCompanyInfo = async (req, res) => {
     let resolvedLogoUrl =
       body.logoUrl || body.logo_url || existing?.logoUrl || '/logo.png';
 
-    // Nếu gửi ảnh dưới dạng Data URL base64 thì lưu ra thư mục /uploads
+    // Nếu gửi ảnh dưới dạng Data URL base64 thì lưu ra thư mục /uploads (chỉ chấp nhận ảnh an toàn, chặn SVG/HTML)
     if (typeof resolvedLogoUrl === 'string' && resolvedLogoUrl.startsWith('data:image/')) {
       const match = resolvedLogoUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
       if (match) {
-        const ext = match[1] === 'jpeg' ? 'jpg' : match[1].replace(/[^a-z0-9]/gi, '') || 'png';
+        const rawExt = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!ALLOWED_IMAGE_UPLOAD_EXTS.has(rawExt)) {
+          return res.status(400).json({ success: false, message: 'Chỉ hỗ trợ tải lên ảnh định dạng PNG, JPG, WEBP hoặc GIF.' });
+        }
         const buffer = Buffer.from(match[2], 'base64');
-        const fileName = `company-logo-${Date.now()}.${ext}`;
+        const fileName = `company-logo-${Date.now()}.${rawExt}`;
         const filePath = path.join(uploadDir, fileName);
         fs.writeFileSync(filePath, buffer);
         resolvedLogoUrl = `/uploads/${fileName}`;
@@ -772,16 +978,7 @@ app.post('/api/auth/change-password', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin tài khoản.' });
     }
 
-    const customSet = await hasUserCustomPassword(user.id);
-    let isCurrentMatch = await bcrypt.compare(currentPassword, user.password);
-    if (!isCurrentMatch && !customSet) {
-      const isDealer = user.role === 'DEALER';
-      if (isDealer && (currentPassword === '123456' || currentPassword === '12345')) {
-        isCurrentMatch = true;
-      } else if (!isDealer && (currentPassword === 'Pass@123' || currentPassword === 'Admin@123')) {
-        isCurrentMatch = true;
-      }
-    }
+    const isCurrentMatch = await bcrypt.compare(currentPassword, user.password);
 
     if (!isCurrentMatch) {
       return res.status(400).json({ success: false, message: 'Mật khẩu hiện tại không chính xác.' });
@@ -842,6 +1039,14 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const rawInput = email.trim();
+    const rateKey = getLoginRateKey(req, rawInput);
+    const rateStatus = checkLoginRateLimit(rateKey);
+    if (rateStatus.blocked) {
+      return res.status(429).json({
+        success: false,
+        message: `Bạn đã nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau ${Math.max(1, Math.ceil(rateStatus.retryAfterSec / 60))} phút.`,
+      });
+    }
     const cleanPhone = rawInput.replace(/[^0-9]/g, '');
     const normalizedLoginType = loginType === 'dealer' ? 'dealer' : 'staff';
 
@@ -946,23 +1151,22 @@ app.post('/api/auth/login', async (req, res) => {
       }
 
       if (!user) {
+        recordFailedLogin(rateKey);
         return res.status(401).json({
           success: false,
           message: 'Mã nhân viên, email hoặc số điện thoại không tồn tại trong hệ thống nhân sự',
         });
       }
 
-      const hasCustomStaffPass = await hasUserCustomPassword(user.id);
-      let isStaffPassMatch = await bcrypt.compare(password, user.password);
-      if (!isStaffPassMatch && !hasCustomStaffPass && (password === 'Pass@123' || password === 'Admin@123')) {
-        isStaffPassMatch = true;
-      }
+      const isStaffPassMatch = await bcrypt.compare(password, user.password);
       if (!isStaffPassMatch) {
+        recordFailedLogin(rateKey);
         return res.status(401).json({
           success: false,
           message: 'Mật khẩu nhân viên không chính xác',
         });
       }
+      clearFailedLogin(rateKey);
     }
 
     // 2. Kiểm tra đăng nhập theo đối tượng ĐẠI LÝ (Mã số đại lý, Số điện thoại đại lý, Email đại lý)
@@ -1005,17 +1209,11 @@ app.post('/api/auth/login', async (req, res) => {
         matchedCustomer = exactDealerCode || exactCode || groupDealer || matchedCustomers[0];
       }
 
+      let needsDealerRoleSync = false;
       if (matchedCustomer) {
         if (matchedCustomer.user) {
           if (matchedCustomer.user.role !== 'DEALER') {
-            await prisma.user.update({
-              where: { id: matchedCustomer.user.id },
-              data: {
-                role: 'DEALER',
-                deptAccess: JSON.stringify(['dealer']),
-                permissions: JSON.stringify(['dealer_access']),
-              },
-            }).catch(() => { });
+            needsDealerRoleSync = true;
           }
           user = await prisma.user.findUnique({
             where: { id: matchedCustomer.user.id },
@@ -1070,22 +1268,32 @@ app.post('/api/auth/login', async (req, res) => {
       }
 
       if (!user) {
+        recordFailedLogin(rateKey);
         return res.status(401).json({
           success: false,
           message: 'Mã đại lý, số điện thoại hoặc email không tồn tại trên hệ thống đại lý',
         });
       }
 
-      const hasCustomDealerPass = await hasUserCustomPassword(user.id);
-      let isDealerPassMatch = await bcrypt.compare(password, user.password);
-      if (!isDealerPassMatch && !hasCustomDealerPass && (password === '123456' || password === '12345')) {
-        isDealerPassMatch = true;
-      }
+      const isDealerPassMatch = await bcrypt.compare(password, user.password);
       if (!isDealerPassMatch) {
+        recordFailedLogin(rateKey);
         return res.status(401).json({
           success: false,
           message: 'Mật khẩu đại lý không chính xác',
         });
+      }
+      clearFailedLogin(rateKey);
+
+      if (needsDealerRoleSync && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN') {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            role: 'DEALER',
+            deptAccess: JSON.stringify(['dealer']),
+            permissions: JSON.stringify(['dealer_access']),
+          },
+        }).catch(() => { });
       }
     }
 
@@ -2547,6 +2755,39 @@ app.post('/api/dealer/orders/:id/submit', authenticateToken, async (req, res) =>
 });
 
 // -------------------------------------------------------------
+// API LIÊN HỆ KINH DOANH AN TOÀN CHO CỔNG KHÁCH HÀNG / ĐẠI LÝ
+// -------------------------------------------------------------
+app.get('/api/dealer/sales-contacts', authenticateToken, async (req, res) => {
+  try {
+    const employees = await prisma.employee.findMany({
+      where: {
+        departmentCode: 'sales',
+        status: { not: 'resigned' },
+        profileStatus: { not: 'resigned' },
+      },
+      include: { user: { select: { id: true, email: true } } },
+      orderBy: { fullName: 'asc' },
+    });
+    const result = employees.map((emp) => ({
+      id: emp.user?.id || emp.id,
+      userId: emp.user?.id || '',
+      employeeId: emp.id,
+      code: emp.code || '',
+      name: emp.fullName || '',
+      phone: emp.phone || '',
+      email: emp.workEmail || emp.user?.email || '',
+      position: emp.position || 'Chuyên viên Kinh doanh',
+      department: emp.departmentName || 'Kinh doanh',
+      departmentCode: emp.departmentCode || 'sales',
+    }));
+    res.json(result);
+  } catch (error) {
+    console.error('Lỗi GET /api/dealer/sales-contacts:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// -------------------------------------------------------------
 // API YÊU CẦU HỖ TRỢ ĐẠI LÝ (DealerSupportTicket <-> Phòng Kinh doanh)
 // -------------------------------------------------------------
 app.get('/api/dealer/support-tickets', authenticateToken, async (req, res) => {
@@ -2556,7 +2797,9 @@ app.get('/api/dealer/support-tickets', authenticateToken, async (req, res) => {
       select: { id: true, customerId: true, role: true }
     });
 
-    const isSalesScope = req.query.scope === 'sales' || (!user?.customerId && req.query.scope !== 'dealer');
+    const userRole = String(user?.role || req.user?.role || '').toUpperCase();
+    const isPortalRole = userRole === 'DEALER' || userRole === 'CUSTOMER' || Boolean(user?.customerId);
+    const isSalesScope = !isPortalRole && (req.query.scope === 'sales' || req.query.scope !== 'dealer');
 
     if (isSalesScope) {
       const tickets = await prisma.dealerSupportTicket.findMany({
@@ -3283,10 +3526,10 @@ app.put('/api/categories/types/:id', async (req, res) => {
 app.delete('/api/categories/types/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    await prisma.$transaction([
-      prisma.category.deleteMany({ where: { type: id } }),
-      prisma.categoryTypeDef.delete({ where: { value: id } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.category.deleteMany({ where: { type: id } });
+      await tx.categoryTypeDef.delete({ where: { value: id } });
+    });
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting category type:', error);
@@ -5740,13 +5983,33 @@ ${selectedRule}
   }
 });
 
-// ── GET /api/seajong/image-proxy (Proxy ảnh tránh CORS khi dùng Canvas) ─────
+// ── GET /api/seajong/image-proxy (Proxy ảnh an toàn, chặn SSRF) ─────
 app.get('/api/seajong/image-proxy', async (req, res) => {
-  const url = req.query.url;
-  if (!url) return res.status(400).json({ error: 'Missing url' });
+  const rawUrl = req.query.url;
+  if (!rawUrl || typeof rawUrl !== 'string') return res.status(400).json({ error: 'Missing url' });
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return res.status(400).json({ error: 'Invalid URL' });
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return res.status(400).json({ error: 'Unsupported protocol' });
+  }
+  if (!isAllowedImageProxyHost(parsed.hostname)) {
+    return res.status(403).json({ error: 'Domain không nằm trong danh sách cho phép' });
+  }
 
   try {
-    const upstreamRes = await fetch(url, {
+    const resolved = await dns.promises.lookup(parsed.hostname, { all: true });
+    if (!resolved.length || resolved.some((r) => isPrivateIpAddress(r.address))) {
+      return res.status(403).json({ error: 'Địa chỉ đích không hợp lệ' });
+    }
+
+    const upstreamRes = await fetch(parsed.toString(), {
+      redirect: 'manual',
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         'Referer': 'https://seajong.com/',
@@ -5754,17 +6017,26 @@ app.get('/api/seajong/image-proxy', async (req, res) => {
       },
     });
 
+    if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+      return res.status(403).json({ error: 'Redirect không được hỗ trợ trong image-proxy' });
+    }
     if (!upstreamRes.ok) {
       return res.status(upstreamRes.status).json({ error: `Upstream error ${upstreamRes.status}` });
     }
 
-    const contentType = upstreamRes.headers.get('content-type') || 'image/jpeg';
+    const contentType = String(upstreamRes.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/') || contentType.includes('svg')) {
+      return res.status(415).json({ error: 'Nội dung trả về không phải định dạng ảnh an toàn' });
+    }
     const buffer = await upstreamRes.arrayBuffer();
+    if (buffer.byteLength > 10 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Kích thước ảnh vượt quá giới hạn 10MB' });
+    }
 
     res.set({
       'Content-Type': contentType,
       'Cache-Control': 'public, max-age=86400',
-      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
     });
     return res.send(Buffer.from(buffer));
   } catch (err) {
@@ -6175,8 +6447,10 @@ app.get('/api/bom/overview-stats', async (req, res) => {
     const period = String(req.query.period || 'month'); // 'month' | 'quarter' | 'year'
     const currentYear = parseInt(String(req.query.year || now.getFullYear()), 10) || now.getFullYear();
     const currentMonth = parseInt(String(req.query.month || (now.getMonth() + 1)), 10) || (now.getMonth() + 1);
-    const freshMod = await import(`./server/salesOverviewHelper.js?t=${Date.now()}`);
-    const data = await freshMod.computeBomOverviewStats(prisma, period, currentYear, currentMonth);
+    const data =
+      process.env.NODE_ENV === 'production'
+        ? await computeBomOverviewStats(prisma, period, currentYear, currentMonth)
+        : await (await import(`./server/salesOverviewHelper.js?t=${Date.now()}`)).computeBomOverviewStats(prisma, period, currentYear, currentMonth);
     res.json(data);
   } catch (err) {
     console.error('Lỗi API /api/bom/overview-stats:', err);
@@ -8173,7 +8447,10 @@ app.post('/api/sales/policies', async (req, res) => {
       const matches = fileDataUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (matches) {
         const base64Data = matches[2];
-        const safeName = String(fileName || 'policy.pdf').replace(/[^a-zA-Z0-9.-]/g, '_');
+        const safeName = sanitizeSafeUploadFileName(fileName || 'policy.pdf', 'policy', ALLOWED_DOC_UPLOAD_EXTS);
+        if (!safeName) {
+          return res.status(400).json({ error: 'Định dạng file chính sách không được phép tải lên' });
+        }
         const storedName = `${Date.now()}-${safeName}`;
         const filePath = path.join(uploadDir, storedName);
         fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
@@ -8254,7 +8531,10 @@ app.post('/api/sales/promotions', async (req, res) => {
       const matches = fileDataUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (matches) {
         const base64Data = matches[2];
-        const safeName = String(fileName || 'promotion.pdf').replace(/[^a-zA-Z0-9.-]/g, '_');
+        const safeName = sanitizeSafeUploadFileName(fileName || 'promotion.pdf', 'promotion', ALLOWED_DOC_UPLOAD_EXTS);
+        if (!safeName) {
+          return res.status(400).json({ error: 'Định dạng file khuyến mãi không được phép tải lên' });
+        }
         const storedName = `${Date.now()}-${safeName}`;
         const filePath = path.join(uploadDir, storedName);
         fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
@@ -8769,8 +9049,15 @@ app.post('/api/upload', async (req, res) => {
     if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
       const matches = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (matches) {
+        const mimeType = String(matches[1] || '').toLowerCase();
+        if (mimeType.includes('html') || mimeType.includes('svg') || mimeType.includes('javascript')) {
+          return res.status(400).json({ error: 'Định dạng file tải lên không được phép vì lý do bảo mật' });
+        }
+        const safeName = sanitizeSafeUploadFileName(fileName || 'drawing.png', 'upload', ALLOWED_UPLOAD_EXTS);
+        if (!safeName) {
+          return res.status(400).json({ error: 'Đuôi file không nằm trong danh sách được phép tải lên' });
+        }
         const base64Data = matches[2];
-        const safeName = String(fileName || 'drawing.png').replace(/[^a-zA-Z0-9._-]/g, '_');
         const storedName = `${Date.now()}-${safeName}`;
         const filePath = path.join(uploadDir, storedName);
         fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
@@ -9515,7 +9802,7 @@ app.post('/api/plan-finance/quotations', async (req, res) => {
       }
 
       // Notifications for Finance / Accounting & Auto-sync to Debt + General Journal
-      await syncOrderToAccountingAndDebt(saleOrder.id, false).catch((e) =>
+      await syncOrderToAccountingAndDebt(saleOrder.id, sqliteDb, prisma, true).catch((e) =>
         console.warn('Lỗi syncOrderToAccountingAndDebt khi tạo SaleOrder:', e.message)
       );
       await notifyAccountingDepartmentOfOrder({ order: saleOrder, isUpdate: false });
@@ -10287,13 +10574,7 @@ app.delete('/api/plan-finance/sales/:id', async (req, res) => {
     // 2e. Đồng bộ lại bảng công nợ kế toán nếu có xoá Debt
     if (deletedDebtCount > 0) {
       try {
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ công nợ sau khi xoá đơn hàng:', syncErr.message);
       }
@@ -10900,7 +11181,8 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
     let inStockCount = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
-    let totalValue = 0;
+    let missingCostCount = 0;
+    let totalRetailValue = 0;
     let totalCostValue = 0;
 
     for (const it of allItems) {
@@ -10911,11 +11193,17 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
       const qGiu = relevantStocks.reduce((sum, s) => sum + (s.soLuongGiu || 0), 0);
       const remain = Math.max(0, q - qGiu);
 
-      const price = it.giaBan || 0;
-      const cost = it.giaVon || it.giaNhap || (price * 0.6);
+      const price = Number(it.giaBan) || 0;
+      const cost = Number(it.giaVon) > 0
+        ? Number(it.giaVon)
+        : (Number(it.giaNhap) > 0 ? Number(it.giaNhap) : 0);
 
-      totalValue += remain * price;
+      totalRetailValue += remain * price;
       totalCostValue += remain * cost;
+
+      if (remain > 0 && cost <= 0) {
+        missingCostCount++;
+      }
 
       if (remain <= 0) {
         outOfStockCount++;
@@ -10934,8 +11222,10 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
       totalQty,
       reservedQty,
       availableQty,
-      totalValue,
+      totalValue: totalCostValue,
       totalCostValue,
+      totalRetailValue,
+      missingCostCount,
       inStockCount,
       lowStockCount,
       outOfStockCount,
@@ -10955,31 +11245,33 @@ app.get('/api/logistics/inventory', async (req, res) => {
     const categoryId = (req.query.categoryId || '').trim();
     const warehouseId = (req.query.warehouseId || '').trim();
     const status = (req.query.status || '').trim();
+    const missingCost = req.query.missingCost === 'true' || status === 'chua-co-gia-von';
     const bomStatus = (req.query.bomStatus || '').trim();
     const nolimit = req.query.nolimit === 'true';
     const limit = Math.max(1, parseInt(req.query.limit || req.query.pageSize) || 20);
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const skip = (page - 1) * limit;
 
-    const allItems = await prisma.inventoryItem.findMany({
-      include: {
-        stocks: { include: { warehouse: true } },
-        dinhMucs: {
-          include: {
-            vatTu: {
-              include: {
-                inventoryItem: {
-                  include: { stocks: { include: { warehouse: true } } }
-                }
-              }
-            }
-          }
+    const [allItems, allWebProducts] = await Promise.all([
+      prisma.inventoryItem.findMany({
+        include: {
+          stocks: { include: { warehouse: true } },
+          dinhMucs: {
+            select: {
+              id: true,
+              code: true,
+              tenDinhMuc: true,
+            },
+          },
+          category: true,
+          erpCategory: true,
         },
-        category: true,
-        erpCategory: true,
-      },
-      orderBy: { updatedAt: 'desc' }
-    });
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.seajongProduct.findMany({
+        select: { id: true, images: true },
+      }),
+    ]);
 
     let filtered = allItems;
 
@@ -11040,10 +11332,6 @@ app.get('/api/logistics/inventory', async (req, res) => {
       });
     }
 
-    // Lấy mapping images từ seajongProduct nếu có webProductId
-    const allWebProducts = await prisma.seajongProduct.findMany({
-      select: { id: true, images: true }
-    });
     const webProductImageMap = new Map();
     allWebProducts.forEach(wp => {
       try {
@@ -11074,17 +11362,6 @@ app.get('/api/logistics/inventory', async (req, res) => {
         images = [item.imageUrl];
       }
 
-      const primaryBom =
-        (item.dinhMucs || []).find((dm) => dm.code === `DM-${item.code}`) ||
-        (item.dinhMucs || [])[0] ||
-        null;
-      const estimatedBomCost = primaryBom
-        ? (primaryBom.vatTu || []).reduce((sum, vt) => {
-          const unitCost = vt.inventoryItem?.giaNhap || vt.inventoryItem?.price || 0;
-          return sum + (Number(vt.soLuong) || 0) * unitCost;
-        }, 0)
-        : 0;
-
       return {
         ...item,
         images,
@@ -11094,19 +11371,30 @@ app.get('/api/logistics/inventory', async (req, res) => {
         thucTon,
         trangThai,
         giaBanLe: item.giaBan || 0,
-        estimatedBomCost,
+        estimatedBomCost: 0,
         source: item.loai === 'hang-hoa' ? 'inventory' : (item.loai === 'vat-tu' ? 'material' : 'manufactured'),
         categoryName: item.category?.name || item.erpCategory?.name || '',
       };
     });
 
     let resultItems = mapped;
-    if (status && status !== 'all') {
+    if (status && status !== 'all' && status !== 'chua-co-gia-von') {
       if (status === 'dang-giu' || status === 'dang-giu-hang') {
         resultItems = resultItems.filter(it => (it.soLuongGiu || 0) > 0);
       } else {
         resultItems = resultItems.filter(it => it.trangThai === status);
       }
+    }
+
+    if (missingCost) {
+      resultItems = resultItems
+        .filter(it => (Number(it.giaVon) || 0) <= 0 && (Number(it.giaNhap) || 0) <= 0)
+        .sort((a, b) => {
+          const valA = (Number(a.thucTon) || 0) * (Number(a.giaBan) || 0);
+          const valB = (Number(b.thucTon) || 0) * (Number(b.giaBan) || 0);
+          if (valB !== valA) return valB - valA;
+          return (Number(b.thucTon) || 0) - (Number(a.thucTon) || 0);
+        });
     }
 
     const bomCounts = {
@@ -11122,7 +11410,50 @@ app.get('/api/logistics/inventory', async (req, res) => {
 
     const total = resultItems.length;
     const totalPages = Math.ceil(total / limit) || 1;
-    const paginated = nolimit ? resultItems : resultItems.slice(skip, skip + limit);
+    const paginatedRaw = nolimit ? resultItems : resultItems.slice(skip, skip + limit);
+
+    // Chỉ truy vấn chi tiết định mức BOM (5 cấp join) cho các dòng thực tế trả về ở trang hiện tại
+    const paginatedIdsWithBom = paginatedRaw
+      .filter(it => it.dinhMucs && it.dinhMucs.length > 0)
+      .map(it => it.id);
+    const bomByItemId = new Map();
+    if (paginatedIdsWithBom.length > 0) {
+      const fullBoms = await prisma.dinhMuc.findMany({
+        where: { inventoryItemId: { in: paginatedIdsWithBom } },
+        include: {
+          vatTu: {
+            include: {
+              inventoryItem: {
+                include: { stocks: { include: { warehouse: true } } },
+              },
+            },
+          },
+        },
+      });
+      for (const dm of fullBoms) {
+        if (!bomByItemId.has(dm.inventoryItemId)) bomByItemId.set(dm.inventoryItemId, []);
+        bomByItemId.get(dm.inventoryItemId).push(dm);
+      }
+    }
+
+    const paginated = paginatedRaw.map((item) => {
+      const fullDinhMucs = bomByItemId.get(item.id) || item.dinhMucs || [];
+      const primaryBom =
+        fullDinhMucs.find((dm) => dm.code === `DM-${item.code}`) ||
+        fullDinhMucs[0] ||
+        null;
+      const estimatedBomCost = primaryBom
+        ? (primaryBom.vatTu || []).reduce((sum, vt) => {
+          const unitCost = vt.inventoryItem?.giaVon || vt.inventoryItem?.giaNhap || vt.inventoryItem?.price || 0;
+          return sum + (Number(vt.soLuong) || 0) * unitCost;
+        }, 0)
+        : 0;
+      return {
+        ...item,
+        dinhMucs: fullDinhMucs,
+        estimatedBomCost,
+      };
+    });
 
     res.json({
       success: true,
@@ -13266,8 +13597,12 @@ async function attachWebImages(items) {
 
 // ── Helper: Xác định quyền Thủ kho & lọc phiếu công việc được giao ───────────
 async function resolveLogisticsUserContext(req) {
-  let userId = req.query?.userId ? String(req.query.userId).trim() : '';
-  if (!userId) {
+  let userId = '';
+  let tokenRole = '';
+  if (req.user?.id) {
+    userId = String(req.user.id);
+    tokenRole = String(req.user.role || '').toUpperCase();
+  } else {
     try {
       const token =
         req.cookies?.token ||
@@ -13277,8 +13612,13 @@ async function resolveLogisticsUserContext(req) {
       if (token) {
         const decoded = jwt.verify(token, JWT_SECRET);
         if (decoded?.id) userId = String(decoded.id);
+        tokenRole = String(decoded?.role || '').toUpperCase();
       }
     } catch (_) { }
+  }
+  // Chỉ ADMIN/SUPERADMIN mới được phép truyền ?userId để xem dưới góc nhìn người khác
+  if ((tokenRole === 'ADMIN' || tokenRole === 'SUPERADMIN') && req.query?.userId) {
+    userId = String(req.query.userId).trim();
   }
 
   if (!userId) {
@@ -14241,13 +14581,7 @@ async function syncLogisticsShipmentCarrierDebt({
       }
     }
 
-    const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-    const sqliteConn = new sqlite3.Database(dbPath);
-    try {
-      await syncPrismaFinanceToAccountingTables(sqliteConn);
-    } finally {
-      sqliteConn.close();
-    }
+    await syncPrismaFinanceToAccountingTables(sqliteDb);
   } catch (err) {
     console.warn('[syncLogisticsShipmentCarrierDebt error]:', err?.message);
   }
@@ -14636,6 +14970,7 @@ app.get('/api/production/bom/:id', async (req, res) => {
           donVi: inv.donVi,
           unit: inv.donVi,
           giaNhap: inv.giaNhap,
+          giaVon: inv.giaVon,
           giaBan: inv.giaBan,
           thongSoKyThuat: inv.thongSoKyThuat,
           imageUrl: inv.imageUrl,
@@ -14693,6 +15028,7 @@ app.post('/api/production/bom', async (req, res) => {
               code: v.maVatTu || `AUTO-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
               donVi: v.donViTinh || 'cái',
               giaNhap: defaultPrice,
+              giaVon: defaultPrice,
               giaBan: Math.round(defaultPrice * 1.3),
               loai: 'vat-tu'
             }
@@ -14765,7 +15101,7 @@ app.post('/api/production/bom', async (req, res) => {
 
     if (validInventoryItemId) {
       const totalCost = (created.vatTu || []).reduce(
-        (sum, dv) => sum + (Number(dv.soLuong) || 0) * (Number(dv.inventoryItem?.giaNhap) || 0),
+        (sum, dv) => sum + (Number(dv.soLuong) || 0) * (Number(dv.inventoryItem?.giaVon) || Number(dv.inventoryItem?.giaNhap) || 0),
         0
       );
       const targetItem = await prisma.inventoryItem.findUnique({
@@ -14788,7 +15124,7 @@ app.post('/api/production/bom', async (req, res) => {
         await prisma.inventoryItem.update({
           where: { id: validInventoryItemId },
           data: {
-            giaNhap: totalCost,
+            giaVon: totalCost,
             loiNhuanKyVong: nextMarginPct,
             phuongPhapTinhLoiNhuan: nextMarginType,
             giaBan:
@@ -14812,100 +15148,107 @@ app.put('/api/production/bom/:id', async (req, res) => {
     const { id } = req.params;
     const { code, tenDinhMuc, inventoryItemId, vatTu = [] } = req.body || {};
 
-    await prisma.dinhMucVatTu.deleteMany({ where: { dinhMucId: id } });
-    await prisma.dinhMuc.update({
-      where: { id },
-      data: {
-        code,
-        tenDinhMuc,
-        inventoryItemId: inventoryItemId || undefined,
-      }
-    });
-
-    for (const v of vatTu) {
-      if (!v.inventoryItemId && (v.maVatTu || v.tenVatTu)) {
-        let mat = null;
-        if (v.maVatTu) {
-          mat = await prisma.inventoryItem.findFirst({ where: { code: v.maVatTu } });
-        } else if (v.tenVatTu) {
-          mat = await prisma.inventoryItem.findFirst({
-            where: { OR: [{ tenHang: v.tenVatTu }, { code: v.tenVatTu }] }
-          });
+    await prisma.$transaction(async (tx) => {
+      const resolvedRows = [];
+      for (const v of vatTu) {
+        let resolvedInvId = v.inventoryItemId || null;
+        if (!resolvedInvId && (v.maVatTu || v.tenVatTu)) {
+          let mat = null;
+          if (v.maVatTu) {
+            mat = await tx.inventoryItem.findFirst({ where: { code: v.maVatTu } });
+          } else if (v.tenVatTu) {
+            mat = await tx.inventoryItem.findFirst({
+              where: { OR: [{ tenHang: v.tenVatTu }, { code: v.tenVatTu }] }
+            });
+          }
+          if (!mat) {
+            const defaultPrice = 10000 + ((v.tenVatTu || v.maVatTu || 'Vattu').length * 2000);
+            const giaBan = Math.round((defaultPrice * 1.2) / 1000) * 1000;
+            mat = await tx.inventoryItem.create({
+              data: {
+                tenHang: v.tenVatTu || v.maVatTu || 'Chưa có tên',
+                code: v.maVatTu || v.tenVatTu || `AUTO-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+                donVi: v.donViTinh || 'Cái',
+                giaNhap: defaultPrice,
+                giaVon: defaultPrice,
+                giaBan: giaBan,
+                loai: 'vat-tu'
+              }
+            });
+          }
+          resolvedInvId = mat.id;
         }
-        if (!mat) {
-          const defaultPrice = 10000 + ((v.tenVatTu || v.maVatTu || 'Vattu').length * 2000);
-          const giaBan = Math.round((defaultPrice * 1.2) / 1000) * 1000;
-          mat = await prisma.inventoryItem.create({
-            data: {
-              tenHang: v.tenVatTu || v.maVatTu || 'Chưa có tên',
-              code: v.maVatTu || v.tenVatTu || `AUTO-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-              donVi: v.donViTinh || 'Cái',
-              giaNhap: defaultPrice,
-              giaBan: giaBan,
-              loai: 'vat-tu'
-            }
-          });
-        }
-        v.inventoryItemId = mat.id;
-      }
 
-      await prisma.dinhMucVatTu.create({
-        data: {
+        resolvedRows.push({
           dinhMucId: id,
-          inventoryItemId: v.inventoryItemId || null,
+          inventoryItemId: resolvedInvId,
           maVatTu: v.maVatTu || null,
           tenVatTu: v.tenVatTu || 'Chưa có tên',
           soLuong: Number(v.soLuong) || 1,
           donViTinh: v.donViTinh || '',
           ghiChu: v.ghiChu || '',
-        }
-      });
-    }
-
-    if (inventoryItemId) {
-      const updatedVatTu = await prisma.dinhMucVatTu.findMany({
-        where: { dinhMucId: id },
-        include: { inventoryItem: true }
-      });
-      const totalCost = updatedVatTu.reduce(
-        (sum, dv) => sum + (Number(dv.soLuong) || 0) * (Number(dv.inventoryItem?.giaNhap) || 0),
-        0
-      );
-      const targetItem = await prisma.inventoryItem.findUnique({ where: { id: inventoryItemId } });
-      if (targetItem) {
-        const bodyMarginPct = req.body?.marginPct;
-        const bodyMarginType = req.body?.marginType;
-        const bodyGiaBan = req.body?.giaBan;
-
-        const marginPct =
-          bodyMarginPct !== undefined ? Number(bodyMarginPct) : (targetItem.loiNhuanKyVong ?? 30);
-        const marginType =
-          bodyMarginType !== undefined
-            ? (bodyMarginType === 'revenue' ? 'revenue' : 'cost')
-            : (targetItem.phuongPhapTinhLoiNhuan || 'cost');
-        const calcGiaBan = marginType === 'revenue' && marginPct < 100
-          ? Math.round((totalCost / (1 - marginPct / 100)) / 1000) * 1000
-          : Math.round((totalCost * (1 + marginPct / 100)) / 1000) * 1000;
-        const nextGiaBan =
-          bodyGiaBan !== undefined && Number(bodyGiaBan) > 0
-            ? Number(bodyGiaBan)
-            : (calcGiaBan || targetItem.giaBan);
-
-        await prisma.dinhMuc.update({
-          where: { id },
-          data: { giaBan: nextGiaBan },
-        });
-        await prisma.inventoryItem.update({
-          where: { id: inventoryItemId },
-          data: {
-            giaNhap: totalCost,
-            loiNhuanKyVong: marginPct,
-            phuongPhapTinhLoiNhuan: marginType,
-            giaBan: nextGiaBan,
-          }
         });
       }
-    }
+
+      await tx.dinhMucVatTu.deleteMany({ where: { dinhMucId: id } });
+      await tx.dinhMuc.update({
+        where: { id },
+        data: {
+          code,
+          tenDinhMuc,
+          inventoryItemId: inventoryItemId || undefined,
+        }
+      });
+
+      if (resolvedRows.length > 0) {
+        await tx.dinhMucVatTu.createMany({ data: resolvedRows });
+      }
+
+      if (inventoryItemId) {
+        const updatedVatTu = await tx.dinhMucVatTu.findMany({
+          where: { dinhMucId: id },
+          include: { inventoryItem: true }
+        });
+        const totalCost = updatedVatTu.reduce(
+          (sum, dv) => sum + (Number(dv.soLuong) || 0) * (Number(dv.inventoryItem?.giaVon) || Number(dv.inventoryItem?.giaNhap) || 0),
+          0
+        );
+        const targetItem = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
+        if (targetItem) {
+          const bodyMarginPct = req.body?.marginPct;
+          const bodyMarginType = req.body?.marginType;
+          const bodyGiaBan = req.body?.giaBan;
+
+          const marginPct =
+            bodyMarginPct !== undefined ? Number(bodyMarginPct) : (targetItem.loiNhuanKyVong ?? 30);
+          const marginType =
+            bodyMarginType !== undefined
+              ? (bodyMarginType === 'revenue' ? 'revenue' : 'cost')
+              : (targetItem.phuongPhapTinhLoiNhuan || 'cost');
+          const calcGiaBan = marginType === 'revenue' && marginPct < 100
+            ? Math.round((totalCost / (1 - marginPct / 100)) / 1000) * 1000
+            : Math.round((totalCost * (1 + marginPct / 100)) / 1000) * 1000;
+          const nextGiaBan =
+            bodyGiaBan !== undefined && Number(bodyGiaBan) > 0
+              ? Number(bodyGiaBan)
+              : (calcGiaBan || targetItem.giaBan);
+
+          await tx.dinhMuc.update({
+            where: { id },
+            data: { giaBan: nextGiaBan },
+          });
+          await tx.inventoryItem.update({
+            where: { id: inventoryItemId },
+            data: {
+              giaVon: totalCost,
+              loiNhuanKyVong: marginPct,
+              phuongPhapTinhLoiNhuan: marginType,
+              giaBan: nextGiaBan,
+            }
+          });
+        }
+      }
+    }, { timeout: 30000 });
 
     res.json({ ok: true, id });
   } catch (err) {
@@ -16127,13 +16470,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq) {
       });
     }
 
-    const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-    const sqliteConn = new sqlite3.Database(dbPath);
-    try {
-      await syncPrismaFinanceToAccountingTables(sqliteConn);
-    } finally {
-      sqliteConn.close();
-    }
+    await syncPrismaFinanceToAccountingTables(sqliteDb);
   } catch (debtErr) {
     console.warn('[recordPurchaseOrderDebtOnApprove error]:', debtErr.message);
   }
@@ -16485,12 +16822,16 @@ async function handlePurchaseRequestOnApprove(approvalReq, approverName, note) {
         where: { id: prId },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items);
     }
     if (!pr && prCode) {
       pr = await prisma.purchaseRequest.findFirst({
         where: { code: prCode },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items);
     }
 
     // NẾU CHƯA CÓ TRONG BẢNG PurchaseRequest (do sinh ra từ Tối ưu tồn kho ROP):
@@ -16534,6 +16875,8 @@ async function handlePurchaseRequestOnApprove(approvalReq, approverName, note) {
         },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items);
 
       console.log('[handlePurchaseRequestOnApprove] Đã tự động tạo Yêu cầu mua hàng ' + pr.code + ' (ID: ' + pr.id + ') với trạng thái da-duyet cho Bộ phận Mua hàng');
     } else {
@@ -16909,7 +17252,7 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
                   amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
                   purpose, due_date, approved_by, approved_date, approval_note,
                   status, status_label, created_at, updated_at
-                ) VALUES (?, ?, 'advance_payment', ?, ?, ?, ?, ?, ?, ?, '', ?, ?, '', '', ?, ?, ?, ?, ?, 'pending', 'Chờ chi tiền', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                ) VALUES (?, ?, 'advance_payment', ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, '', ?, ?, ?, ?, ?, 'pending', 'Chờ chi tiền', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
                 poId,
                 poOrderCode,
                 advRow?.id || advId,
@@ -17318,6 +17661,8 @@ app.get(['/api/approval-requests/:id/items', '/api/approval-documents/:id/items'
         },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items);
       if (po && Array.isArray(po.items) && po.items.length > 0) {
         const enrichedItems = po.items.map((it) => ({
           id: it.id,
@@ -18102,11 +18447,11 @@ app.patch('/api/finance/payment-notifications/:id', async (req, res) => {
 
     if (status === 'verified') {
       if (updated?.saleOrderId) {
-        await syncOrderToAccountingAndDebt(updated.saleOrderId, false).catch((e) =>
+        await syncOrderToAccountingAndDebt(updated.saleOrderId, sqliteDb, prisma, true).catch((e) =>
           console.warn('Lỗi syncOrderToAccountingAndDebt sau khi xác nhận báo có:', e.message)
         );
       } else {
-        await syncPrismaFinanceToAccountingTables(financeDb).catch((e) =>
+        await syncPrismaFinanceToAccountingTables(sqliteDb).catch((e) =>
           console.warn('Lỗi syncPrismaFinanceToAccountingTables sau khi xác nhận báo có:', e.message)
         );
       }
@@ -18899,8 +19244,11 @@ app.post('/api/production/defects', async (req, res) => {
         if (fileObj?.dataUrl && typeof fileObj.dataUrl === 'string' && fileObj.dataUrl.startsWith('data:')) {
           const matches = fileObj.dataUrl.match(/^data:([^;]+);base64,(.+)$/);
           if (matches) {
+            const safeName = sanitizeSafeUploadFileName(fileObj.fileName || 'defect.png', 'defect', ALLOWED_UPLOAD_EXTS);
+            if (!safeName) {
+              return res.status(400).json({ error: 'Định dạng tệp đính kèm lỗi không được phép tải lên' });
+            }
             const base64Data = matches[2];
-            const safeName = String(fileObj.fileName || 'defect.png').replace(/[^a-zA-Z0-9._-]/g, '_');
             const filename = `${Date.now()}-${safeName}`;
             const filePath = path.join(defectsUploadDir, filename);
             fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
@@ -19038,13 +19386,7 @@ app.post('/api/production/defects', async (req, res) => {
 
       // Đồng bộ ngay lập tức vào bảng công nợ kế toán (debt_receivables) và Sổ cái
       try {
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi cấn trừ hàng trả lại:', syncErr.message);
       }
@@ -19092,13 +19434,7 @@ app.delete('/api/production/defects', async (req, res) => {
       }
 
       try {
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi xóa hồ sơ hàng trả lại:', syncErr.message);
       }
@@ -19383,13 +19719,7 @@ app.delete('/api/production/defects/:id', async (req, res) => {
     }
 
     try {
-      const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-      const sqliteConn = new sqlite3.Database(dbPath);
-      try {
-        await syncPrismaFinanceToAccountingTables(sqliteConn);
-      } finally {
-        sqliteConn.close();
-      }
+      await syncPrismaFinanceToAccountingTables(sqliteDb);
     } catch (syncErr) {
       console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi xóa hồ sơ hàng trả lại:', syncErr.message);
     }
@@ -19984,7 +20314,6 @@ const updateInventoryItemHandler = async (req, res) => {
     if (body.chatLieu !== undefined) updateData.chatLieu = body.chatLieu ? String(body.chatLieu).trim() : null;
     if (body.donVi !== undefined || body.unit !== undefined) updateData.donVi = String(body.donVi || body.unit || 'Cái').trim();
     if (body.soLuongMin !== undefined) updateData.soLuongMin = Number(body.soLuongMin) || 0;
-    if (body.giaNhap !== undefined) updateData.giaNhap = Number(body.giaNhap) || 0;
     if (body.giaVon !== undefined) updateData.giaVon = Number(body.giaVon) || 0;
     if (body.giaBan !== undefined) updateData.giaBan = Number(body.giaBan) || 0;
     if (body.ghiChu !== undefined || body.notes !== undefined) updateData.ghiChu = body.ghiChu ?? body.notes ?? '';
@@ -22472,30 +22801,26 @@ async function ensureValidChatUserId(rawId) {
 }
 
 async function resolveCurrentChatUserId(req) {
-  const headerUserId = req.headers['x-chat-user-id'] || req.query?.currentUserId;
-  if (headerUserId) {
-    const resolved = await ensureValidChatUserId(headerUserId);
-    if (resolved) return resolved;
-  }
-
-  const authHeader = req.headers['authorization'];
-  const token = (authHeader && authHeader.split(' ')[1]) || req.cookies?.token;
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      if (decoded?.id) {
-        const resolved = await ensureValidChatUserId(decoded.id);
-        if (resolved) return resolved;
+  let decoded = req.user || null;
+  if (!decoded) {
+    const authHeader = req.headers['authorization'];
+    const token = (authHeader && authHeader.split(' ')[1]) || req.cookies?.token;
+    if (token) {
+      try {
+        decoded = jwt.verify(token, JWT_SECRET);
+      } catch {
+        decoded = null;
       }
-      if (decoded?.employee?.id || decoded?.employee?.code) {
-        const resolved = await ensureValidChatUserId(decoded.employee.id || decoded.employee.code);
-        if (resolved) return resolved;
-      }
-    } catch {
-      // ignore invalid token
     }
   }
-
+  if (decoded?.id) {
+    const resolved = await ensureValidChatUserId(decoded.id);
+    if (resolved) return resolved;
+  }
+  if (decoded?.employee?.id || decoded?.employee?.code) {
+    const resolved = await ensureValidChatUserId(decoded.employee.id || decoded.employee.code);
+    if (resolved) return resolved;
+  }
   return ensureValidChatUserId('guest-customer');
 }
 
@@ -26685,7 +27010,7 @@ app.get('/api/plan-finance/stock-movements/next-code', async (req, res) => {
 // ── 2. Nhập kho hàng loạt (Lưu vết DB) ─────────────────────────
 app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
   try {
-    const { toWarehouseId, soChungTu, purchaseOrderId, taskId, salesOrderId, workOrderId, lyDo, nguoiThucHien, lines = [] } = req.body;
+    const { toWarehouseId, soChungTu, purchaseOrderId, taskId, salesOrderId, workOrderId, lyDo, nguoiThucHien, shippingFee, lines = [] } = req.body;
     if (!lines.length) {
       return res.status(400).json({ error: 'Danh sách mặt hàng nhập kho không được để trống' });
     }
@@ -26693,10 +27018,45 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
     const createdMovements = [];
 
     await prisma.$transaction(async (tx) => {
+      // Tổng giá trị và tổng SL để phân bổ chi phí vận chuyển theo tỷ lệ giá trị (nếu backend tự phân bổ)
+      let batchShippingFee = parseFloat(shippingFee) || 0;
+      const hasPrecomputedUnitCost = lines.some((l) => l.giaVonDonVi !== undefined && Number(l.giaVonDonVi) > 0);
+      if (shippingFee === undefined && !hasPrecomputedUnitCost && purchaseOrderId) {
+        const linkedPoForShip = await tx.purchaseOrder.findUnique({
+          where: { id: String(purchaseOrderId) },
+          select: { shippingFee: true },
+        }).catch(() => null);
+        if (linkedPoForShip?.shippingFee) {
+          batchShippingFee = Number(linkedPoForShip.shippingFee) || 0;
+        }
+      }
+
+      const validLinesForAlloc = lines.filter((l) => (parseFloat(l.soLuong) || 0) > 0);
+      const totalLineValue = validLinesForAlloc.reduce(
+        (s, l) => s + (parseFloat(l.soLuong) || 0) * (parseFloat(l.donGia) || 0),
+        0
+      );
+      const totalLineQty = validLinesForAlloc.reduce((s, l) => s + (parseFloat(l.soLuong) || 0), 0);
+
       for (const line of lines) {
         let itemId = line.inventoryItemId;
         const qty = parseFloat(line.soLuong) || 0;
         if (qty <= 0) continue;
+
+        const rawUnitPrice = parseFloat(line.donGia) || 0;
+        let effectiveUnitCost = rawUnitPrice;
+        if (line.giaVonDonVi !== undefined && Number(line.giaVonDonVi) > 0) {
+          effectiveUnitCost = parseFloat(line.giaVonDonVi);
+        } else if (batchShippingFee > 0) {
+          const lineValue = qty * rawUnitPrice;
+          const allocatedShipping =
+            totalLineValue > 0
+              ? (lineValue / totalLineValue) * batchShippingFee
+              : totalLineQty > 0
+                ? (qty / totalLineQty) * batchShippingFee
+                : 0;
+          effectiveUnitCost = rawUnitPrice + allocatedShipping / qty;
+        }
 
         if (!itemId) {
           const lineName = String(line.tenHang || line.itemSearch || '').trim();
@@ -26716,8 +27076,8 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
                 tenHang: lineName,
                 code: lineCode || `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
                 donVi: String(line.donVi || 'Cái').trim(),
-                giaNhap: parseFloat(line.donGia) || 0,
-                giaVon: parseFloat(line.donGia) || 0,
+                giaNhap: rawUnitPrice || Math.round(effectiveUnitCost),
+                giaVon: Math.round(effectiveUnitCost),
                 soLuong: 0,
                 brand: 'Seajong',
               },
@@ -26726,6 +27086,11 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
           }
         }
         if (!itemId) continue;
+
+        const existingInv = await tx.inventoryItem.findUnique({
+          where: { id: itemId },
+          select: { soLuong: true, giaVon: true, giaNhap: true },
+        });
 
         // Lấy tồn kho hiện tại
         let currentStock = null;
@@ -26742,6 +27107,7 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
 
         const soLuongTruoc = currentStock ? (currentStock.soLuong || 0) : 0;
         const soLuongSau = soLuongTruoc + qty;
+        const movementUnitCost = effectiveUnitCost > 0 ? Math.round(effectiveUnitCost) : (rawUnitPrice > 0 ? rawUnitPrice : null);
 
         // 1. Tạo bản ghi StockMovement
         const mov = await tx.stockMovement.create({
@@ -26753,7 +27119,7 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
             soLuongCT: line.soLuongCT ? parseFloat(line.soLuongCT) : qty,
             soLuongTruoc,
             soLuongSau,
-            donGia: line.donGia ? parseFloat(line.donGia) : null,
+            donGia: movementUnitCost,
             soChungTu: soChungTu || `PNH-${Date.now().toString().slice(-6)}`,
             lyDo: lyDo || 'Nhập kho hàng hoá vật tư',
             nguoiThucHien: nguoiThucHien || 'Ban quản lý kho',
@@ -26788,12 +27154,25 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
           });
         }
 
-        // 3. Cập nhật tổng tồn của mặt hàng
+        // 3. Cập nhật tổng tồn và Giá vốn theo phương pháp bình quân gia quyền
+        const prevQty = Math.max(0, Number(existingInv?.soLuong) || 0);
+        const prevCost = (Number(existingInv?.giaVon) || 0) > 0
+          ? Number(existingInv.giaVon)
+          : (Number(existingInv?.giaNhap) || 0);
+        let nextGiaVon = prevCost;
+        if (effectiveUnitCost > 0) {
+          if (prevQty <= 0 || prevCost <= 0) {
+            nextGiaVon = Math.round(effectiveUnitCost);
+          } else {
+            nextGiaVon = Math.round(((prevQty * prevCost) + (qty * effectiveUnitCost)) / (prevQty + qty));
+          }
+        }
+
         await tx.inventoryItem.update({
           where: { id: itemId },
           data: {
             soLuong: { increment: qty },
-            ...(line.donGia ? { giaVon: parseFloat(line.donGia) } : {}),
+            ...(effectiveUnitCost > 0 ? { giaVon: nextGiaVon } : {}),
           },
         });
       }
@@ -27368,17 +27747,25 @@ app.post('/api/plan-finance/stock-counts', async (req, res) => {
     }
 
     if (lines.length > 0) {
-      await prisma.stockCountLine.deleteMany({ where: { stockCountId: stockCount.id } });
-      await prisma.stockCountLine.createMany({
-        data: lines.map((l) => ({
-          stockCountId: stockCount.id,
-          inventoryItemId: l.inventoryItemId,
-          warehouseId: l.warehouseId || warehouseId || null,
-          soLuongHeTong: parseFloat(l.soLuongHeTong) || 0,
-          soLuongThucTe: l.soLuongThucTe !== null && l.soLuongThucTe !== undefined ? parseFloat(l.soLuongThucTe) : null,
-          chenh: l.chenh !== null && l.chenh !== undefined ? parseFloat(l.chenh) : null,
-          ghiChu: l.ghiChu || null,
-        })),
+      const normalizedLines = lines.map((l) => ({
+        stockCountId: stockCount.id,
+        inventoryItemId: l.inventoryItemId,
+        warehouseId: l.warehouseId || warehouseId || null,
+        soLuongHeTong: parseFloat(l.soLuongHeTong) || 0,
+        soLuongThucTe: l.soLuongThucTe !== null && l.soLuongThucTe !== undefined ? parseFloat(l.soLuongThucTe) : null,
+        chenh: l.chenh !== null && l.chenh !== undefined ? parseFloat(l.chenh) : null,
+        ghiChu: l.ghiChu || null,
+      }));
+      // Tránh phình CSDL: với phiếu hoàn thành chỉ lưu dòng có chênh lệch thực tế hoặc có ghi chú (giữ tối thiểu 1 dòng đầu nếu toàn bộ khớp 0)
+      const isCompletedCount = (trangThai || 'hoan-thanh') === 'hoan-thanh';
+      const filteredLines = isCompletedCount
+        ? normalizedLines.filter((l) => (Number(l.chenh) || 0) !== 0 || (l.ghiChu && String(l.ghiChu).trim() !== ''))
+        : normalizedLines;
+      const linesToSave = filteredLines.length > 0 ? filteredLines : normalizedLines.slice(0, 1);
+
+      await prisma.$transaction(async (tx) => {
+        await tx.stockCountLine.deleteMany({ where: { stockCountId: stockCount.id } });
+        await tx.stockCountLine.createMany({ data: linesToSave });
       });
     }
 
@@ -27981,8 +28368,10 @@ app.get('/api/sales/overview-stats', async (req, res) => {
     const defaultM = new Date().getMonth() + 1;
     const period = String(req.query.period || 'month');
     const selectedMonth = parseInt(String(req.query.month || defaultM), 10) || defaultM;
-    const freshMod = await import(`./server/salesOverviewHelper.js?t=${Date.now()}`);
-    const stats = await freshMod.computeSalesOverviewStats(prisma, period, selectedMonth);
+    const stats =
+      process.env.NODE_ENV === 'production'
+        ? await computeSalesOverviewStats(prisma, period, selectedMonth)
+        : await (await import(`./server/salesOverviewHelper.js?t=${Date.now()}`)).computeSalesOverviewStats(prisma, period, selectedMonth);
     res.json(stats);
   } catch (err) {
     console.error('Lỗi GET /api/sales/overview-stats:', err);
@@ -31026,13 +31415,7 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
       });
 
       try {
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ cấn trừ công nợ NCC:', syncErr.message);
       }
@@ -31256,13 +31639,7 @@ app.post('/api/purchase/defective-goods/:id/reopen', async (req, res) => {
         where: { referenceId: refId },
       });
       try {
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi hoàn tác cấn trừ công nợ NCC:', syncErr.message);
       }
@@ -31485,6 +31862,30 @@ app.post('/api/plan-finance/purchase-requests', async (req, res) => {
   }
 });
 
+// Đồng bộ giá nhập (giaNhap) từ Đơn mua hàng (PO) của nhà cung cấp
+async function syncGiaNhapFromPoItems(db, items, isZeroPricePo = false) {
+  if (isZeroPricePo || !Array.isArray(items) || items.length === 0) return;
+  for (const it of items) {
+    const invId = it.inventoryItemId;
+    const price = Number(it.donGia) || 0;
+    if (!invId || price <= 0) continue;
+    const existing = await db.inventoryItem.findUnique({
+      where: { id: invId },
+      select: { id: true, giaVon: true, soLuong: true },
+    }).catch(() => null);
+    if (!existing) continue;
+    await db.inventoryItem.update({
+      where: { id: invId },
+      data: {
+        giaNhap: price,
+        ...((Number(existing.giaVon) || 0) <= 0 && (Number(existing.soLuong) || 0) <= 0
+          ? { giaVon: price }
+          : {}),
+      },
+    }).catch(() => null);
+  }
+}
+
 // 3. GET /api/plan-finance/purchase-requests/:id
 app.get('/api/plan-finance/purchase-requests/:id', async (req, res) => {
   try {
@@ -31542,10 +31943,10 @@ app.patch('/api/plan-finance/purchase-requests/:id', async (req, res) => {
 app.delete('/api/plan-finance/purchase-requests/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    await prisma.$transaction([
-      prisma.purchaseRequestItem.deleteMany({ where: { purchaseRequestId: id } }),
-      prisma.purchaseRequest.delete({ where: { id } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.purchaseRequestItem.deleteMany({ where: { purchaseRequestId: id } });
+      await tx.purchaseRequest.delete({ where: { id } });
+    });
     res.json({ success: true });
   } catch (error) {
     console.error('Error DELETE /api/plan-finance/purchase-requests/:id:', error);
@@ -31689,6 +32090,8 @@ app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, re
         },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items);
 
       for (let i = 0; i < group.length; i++) {
         const a = group[i];
@@ -31986,7 +32389,10 @@ app.post('/api/plan-finance/purchasing', async (req, res) => {
           },
         },
       },
+      include: { items: true },
     });
+
+    await syncGiaNhapFromPoItems(prisma, item.items, isReplacementPo);
 
     // Cập nhật tiến độ các mặt hàng gửi bù (Phương án 2) nếu có đính kèm vào đơn PO này
     if (Array.isArray(items) && items.length > 0) {
@@ -32153,7 +32559,9 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
         const oldLabel = statusLabels[oldPo.trangThai] ?? oldPo.trangThai;
         const newLabel = statusLabels[trangThai] ?? trangThai;
 
-        await tx.purchaseOrderActivity.create({
+        await syncGiaNhapFromPoItems(tx, po.items, false);
+
+      await tx.purchaseOrderActivity.create({
           data: {
             purchaseOrderId: id,
             loai: 'system',
@@ -32278,13 +32686,7 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
         });
 
         // Đồng bộ tức thời sang hệ thống bảng Kế toán & Công nợ SQLite (debt_payables)
-        const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-        const sqliteConn = new sqlite3.Database(dbPath);
-        try {
-          await syncPrismaFinanceToAccountingTables(sqliteConn);
-        } finally {
-          sqliteConn.close();
-        }
+        await syncPrismaFinanceToAccountingTables(sqliteDb);
       } catch (carrierDebtErr) {
         console.error('Failed to auto-record carrier debt on received PO:', carrierDebtErr);
       }
@@ -32386,6 +32788,8 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
           },
         },
       });
+
+      await syncGiaNhapFromPoItems(tx, po.items, false);
 
       await tx.purchaseOrderActivity.create({
         data: {
@@ -34799,8 +35203,8 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
       }
     }
 
-    if (typeof financeDb !== 'undefined' && financeDb) {
-      await syncPrismaFinanceToAccountingTables(financeDb);
+    if (typeof sqliteDb !== 'undefined' && sqliteDb) {
+      await syncPrismaFinanceToAccountingTables(sqliteDb);
     }
   } catch (syncErr) {
     console.warn('⚠️ [Payroll -> Accounting Sync] Cảnh báo:', syncErr.message);
@@ -35386,7 +35790,7 @@ app.post('/api/hr/attendance/lunch-notification', async (req, res) => {
 // QUẢN TRỊ DỮ LIỆU HỆ THỐNG (SAO LƯU, TẢI LÊN & THAY THẾ DATABASE SQLITE)
 // ══════════════════════════════════════════════════════════════════════════════
 import sqlite3 from 'sqlite3';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import util from 'node:util';
 const execPromise = util.promisify(exec);
 
@@ -35555,13 +35959,19 @@ async function checkAndRunAutoBackup(customConfig = null) {
     }
 
     if (shouldTrigger && slotKey) {
-      const timestamp = getBackupTimestamp();
-      const autoFileName = `auto_backup_${timestamp}.db`;
-      const autoPath = path.join(BACKUP_DIR, autoFileName);
-      await safeBackupSqliteDatabase(autoPath);
-      saveBackupConfig({ lastAutoBackupSlot: slotKey });
-      runBackupRetentionCleanup();
-      return autoFileName;
+      if (globalThis.__seajongAutoBackupRunning) return null;
+      globalThis.__seajongAutoBackupRunning = true;
+      try {
+        const timestamp = getBackupTimestamp();
+        const autoFileName = `auto_backup_${timestamp}.db`;
+        const autoPath = path.join(BACKUP_DIR, autoFileName);
+        await safeBackupSqliteDatabase(autoPath);
+        saveBackupConfig({ lastAutoBackupSlot: slotKey });
+        runBackupRetentionCleanup();
+        return autoFileName;
+      } finally {
+        globalThis.__seajongAutoBackupRunning = false;
+      }
     }
   } catch (err) {
     console.warn('[AutoBackup Scheduler Error]', err.message);
@@ -35569,16 +35979,16 @@ async function checkAndRunAutoBackup(customConfig = null) {
   return null;
 }
 
-// Chạy kiểm tra ngay khi khởi động server và lặp lại mỗi 15 giây
+// Chạy kiểm tra sau khi khởi động server và lặp lại mỗi 60 giây (có cờ khóa chống chạy chồng)
 if (globalThis.__seajongAutoBackupTimer) {
   clearInterval(globalThis.__seajongAutoBackupTimer);
 }
 setTimeout(() => {
   checkAndRunAutoBackup().catch(() => {});
-}, 500);
+}, 5000);
 globalThis.__seajongAutoBackupTimer = setInterval(() => {
   checkAndRunAutoBackup().catch(() => {});
-}, 15 * 1000);
+}, 60 * 1000);
 
 function formatFileSizeBytes(bytes, decimals = 2) {
   if (!bytes || bytes === 0) return '0 Bytes';
@@ -35638,10 +36048,33 @@ async function repairSqliteFile(filePath) {
     if (fs.existsSync(tempRepaired)) {
       try { fs.unlinkSync(tempRepaired); } catch {}
     }
-    const escapedSrc = filePath.replace(/"/g, '\\"');
-    const escapedTmp = tempRepaired.replace(/"/g, '\\"');
-    const cmd = `sqlite3 "${escapedSrc}" ".recover" | sqlite3 "${escapedTmp}"`;
-    await execPromise(cmd, { timeout: 120000 });
+    await new Promise((resolve, reject) => {
+      const srcProc = spawn('sqlite3', [filePath, '.recover'], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const dstProc = spawn('sqlite3', [tempRepaired], { stdio: ['pipe', 'ignore', 'pipe'] });
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { srcProc.kill('SIGKILL'); } catch {}
+          try { dstProc.kill('SIGKILL'); } catch {}
+          reject(new Error('sqlite3 recover timeout'));
+        }
+      }, 120000);
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) reject(err);
+        else resolve();
+      };
+      srcProc.stdout.pipe(dstProc.stdin);
+      srcProc.on('error', finish);
+      dstProc.on('error', finish);
+      dstProc.on('close', (code) => {
+        if (code === 0) finish(null);
+        else finish(new Error(`sqlite3 target exited with code ${code}`));
+      });
+    });
 
     if (fs.existsSync(tempRepaired) && fs.statSync(tempRepaired).size > 1024) {
       const chk = await checkSqliteFileIntegrity(tempRepaired);
@@ -38675,7 +39108,7 @@ function sanitizeArchiveFileName(originalName) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
-  const safeExt = /^[.][a-z0-9]{1,10}$/.test(ext) ? ext : '';
+  const safeExt = ALLOWED_UPLOAD_EXTS.has(ext) ? ext : '';
   return `${asciiBase || 'tai-lieu'}${safeExt}`;
 }
 

@@ -1426,7 +1426,7 @@ const calculateBomPrice = (dm: any, baseGiaBan: number, margin: number, method: 
   if (!dm) return baseGiaBan;
   if (dm.giaBan > 0) return dm.giaBan;
   if (dm.vatTu && dm.vatTu.length > 0) {
-    const totalCost = dm.vatTu.reduce((acc: number, vt: any) => acc + (vt.soLuong * (vt.inventoryItem?.giaNhap || 0)), 0);
+    const totalCost = dm.vatTu.reduce((acc: number, vt: any) => acc + (vt.soLuong * (vt.inventoryItem?.giaVon || vt.inventoryItem?.giaNhap || 0)), 0);
     if (margin > 0 && totalCost > 0) {
       if (method === 'revenue' && margin < 100) {
         return Math.round(totalCost / (1 - margin / 100));

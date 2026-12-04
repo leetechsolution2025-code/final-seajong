@@ -3,6 +3,8 @@
  * sang hệ thống bảng kế toán chi tiết phục vụ Báo cáo tài chính, Tổng quan Tài chính, Quản lý Công nợ & Sổ Nhật ký chung.
  */
 
+import { syncAllSubledgersToJournal as syncAllSubledgersToJournalStatic } from './journalSyncService.js';
+
 function formatEpochToVNDate(val) {
   if (!val) return '01/10/2026';
   if (typeof val === 'number' || /^\d+$/.test(String(val))) {
@@ -124,6 +126,9 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       }
     }
     db = new sqlite3.Database(resolvedDbPath);
+    if (typeof db.configure === 'function') {
+      db.configure('busyTimeout', 30000);
+    }
     createdDb = true;
   }
   try {
@@ -2291,19 +2296,39 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       const catById = new Map();
       (prismaInventoryCategories || []).forEach((c) => catById.set(c.id, c.name));
 
+      const stockRows = await dbAll(
+        db,
+        `SELECT inventoryItemId, SUM(COALESCE(soLuong, 0)) as totalQty, SUM(COALESCE(soLuongGiu, 0)) as reservedQty
+         FROM "InventoryStock"
+         GROUP BY inventoryItemId`
+      ).catch(() => []);
+      const stockMap = new Map();
+      (stockRows || []).forEach((sr) => {
+        stockMap.set(sr.inventoryItemId, {
+          totalQty: Number(sr.totalQty) || 0,
+          reservedQty: Number(sr.reservedQty) || 0,
+        });
+      });
 
       for (const item of prismaInventoryItems) {
-        const qty = Number(item.soLuong) || 0;
+        const st = stockMap.get(item.id);
+        const sysQty = st ? st.totalQty : (Number(item.soLuong) || 0);
+        const resQty = st ? st.reservedQty : 0;
+        const qty = Math.max(0, sysQty - resQty);
         const minQty = Number(item.soLuongMin) || 5;
         const costPrice = Math.round(
-          Number(item.giaVon) || Number(item.giaNhap) || Math.round((Number(item.giaBan) || 0) * 0.65) || 0
+          Number(item.giaVon) > 0
+            ? Number(item.giaVon)
+            : (Number(item.giaNhap) > 0 ? Number(item.giaNhap) : 0)
         );
         const purchasePrice = Math.round(Number(item.giaNhap) || costPrice);
-        const sellingPrice = Math.round(Number(item.giaBan) || Math.round(costPrice * 1.35));
+        const sellingPrice = Math.round(Number(item.giaBan) || 0);
         const catName = (item.categoryId && catById.get(item.categoryId)) || item.loai || 'Thiết bị phòng tắm Seajong';
+        const loaiLower = String(item.loai || '').toLowerCase();
         const isRaw =
-          String(item.loai || '').toLowerCase().includes('vật tư') ||
-          String(item.loai || '').toLowerCase().includes('linh kiện') ||
+          loaiLower === 'vat-tu' ||
+          loaiLower.includes('vật tư') ||
+          loaiLower.includes('linh kiện') ||
           String(catName).toLowerCase().includes('phụ kiện');
         const warehouseName = isRaw ? 'Kho Vật tư & Linh kiện' : 'Kho Thành phẩm Seajong';
 
@@ -2325,7 +2350,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             unit, purchase_price, cost_price, selling_price,
             supplier, brand, length, width, thickness,
             status, status_label, notes, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
           [
             item.id,
             item.code || item.id,
@@ -2333,7 +2358,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             catName,
             warehouseName,
             item.imageUrl || '',
-            qty,
+            sysQty,
+            resQty,
             minQty,
             qty,
             item.donVi || 'Bộ',
@@ -2695,8 +2721,11 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     }
 
     try {
-      const { syncAllSubledgersToJournal } = await import(`./journalSyncService.js?t=${Date.now()}`);
-      await syncAllSubledgersToJournal(db);
+      const syncFn =
+        process.env.NODE_ENV === 'production'
+          ? syncAllSubledgersToJournalStatic
+          : (await import(`./journalSyncService.js?t=${Date.now()}`)).syncAllSubledgersToJournal;
+      await syncFn(db);
     } catch (subErr) {
       console.warn('⚠️ Lỗi đồng bộ subledgers trong prismaFinanceSyncService:', subErr.message);
     }

@@ -148,6 +148,7 @@ export const LogisticsOverviewPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterMissingCost, setFilterMissingCost] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(15);
   const [loading, setLoading] = useState<boolean>(false);
@@ -378,6 +379,7 @@ export const LogisticsOverviewPage: React.FC = () => {
         status: filterStatus !== 'all' ? filterStatus : '',
         categoryId: filterType !== 'all' ? filterType : '',
         warehouseId: filterWarehouse !== 'all' ? filterWarehouse : '',
+        missingCost: filterMissingCost ? 'true' : '',
       });
 
       fetch(`/api/logistics/inventory?${params.toString()}`)
@@ -391,7 +393,7 @@ export const LogisticsOverviewPage: React.FC = () => {
         .catch((err) => console.error('Lỗi tải inventory:', err))
         .finally(() => setLoading(false));
     }
-  }, [currentStep, currentPage, pageSize, searchTerm, filterType, filterStatus, filterWarehouse, fetchOverviewOrders]);
+  }, [currentStep, currentPage, pageSize, searchTerm, filterType, filterStatus, filterWarehouse, filterMissingCost, fetchOverviewOrders]);
 
   useEffect(() => {
     if (currentStep === 2) {
@@ -934,6 +936,7 @@ export const LogisticsOverviewPage: React.FC = () => {
       if (searchTerm) params.append('search', searchTerm);
       if (filterType && filterType !== 'all') params.append('categoryId', filterType);
       if (filterWarehouse && filterWarehouse !== 'all') params.append('warehouseId', filterWarehouse);
+      if (filterMissingCost) params.append('missingCost', 'true');
       params.append('limit', '999999');
 
       const res = await fetch(`/api/logistics/inventory?${params.toString()}`);
@@ -1319,6 +1322,11 @@ export const LogisticsOverviewPage: React.FC = () => {
             onExportExcel={handleExportInventoryExcel}
             onImportExcel={handleImportInventoryExcel}
             onRefresh={() => loadStepData()}
+            filterMissingCost={filterMissingCost}
+            onToggleMissingCost={() => {
+              setFilterMissingCost((prev) => !prev);
+              setCurrentPage(1);
+            }}
             showMenu={true}
           />
 

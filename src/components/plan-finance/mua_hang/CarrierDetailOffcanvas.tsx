@@ -132,7 +132,7 @@ export function CarrierDetailOffcanvas({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 440,
+          width: 400,
           maxWidth: "92vw",
           zIndex: 5200,
           background: "var(--card)",

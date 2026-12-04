@@ -36,8 +36,8 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
-      kill_timeout: 10000,
-      max_memory_restart: '1G',
+      kill_timeout: 15000,
+      max_memory_restart: '1536M',
       env: {
         NODE_ENV: 'production',
         PORT: ${PORT},

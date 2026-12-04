@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import type * as XLSXTypes from "xlsx";
 
 export interface CompanyExportInfo {
   name?: string;
@@ -26,7 +26,7 @@ export interface ExportReportOptions {
   subtitle?: string; // Kỳ báo cáo: Từ ngày ... đến ngày ...
   extraInfo?: string[]; // Kho hàng: ..., Tên vật tư: ...
   headers: string[][]; // Hỗ trợ header 1 hoặc 2 tầng
-  merges?: XLSX.Range[];
+  merges?: XLSXTypes.Range[];
   columnsWidths?: number[];
   data: any[][];
   totalsRow?: any[];
@@ -38,7 +38,8 @@ export interface ExportReportOptions {
  * Xuất dữ liệu ra file Excel có định dạng chuẩn bản in (Enterprise Standard)
  * Bao gồm Header công ty, Tiêu đề báo cáo, Bảng dữ liệu có tổng cộng và khối chữ ký
  */
-export function exportStandardReportExcel(options: ExportReportOptions) {
+export async function exportStandardReportExcel(options: ExportReportOptions) {
+  const XLSX = await import("xlsx");
   const {
     fileName,
     sheetName = "Bao_Cao",
@@ -132,7 +133,7 @@ export function exportStandardReportExcel(options: ExportReportOptions) {
   const ws = XLSX.utils.aoa_to_sheet(rows);
 
   // Thiết lập Merges (Hợp nhất ô)
-  const allMerges: XLSX.Range[] = [
+  const allMerges: XLSXTypes.Range[] = [
     // Merge tiêu đề chính
     { s: { r: titleRowIndex, c: 0 }, e: { r: titleRowIndex, c: colCount - 1 } },
     ...(subtitle ? [{ s: { r: titleRowIndex + 1, c: 0 }, e: { r: titleRowIndex + 1, c: colCount - 1 } }] : []),

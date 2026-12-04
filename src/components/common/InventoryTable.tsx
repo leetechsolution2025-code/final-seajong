@@ -102,6 +102,8 @@ export interface InventoryToolbarProps {
   showMenu?: boolean;
   menuItems?: TableToolbarMenuItem[];
   extraRightActions?: React.ReactNode;
+  filterMissingCost?: boolean;
+  onToggleMissingCost?: () => void;
 }
 
 export const InventoryToolbar: React.FC<InventoryToolbarProps> = ({
@@ -125,6 +127,8 @@ export const InventoryToolbar: React.FC<InventoryToolbarProps> = ({
   showMenu = true,
   menuItems,
   extraRightActions,
+  filterMissingCost = false,
+  onToggleMissingCost,
 }) => {
   const filters = useMemo<TableToolbarFilter[]>(
     () => [
@@ -165,6 +169,26 @@ export const InventoryToolbar: React.FC<InventoryToolbarProps> = ({
     [warehouses, filterWarehouse, onWarehouseChange, filterStatus, onStatusChange, categories, filterCategory, onCategoryChange]
   );
 
+  const missingCostMenuItems = useMemo<TableToolbarMenuItem[] | undefined>(() => {
+    if (!onToggleMissingCost) return undefined;
+    return [
+      {
+        id: 'filter-missing-cost',
+        label: filterMissingCost ? (
+          <span className="font-semibold text-amber-700">Chưa có giá vốn (Đang lọc)</span>
+        ) : (
+          'Chưa có giá vốn'
+        ),
+        icon: filterMissingCost ? (
+          <CheckCircleFill size={15} style={{ color: '#d97706', flexShrink: 0 }} />
+        ) : (
+          <ExclamationTriangleFill size={15} style={{ color: '#d97706', flexShrink: 0 }} />
+        ),
+        onClick: onToggleMissingCost,
+      },
+    ];
+  }, [filterMissingCost, onToggleMissingCost]);
+
   return (
     <TableToolbar
       searchValue={searchValue}
@@ -191,6 +215,8 @@ export const InventoryToolbar: React.FC<InventoryToolbarProps> = ({
       }
       showMenu={showMenu}
       menuItems={menuItems}
+      extraMenuItems={missingCostMenuItems}
+      menuHasActiveFilter={Boolean(filterMissingCost)}
       onExportExcel={onExportExcel}
       onImportExcel={onImportExcel}
       onRefresh={onRefresh}
@@ -209,6 +235,8 @@ export interface InventoryTableProps {
   showPrice?: boolean;
   onTogglePrice?: () => void;
   emptyText?: string;
+  errorMessage?: string | null;
+  onRetry?: () => void;
 }
 
 export const InventoryTable: React.FC<InventoryTableProps> = ({
@@ -218,6 +246,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   showPrice = false,
   onTogglePrice,
   emptyText = 'Không tìm thấy mặt hàng nào trong kho khớp điều kiện',
+  errorMessage = null,
+  onRetry,
 }) => {
   return (
     <FullWidthTable loading={loading}>
@@ -253,8 +283,23 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         <tbody className="divide-y divide-slate-100">
           {items.length === 0 ? (
             <tr>
-              <td colSpan={7} className="text-center py-10 px-4 text-slate-400">
-                {emptyText}
+              <td colSpan={7} className="text-center py-10 px-4">
+                {errorMessage ? (
+                  <div className="inline-flex flex-col items-center gap-2 text-rose-600">
+                    <span className="text-sm font-medium">{errorMessage}</span>
+                    {onRetry && (
+                      <button
+                        type="button"
+                        onClick={onRetry}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer"
+                      >
+                        Thử tải lại
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-slate-400">{emptyText}</span>
+                )}
               </td>
             </tr>
           ) : (
@@ -278,8 +323,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                             item.images && item.images.length > 0
                               ? item.images
                               : item.imageUrl
-                              ? [item.imageUrl]
-                              : []
+                                ? [item.imageUrl]
+                                : []
                           }
                           alt={item.tenHang}
                           className="w-full h-full object-cover bg-white"
@@ -401,19 +446,18 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                 </td>
                 <td className="hidden md:table-cell py-2.5 px-3.5 align-top text-center">
                   <span
-                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
-                      item.trangThai === 'con-hang'
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${item.trangThai === 'con-hang'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
                         : item.trangThai === 'sap-het'
-                        ? 'bg-amber-50 text-amber-700 border border-amber-300'
-                        : 'bg-rose-50 text-rose-700 border border-rose-300'
-                    }`}
+                          ? 'bg-amber-50 text-amber-700 border border-amber-300'
+                          : 'bg-rose-50 text-rose-700 border border-rose-300'
+                      }`}
                   >
                     {item.trangThai === 'con-hang'
                       ? 'Còn hàng'
                       : item.trangThai === 'sap-het'
-                      ? 'Sắp hết'
-                      : 'Hết hàng'}
+                        ? 'Sắp hết'
+                        : 'Hết hàng'}
                   </span>
                 </td>
               </tr>
@@ -523,8 +567,8 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
       Array.isArray(item.images) && item.images.length > 0
         ? item.images
         : item.imageUrl
-        ? [item.imageUrl]
-        : [];
+          ? [item.imageUrl]
+          : [];
     const validCount = rawImages.filter((u) => !failedImages.has(u)).length;
     if (validCount <= 1) return;
 
@@ -577,11 +621,11 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
           isAll
             ? { releaseAll: true }
             : {
-                holdId: hold?.id,
-                reservationId: hold?.reservationId,
-                stockId: hold?.stockId,
-                releaseQty: hold?.reservedQty,
-              }
+              holdId: hold?.id,
+              reservationId: hold?.reservationId,
+              stockId: hold?.stockId,
+              releaseQty: hold?.reservedQty,
+            }
         ),
       });
 
@@ -594,8 +638,8 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
           (newThucTon === 0
             ? 'het-hang'
             : (item.soLuongMin || 0) > 0 && (item.soLuong || 0) <= (item.soLuongMin || 0)
-            ? 'sap-het'
-            : 'con-hang');
+              ? 'sap-het'
+              : 'con-hang');
 
         setCurrentHoldQty(newHoldQty);
         setCurrentThucTon(newThucTon);
@@ -692,11 +736,10 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
             <button
               type="button"
               onClick={() => setActiveSlide('info')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeSlide === 'info'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeSlide === 'info'
                   ? 'bg-white text-slate-800 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
+                }`}
             >
               <BoxSeam size={13} />
               <span>Thông tin sản phẩm</span>
@@ -705,20 +748,18 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
             <button
               type="button"
               onClick={() => setActiveSlide('holds')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeSlide === 'holds'
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeSlide === 'holds'
                   ? 'bg-amber-600 text-white shadow-xs'
                   : 'text-amber-800 bg-amber-100/70 hover:bg-amber-100'
-              }`}
+                }`}
             >
               <LockFill size={12} className={activeSlide === 'holds' ? 'text-white' : 'text-amber-700'} />
               <span>Giữ chỗ đơn hàng</span>
               <span
-                className={`ml-1 px-1.5 py-0.2 rounded-full text-[10.5px] font-mono font-bold ${
-                  activeSlide === 'holds'
+                className={`ml-1 px-1.5 py-0.2 rounded-full text-[10.5px] font-mono font-bold ${activeSlide === 'holds'
                     ? 'bg-white text-amber-800'
                     : 'bg-amber-600 text-white'
-                }`}
+                  }`}
               >
                 {currentHoldQty.toLocaleString('vi-VN')}
               </span>
@@ -847,12 +888,12 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                         {hold.orderStatus === 'completed'
                           ? 'Đã hoàn thành'
                           : hold.orderStatus === 'in_production'
-                          ? 'Đang sản xuất'
-                          : hold.orderStatus === 'approved'
-                          ? 'Đã phê duyệt'
-                          : hold.orderStatus === 'holding' || hold.orderStatus === 'reserved'
-                          ? 'Giữ kho'
-                          : 'Đang xử lý'}
+                            ? 'Đang sản xuất'
+                            : hold.orderStatus === 'approved'
+                              ? 'Đã phê duyệt'
+                              : hold.orderStatus === 'holding' || hold.orderStatus === 'reserved'
+                                ? 'Giữ kho'
+                                : 'Đang xử lý'}
                       </span>
                     </div>
 
@@ -965,19 +1006,18 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                     </span>
                   )}
                   <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                      item.trangThai === 'con-hang'
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${item.trangThai === 'con-hang'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
                         : item.trangThai === 'sap-het'
-                        ? 'bg-amber-50 text-amber-700 border border-amber-300'
-                        : 'bg-rose-50 text-rose-700 border border-rose-300'
-                    }`}
+                          ? 'bg-amber-50 text-amber-700 border border-amber-300'
+                          : 'bg-rose-50 text-rose-700 border border-rose-300'
+                      }`}
                   >
                     {item.trangThai === 'con-hang'
                       ? 'Còn hàng'
                       : item.trangThai === 'sap-het'
-                      ? 'Sắp hết'
-                      : 'Hết hàng'}
+                        ? 'Sắp hết'
+                        : 'Hết hàng'}
                   </span>
                 </div>
               </div>
@@ -988,8 +1028,8 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                   Array.isArray(item.images) && item.images.length > 0
                     ? item.images
                     : item.imageUrl
-                    ? [item.imageUrl]
-                    : [];
+                      ? [item.imageUrl]
+                      : [];
                 const images = rawImages.filter((u: string) => !failedImages.has(u));
 
                 if (images.length === 0) {
@@ -1068,11 +1108,10 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                           key={idx}
                           type="button"
                           onClick={() => setActiveImageIndex(idx)}
-                          className={`w-11 h-11 rounded-lg border-2 overflow-hidden shrink-0 transition-all p-0.5 bg-white cursor-pointer ${
-                            safeIndex === idx
+                          className={`w-11 h-11 rounded-lg border-2 overflow-hidden shrink-0 transition-all p-0.5 bg-white cursor-pointer ${safeIndex === idx
                               ? 'border-blue-600 ring-2 ring-blue-100 shadow-xs'
                               : 'border-slate-200 opacity-60 hover:opacity-100'
-                          }`}
+                            }`}
                           title={`Xem ảnh ${idx + 1}`}
                         >
                           <img
@@ -1109,11 +1148,10 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                   onClick={() => {
                     if (currentHoldQty > 0) setActiveSlide('holds');
                   }}
-                  className={`p-3 border rounded-xl transition-all ${
-                    currentHoldQty > 0
+                  className={`p-3 border rounded-xl transition-all ${currentHoldQty > 0
                       ? 'bg-amber-50/90 border-amber-300 hover:bg-amber-100/80 cursor-pointer shadow-xs group'
                       : 'bg-slate-50 border-slate-200'
-                  }`}
+                    }`}
                   title={currentHoldQty > 0 ? 'Nhấn để xem chi tiết đơn hàng giữ chỗ' : undefined}
                 >
                   <div className="text-[11px] text-amber-700 font-medium flex items-center justify-center gap-1">
@@ -1300,12 +1338,14 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
   const [filterWarehouse, setFilterWarehouse] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
+  const [filterMissingCost, setFilterMissingCost] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [loading, setLoading] = useState<boolean>(false);
 
   const [inventory, setInventory] = useState<InventoryStockItem[]>([]);
   const [totalInventory, setTotalInventory] = useState<number>(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [categories, setCategories] = useState<InventoryCategoryOption[]>([]);
   const [warehouses, setWarehouses] = useState<InventoryWarehouseOption[]>([]);
   const [selectedDetailItem, setSelectedDetailItem] = useState<InventoryStockItem | null>(null);
@@ -1320,21 +1360,25 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
     availableQty: number;
     totalValue: number;
     totalCostValue: number;
+    totalRetailValue?: number;
+    missingCostCount?: number;
     inStockCount: number;
     lowStockCount: number;
     outOfStockCount: number;
     totalWarehouses: number;
   }>({
-    totalItems: 1167,
-    totalQty: 160400,
-    reservedQty: 459,
-    availableQty: 159941,
-    totalValue: 18296177000,
-    totalCostValue: 10690128000,
-    inStockCount: 636,
-    lowStockCount: 17,
-    outOfStockCount: 514,
-    totalWarehouses: 3,
+    totalItems: 0,
+    totalQty: 0,
+    reservedQty: 0,
+    availableQty: 0,
+    totalValue: 0,
+    totalCostValue: 0,
+    totalRetailValue: 0,
+    missingCostCount: 0,
+    inStockCount: 0,
+    lowStockCount: 0,
+    outOfStockCount: 0,
+    totalWarehouses: 0,
   });
 
   const fetchStats = useCallback(() => {
@@ -1349,7 +1393,7 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
           setStats(data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [filterWarehouse]);
 
   useEffect(() => {
@@ -1366,7 +1410,7 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
       .then((json) => {
         if (Array.isArray(json)) setCategories(json);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const fetchWarehouses = useCallback(() => {
@@ -1379,7 +1423,7 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
           );
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -1392,6 +1436,7 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
 
   const loadInventory = useCallback(() => {
     setLoading(true);
+    setLoadError(null);
     const params = new URLSearchParams({
       page: String(currentPage),
       limit: String(pageSize),
@@ -1399,19 +1444,26 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
       status: filterStatus !== 'all' ? filterStatus : '',
       categoryId: filterCategory !== 'all' ? filterCategory : '',
       warehouseId: filterWarehouse !== 'all' ? filterWarehouse : '',
+      missingCost: filterMissingCost ? 'true' : '',
     });
 
     fetch(`/api/logistics/inventory?${params.toString()}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          setInventory(data.items || []);
-          setTotalInventory(data.total || 0);
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.success) {
+          throw new Error(data?.error || `Máy chủ phản hồi lỗi (HTTP ${res.status})`);
         }
+        setInventory(data.items || []);
+        setTotalInventory(data.total || 0);
       })
-      .catch((err) => console.error('Lỗi tải inventory:', err))
+      .catch((err) => {
+        console.error('Lỗi tải inventory:', err);
+        setInventory([]);
+        setTotalInventory(0);
+        setLoadError('Không thể tải danh sách hàng hoá từ máy chủ. Vui lòng thử tải lại.');
+      })
       .finally(() => setLoading(false));
-  }, [currentPage, pageSize, searchTerm, filterCategory, filterWarehouse, filterStatus]);
+  }, [currentPage, pageSize, searchTerm, filterCategory, filterWarehouse, filterStatus, filterMissingCost]);
 
   useEffect(() => {
     loadInventory();
@@ -1435,13 +1487,13 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
         <div
           onClick={() => {
             setFilterStatus('all');
+            setFilterMissingCost(false);
             setCurrentPage(1);
           }}
-          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${
-            filterStatus === 'all'
+          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${filterStatus === 'all' && !filterMissingCost
               ? 'bg-blue-50/90 border-blue-300 ring-2 ring-blue-400/40 shadow-xs'
               : 'bg-white border-slate-200 hover:border-blue-300 hover:bg-blue-50/30 shadow-2xs'
-          }`}
+            }`}
           title="Bấm để xem tất cả mặt hàng tồn kho"
         >
           <div className="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 text-lg shadow-2xs">
@@ -1469,25 +1521,28 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
             setFilterStatus((prev) => (prev === 'con-hang' ? 'all' : 'con-hang'));
             setCurrentPage(1);
           }}
-          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${
-            filterStatus === 'con-hang'
+          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${filterStatus === 'con-hang'
               ? 'bg-emerald-50/90 border-emerald-300 ring-2 ring-emerald-400/40 shadow-xs'
               : filterStatus === 'dang-giu'
-              ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-400/40 shadow-xs'
-              : 'bg-white border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30 shadow-2xs'
-          }`}
-          title="Bấm để lọc các mặt hàng còn hàng ổn định (hoặc bấm lại để hủy lọc)"
+                ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-400/40 shadow-xs'
+                : 'bg-white border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30 shadow-2xs'
+            }`}
+          title={
+            stats.missingCostCount
+              ? `Giá trị tồn kho tính theo giá vốn/nhập thực tế (${stats.missingCostCount} mã hàng còn tồn chưa có giá nhập). Bấm để lọc mặt hàng còn hàng.`
+              : 'Giá trị tồn kho tính theo giá vốn/nhập thực tế. Bấm để lọc các mặt hàng còn hàng ổn định.'
+          }
         >
           <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 text-lg shadow-2xs">
             <CashStack size={20} />
           </div>
           <div className="flex-1 min-w-0">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block truncate">
-              Tổng giá trị hàng hoá
+              Tổng giá trị hàng hoá (Giá vốn)
             </span>
             <div className="flex items-baseline gap-1 mt-0.5">
               <span className="text-xl font-black text-emerald-700 font-mono tracking-tight">
-                {(Math.round((stats.totalValue || 0) / 1000) * 1000).toLocaleString('vi-VN')}
+                {Math.round(stats.totalCostValue ?? stats.totalValue ?? 0).toLocaleString('vi-VN')}
               </span>
               <span className="text-xs font-bold text-emerald-600">₫</span>
             </div>
@@ -1499,9 +1554,8 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
                   setFilterStatus((prev) => (prev === 'dang-giu' ? 'all' : 'dang-giu'));
                   setCurrentPage(1);
                 }}
-                className={`underline decoration-dotted cursor-pointer hover:text-amber-700 font-semibold ${
-                  filterStatus === 'dang-giu' ? 'text-amber-700 bg-amber-100/70 px-1 rounded' : ''
-                }`}
+                className={`underline decoration-dotted cursor-pointer hover:text-amber-700 font-semibold ${filterStatus === 'dang-giu' ? 'text-amber-700 bg-amber-100/70 px-1 rounded' : ''
+                  }`}
                 title="Bấm để lọc các mặt hàng đang giữ chỗ (cam kết đơn hàng)"
               >
                 Đã giữ: {(stats.reservedQty || 0).toLocaleString('vi-VN')}
@@ -1516,11 +1570,10 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
             setFilterStatus((prev) => (prev === 'sap-het' ? 'all' : 'sap-het'));
             setCurrentPage(1);
           }}
-          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${
-            filterStatus === 'sap-het'
+          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${filterStatus === 'sap-het'
               ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-400/40 shadow-xs'
               : 'bg-white border-slate-200 hover:border-amber-300 hover:bg-amber-50/30 shadow-2xs'
-          }`}
+            }`}
           title="Bấm để lọc các mặt hàng chạm ngưỡng tồn tối thiểu (hoặc bấm lại để hủy lọc)"
         >
           <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 text-lg shadow-2xs">
@@ -1548,11 +1601,10 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
             setFilterStatus((prev) => (prev === 'het-hang' ? 'all' : 'het-hang'));
             setCurrentPage(1);
           }}
-          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${
-            filterStatus === 'het-hang'
+          className={`flex items-center gap-3.5 p-3 rounded-xl border transition-all cursor-pointer ${filterStatus === 'het-hang'
               ? 'bg-rose-50/90 border-rose-300 ring-2 ring-rose-400/40 shadow-xs'
               : 'bg-white border-slate-200 hover:border-rose-300 hover:bg-rose-50/30 shadow-2xs'
-          }`}
+            }`}
           title="Bấm để lọc các mặt hàng đã hết hàng (hoặc bấm lại để hủy lọc)"
         >
           <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 text-lg shadow-2xs">
@@ -1601,15 +1653,20 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
         onAdd={
           canAdd
             ? () => {
-                setEditingItem(null);
-                setIsCreatingItem(true);
-              }
+              setEditingItem(null);
+              setIsCreatingItem(true);
+            }
             : undefined
         }
         onExportExcel={onExportExcel}
         onRefresh={() => {
           loadInventory();
           fetchStats();
+        }}
+        filterMissingCost={filterMissingCost}
+        onToggleMissingCost={() => {
+          setFilterMissingCost((prev) => !prev);
+          setCurrentPage(1);
         }}
         extraRightActions={extraRightActions}
       />
@@ -1620,6 +1677,8 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
         showPrice={showPrice}
         onTogglePrice={() => setShowPrice((prev) => !prev)}
         onSelectItem={(item) => setSelectedDetailItem(item)}
+        errorMessage={loadError}
+        onRetry={loadInventory}
       />
 
       <InventoryPagination
@@ -1639,10 +1698,10 @@ export const WarehouseInventoryView: React.FC<WarehouseInventoryViewProps> = ({
         onEdit={
           canEdit
             ? (it) => {
-                setSelectedDetailItem(null);
-                setIsCreatingItem(false);
-                setEditingItem(it);
-              }
+              setSelectedDetailItem(null);
+              setIsCreatingItem(false);
+              setEditingItem(it);
+            }
             : undefined
         }
         onUpdated={(updated) => {
