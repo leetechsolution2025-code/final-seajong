@@ -234,6 +234,8 @@ export default function XemTruocDonMuaHangModal({
   const [diaDiemGiaoHang, setDiaDiemGiaoHang] = React.useState("");
   const [nguoiNhan, setNguoiNhan] = React.useState("");
   const [sdtNhan, setSdtNhan] = React.useState("");
+  const [nccLienHe, setNccLienHe] = React.useState("");
+  const [nccSdt, setNccSdt] = React.useState("");
   const [ghiChu, setGhiChu] = React.useState("");
   const [failedImages, setFailedImages] = React.useState<Record<string, boolean>>({});
   const [translatedGhiChu, setTranslatedGhiChu] = React.useState("");
@@ -272,7 +274,12 @@ export default function XemTruocDonMuaHangModal({
       if (d?.phone) setSdtNhan(d.phone);
     }).catch(() => { });
     fetch(`/api/plan-finance/suppliers/${supplierId}`)
-      .then(r => r.json()).then(d => setSupplier(d.supplier ?? d)).catch(() => { });
+      .then(r => r.json()).then(d => {
+        const sup = d.supplier ?? d;
+        setSupplier(sup);
+        if (sup?.contactName) setNccLienHe(sup.contactName);
+        if (sup?.phone) setNccSdt(sup.phone);
+      }).catch(() => { });
       
     // Lấy tỷ giá thực tế
     fetch("https://open.er-api.com/v6/latest/CNY")
@@ -631,6 +638,20 @@ export default function XemTruocDonMuaHangModal({
       </div>
 
       <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 10px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
+        <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Nhà cung cấp</p>
+        <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: "0 0 4px", fontSize: 10.5, color: "#64748b", fontWeight: 500 }}>Người liên hệ</p>
+            <Input value={nccLienHe} onChange={e => setNccLienHe(e.target.value)} placeholder="Người liên hệ..." style={{ height: 34 }} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ margin: "0 0 4px", fontSize: 10.5, color: "#64748b", fontWeight: 500 }}>Số điện thoại</p>
+            <Input value={nccSdt} onChange={e => setNccSdt(e.target.value)} placeholder="Số điện thoại..." style={{ height: 34 }} />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: "10px 10px", display: "flex", flexDirection: "column", gap: 8, background: "#f8fafc" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Giao hàng đến</p>
           <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
@@ -739,8 +760,8 @@ export default function XemTruocDonMuaHangModal({
             <p style={{ margin: "0 0 4px", fontWeight: 700, textTransform: "uppercase" }}>{supName}</p>
             {supplier?.address && <p style={{ margin: 0 }}>{supplier.address}</p>}
             {supplier?.taxCode && <p style={{ margin: 0 }}>{t.mst}: {supplier.taxCode}</p>}
-            <p style={{ margin: 0 }}>{t.nguoiLienHe}: {supplier?.contactName ?? "---"}</p>
-            <p style={{ margin: 0 }}>{t.sdt}: {supplier?.phone ?? "—"}</p>
+            <p style={{ margin: 0 }}>{t.nguoiLienHe}: {nccLienHe || supplier?.contactName || "---"}</p>
+            <p style={{ margin: 0 }}>{t.sdt}: {nccSdt || supplier?.phone || "—"}</p>
           </td>
           <td style={{ ...bodyCell, border: "none", verticalAlign: "top", padding: "10px 12px" }}>
             <p style={{ margin: "0 0 4px", fontWeight: 700, textTransform: "uppercase" }}>{companyName}</p>

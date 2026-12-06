@@ -32,18 +32,17 @@ export interface ReceiptVoucherPrintModalProps {
   receipt: ReceiptVoucherData | null;
 }
 
-// Hàm định dạng số có dấu phân cách hàng nghìn và làm tròn đến hàng nghìn
+// Hàm định dạng số có dấu phân cách hàng nghìn (không làm tròn 1.000đ đối với chứng từ kế toán)
 const formatNumber = (val: number | string | undefined | null): string => {
   if (val === undefined || val === null || val === '') return '0';
   const num = typeof val === 'number' ? val : Number(String(val).replace(/\D/g, ''));
   if (isNaN(num)) return '0';
-  const rounded = Math.round(num / 1000) * 1000;
-  return rounded.toLocaleString('vi-VN');
+  return Math.round(num).toLocaleString('vi-VN');
 };
 
-// Hàm đọc số tiền thành chữ tiếng Việt (làm tròn đến hàng nghìn)
+// Hàm đọc số tiền thành chữ tiếng Việt (giữ nguyên số tiền gốc, không làm tròn 1.000đ)
 const convertNumberToVietnameseWords = (num: number): string => {
-  const rounded = Math.round((Number(num) || 0) / 1000) * 1000;
+  const rounded = Math.round(Number(num) || 0);
   if (!rounded || isNaN(rounded) || rounded <= 0) return 'Không đồng chẵn.';
   const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 

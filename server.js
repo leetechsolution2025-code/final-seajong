@@ -11146,20 +11146,6 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
   try {
     const warehouseId = (req.query.warehouseId || '').trim();
 
-    const totalItems = await prisma.inventoryItem.count();
-
-    const stocksAgg = await prisma.inventoryStock.aggregate({
-      _sum: {
-        soLuong: true,
-        soLuongGiu: true,
-      },
-      ...(warehouseId && warehouseId !== 'all' ? { where: { warehouseId } } : {}),
-    });
-
-    const totalQty = stocksAgg._sum.soLuong || 0;
-    const reservedQty = stocksAgg._sum.soLuongGiu || 0;
-    const availableQty = Math.max(0, totalQty - reservedQty);
-
     const allItems = await prisma.inventoryItem.findMany({
       select: {
         id: true,
@@ -11178,6 +11164,9 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
       }
     });
 
+    const totalItems = allItems.length;
+    let totalQty = 0;
+    let reservedQty = 0;
     let inStockCount = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
@@ -11192,6 +11181,9 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
       const q = relevantStocks.reduce((sum, s) => sum + (s.soLuong || 0), 0);
       const qGiu = relevantStocks.reduce((sum, s) => sum + (s.soLuongGiu || 0), 0);
       const remain = Math.max(0, q - qGiu);
+
+      totalQty += q;
+      reservedQty += qGiu;
 
       const price = Number(it.giaBan) || 0;
       const cost = Number(it.giaVon) > 0
@@ -11214,6 +11206,7 @@ app.get('/api/logistics/inventory/stats', async (req, res) => {
       }
     }
 
+    const availableQty = Math.max(0, totalQty - reservedQty);
     const totalWarehouses = await prisma.warehouse.count();
 
     res.json({

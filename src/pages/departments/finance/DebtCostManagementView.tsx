@@ -159,13 +159,12 @@ export const calculateReceivableAgingStatus = (
   };
 };
 
-// Ham dinh dang so phan tach hang nghin va lam tron den hang nghin (1.230.345 -> 1.230.000)
+// Hàm định dạng số phân tách hàng nghìn (không làm tròn đến 1.000đ cho dữ liệu kế toán gốc)
 const formatNumberGroup = (val: number | string | undefined | null): string => {
   if (val === undefined || val === null || val === '') return '0';
   const num = typeof val === 'number' ? val : Number(String(val).replace(/\D/g, ''));
   if (isNaN(num)) return '0';
-  const rounded = Math.round(num / 1000) * 1000;
-  return rounded.toLocaleString('vi-VN');
+  return Math.round(num).toLocaleString('vi-VN');
 };
 
 // Định dạng tiền tệ cho ô nhập liệu (Input field): không tự làm tròn hàng nghìn, cho phép xóa trống
@@ -194,9 +193,9 @@ export interface PaymentHistoryRecord {
   note?: string;
 }
 
-// Ham doc so tien thanh chu tieng Viet (lam tron den hang nghin) khong dung dau ngoac don
+// Hàm đọc số tiền thành chữ tiếng Việt (không làm tròn đến 1.000đ)
 export const convertNumberToVietnameseWords = (num: number): string => {
-  const rounded = Math.round((Number(num) || 0) / 1000) * 1000;
+  const rounded = Math.round(Number(num) || 0);
   if (!rounded || isNaN(rounded) || rounded <= 0) return 'Không đồng chẵn.';
   const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 

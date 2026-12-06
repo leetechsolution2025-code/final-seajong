@@ -305,7 +305,7 @@ export function isReturnDeductionEntry(entry?: any): boolean {
 export function docSoTien(soTien: number): string {
   if (!Number.isFinite(soTien) || isNaN(soTien) || soTien === 0) return 'Không đồng';
   const isNegative = soTien < 0;
-  const target = Math.round(Math.round(Math.abs(soTien)) / 1000) * 1000;
+  const target = Math.round(Math.abs(soTien));
   if (target === 0) return 'Không đồng';
   const chuSo = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 
@@ -461,7 +461,7 @@ export interface DebtReconciliationModalProps {
   user?: any;
 }
 
-const formatCurrency = (val: number) => (Math.round((Number(val) || 0) / 1000) * 1000).toLocaleString('vi-VN');
+const formatCurrency = (val: number) => Math.round(Number(val) || 0).toLocaleString('vi-VN');
 
 export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = ({
   open,
@@ -699,8 +699,8 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
           note: p.title || p.note || (isSubReturn
             ? `Giảm trừ công nợ do trả lại hàng theo ${pCode}`
             : isReceivable
-            ? `Khách hàng thanh toán qua ${p.method || 'chuyển khoản'}`
-            : `Thanh toán cho nhà cung cấp qua ${p.method || 'chuyển khoản'}`),
+              ? `Khách hàng thanh toán qua ${p.method || 'chuyển khoản'}`
+              : `Thanh toán cho nhà cung cấp qua ${p.method || 'chuyển khoản'}`),
           orderIdx: orderSeq++,
           rawPayment: p,
           rawEntry: parentEntry,
@@ -766,8 +766,8 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
       const rootPayments = Array.isArray(debt.paymentHistory)
         ? debt.paymentHistory
         : Array.isArray(debt.payments)
-        ? debt.payments
-        : [];
+          ? debt.payments
+          : [];
 
       if (rootPayments.length > 0) {
         rootPayments.forEach((h: any, hIdx: number) => {
@@ -791,10 +791,10 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
             note: h.title || h.note || (isReturn
               ? `Giảm trừ công nợ do trả lại hàng theo ${hCode}`
               : isRootOpening
-              ? `Khách hàng thanh toán nợ cũ chuyển sang qua ${h.method || 'chuyển khoản'}`
-              : isReceivable
-              ? `Khách hàng thanh toán qua ${h.method || 'chuyển khoản'}`
-              : `Thanh toán cho nhà cung cấp qua ${h.method || 'chuyển khoản'}`),
+                ? `Khách hàng thanh toán nợ cũ chuyển sang qua ${h.method || 'chuyển khoản'}`
+                : isReceivable
+                  ? `Khách hàng thanh toán qua ${h.method || 'chuyển khoản'}`
+                  : `Thanh toán cho nhà cung cấp qua ${h.method || 'chuyển khoản'}`),
             orderIdx: orderSeq++,
             rawPayment: h,
           };
@@ -1002,14 +1002,14 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
 
     const rawItems = isMainOrder
       ? (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items : null) ||
+      orderItemsMap[tx.ref] ||
+      orderItemsMap[tx.code] ||
+      []
+      : isReturn
+        ? (Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items : null) ||
         orderItemsMap[tx.ref] ||
         orderItemsMap[tx.code] ||
         []
-      : isReturn
-        ? (Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items : null) ||
-          orderItemsMap[tx.ref] ||
-          orderItemsMap[tx.code] ||
-          []
         : [];
 
     const entryData = tx.rawEntry || {
@@ -1353,465 +1353,608 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         </div>
       </div>
 
-        {/* CONTENT WRAPPER */}
+      {/* CONTENT WRAPPER */}
+      <div
+        style={{
+          flex: '1 1 0%',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          overflow: 'hidden',
+          padding: '8px',
+          backgroundColor: '#f8fafc',
+          minHeight: 0,
+        }}
+      >
+        {/* 4 KPI METRIC CARDS */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '8px',
+            flexShrink: 0,
+          }}
+        >
+          {/* Card 1: Dư nợ đầu kỳ */}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              padding: '12px 16px',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+            }}
+          >
+            <div>
+              <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
+                Dư nợ đầu kỳ
+              </span>
+              <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#1e293b' }}>
+                {formatCurrency(totals.openingBalance)} đ
+              </h4>
+            </div>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                backgroundColor: '#f1f5f9',
+                color: '#64748b',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Calendar2Week size={18} />
+            </div>
+          </div>
+
+          {/* Card 2: Phát sinh tăng */}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              padding: '12px 16px',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+            }}
+          >
+            <div>
+              <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
+                Phát sinh tăng
+              </span>
+              <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8' }}>
+                {formatCurrency(totals.increase)} đ
+              </h4>
+            </div>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                backgroundColor: '#eff6ff',
+                color: '#1d4ed8',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <PlusLg size={18} />
+            </div>
+          </div>
+
+          {/* Card 3: Phát sinh giảm */}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              padding: '12px 16px',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+            }}
+          >
+            <div>
+              <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
+                Phát sinh giảm
+              </span>
+              <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#059669' }}>
+                {formatCurrency(totals.decrease)} đ
+              </h4>
+            </div>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                backgroundColor: '#ecfdf5',
+                color: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <DashLg size={18} />
+            </div>
+          </div>
+
+          {/* Card 4: Dư nợ cuối kỳ */}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              padding: '12px 16px',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+            }}
+          >
+            <div>
+              <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
+                Dư nợ cuối kỳ
+              </span>
+              <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: currentRemaining > 0 ? '#dc2626' : '#059669' }}>
+                {formatCurrency(currentRemaining)} đ
+              </h4>
+            </div>
+            <div
+              style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                backgroundColor: currentRemaining > 0 ? '#fef2f2' : '#ecfdf5',
+                color: currentRemaining > 0 ? '#dc2626' : '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Wallet2 size={18} />
+            </div>
+          </div>
+        </div>
+
+        {/* MAIN LEDGER TABLE */}
         <div
           style={{
             flex: '1 1 0%',
+            backgroundColor: '#ffffff',
+            borderRadius: '12px',
+            border: '1px solid #e2e8f0',
+            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '8px',
             overflow: 'hidden',
-            padding: '8px',
-            backgroundColor: '#f8fafc',
             minHeight: 0,
           }}
         >
-          {/* 4 KPI METRIC CARDS */}
+          {/* Header + Date Filters */}
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '12px',
+              flexWrap: 'wrap',
               gap: '8px',
               flexShrink: 0,
             }}
           >
-            {/* Card 1: Dư nợ đầu kỳ */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                border: '1px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
-                  Dư nợ đầu kỳ
-                </span>
-                <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#1e293b' }}>
-                  {formatCurrency(totals.openingBalance)} đ
-                </h4>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, color: '#0f172a', fontSize: '0.92rem' }}>
+                <ListTask size={18} style={{ color: '#1d4ed8' }} />
+                <span>Sổ chi tiết công nợ phát sinh</span>
               </div>
+
+              {/* LỰA CHỌN CHẾ ĐỘ XEM: THEO THỜI GIAN HOẶC NHÓM THEO ĐỢT NỢ */}
               <div
                 style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '50%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
                   backgroundColor: '#f1f5f9',
-                  color: '#64748b',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  padding: '3px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  gap: '2px',
                 }}
               >
-                <Calendar2Week size={18} />
+                <button
+                  type="button"
+                  onClick={() => setViewMode('timeline')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    backgroundColor: viewMode === 'timeline' ? '#ffffff' : 'transparent',
+                    color: viewMode === 'timeline' ? '#1d4ed8' : '#64748b',
+                    boxShadow: viewMode === 'timeline' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    transition: 'all 0.15s ease',
+                  }}
+                  title="Xem danh sách giao dịch theo dòng thời gian kế toán"
+                >
+                  <ClockHistory size={13} />
+                  <span>Theo thời gian</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewMode('by_stage')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    backgroundColor: viewMode === 'by_stage' ? '#ffffff' : 'transparent',
+                    color: viewMode === 'by_stage' ? '#1d4ed8' : '#64748b',
+                    boxShadow: viewMode === 'by_stage' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    transition: 'all 0.15s ease',
+                  }}
+                  title="Gom nhóm các phiếu thu/chi trực thuộc từng đợt nợ hợp đồng"
+                >
+                  <Folder2Open size={13} />
+                  <span>Nhóm theo đợt nợ</span>
+                </button>
               </div>
+
+              {viewMode === 'by_stage' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <button
+                    type="button"
+                    onClick={handleExpandAll}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                      fontSize: '0.7rem',
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Mở rộng tất cả
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCollapseAll}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '3px 8px',
+                      fontSize: '0.7rem',
+                      fontWeight: 600,
+                      color: '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Thu gọn tất cả
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Card 2: Phát sinh tăng */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                border: '1px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
-                  Phát sinh tăng
-                </span>
-                <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#1d4ed8' }}>
-                  {formatCurrency(totals.increase)} đ
-                </h4>
-              </div>
-              <div
+            {/* DATE RANGE FILTERS */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <input
+                type="datetime-local"
+                step="1"
                 style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '50%',
-                  backgroundColor: '#eff6ff',
-                  color: '#1d4ed8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.75rem',
+                  width: '185px',
                 }}
-              >
-                <PlusLg size={18} />
-              </div>
-            </div>
-
-            {/* Card 3: Phát sinh giảm */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                border: '1px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
-                  Phát sinh giảm
-                </span>
-                <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: '#059669' }}>
-                  {formatCurrency(totals.decrease)} đ
-                </h4>
-              </div>
-              <div
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                title="Từ ngày"
+              />
+              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>đến</span>
+              <input
+                type="datetime-local"
+                step="1"
                 style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '50%',
-                  backgroundColor: '#ecfdf5',
-                  color: '#059669',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.75rem',
+                  width: '185px',
                 }}
-              >
-                <DashLg size={18} />
-              </div>
-            </div>
-
-            {/* Card 4: Dư nợ cuối kỳ */}
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                border: '1px solid #e2e8f0',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b', letterSpacing: '0.04em' }}>
-                  Dư nợ cuối kỳ
-                </span>
-                <h4 style={{ margin: '4px 0 0 0', fontSize: '1.25rem', fontWeight: 800, color: currentRemaining > 0 ? '#dc2626' : '#059669' }}>
-                  {formatCurrency(currentRemaining)} đ
-                </h4>
-              </div>
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '50%',
-                  backgroundColor: currentRemaining > 0 ? '#fef2f2' : '#ecfdf5',
-                  color: currentRemaining > 0 ? '#dc2626' : '#059669',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Wallet2 size={18} />
-              </div>
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                title="Đến ngày"
+              />
+              {(startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#dc2626',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                  }}
+                >
+                  Xóa lọc
+                </button>
+              )}
             </div>
           </div>
 
-          {/* MAIN LEDGER TABLE */}
-          <div
-            style={{
-              flex: '1 1 0%',
-              backgroundColor: '#ffffff',
-              borderRadius: '12px',
-              border: '1px solid #e2e8f0',
-              padding: '16px',
-              display: 'flex',
-              flexDirection: 'column',
-              overflow: 'hidden',
-              minHeight: 0,
-            }}
-          >
-              {/* Header + Date Filters */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: '12px',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  flexShrink: 0,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, color: '#0f172a', fontSize: '0.92rem' }}>
-                    <ListTask size={18} style={{ color: '#1d4ed8' }} />
-                    <span>Sổ chi tiết công nợ phát sinh</span>
-                  </div>
+          {/* LEDGER TABLE */}
+          <div style={{ flex: '1 1 0%', overflow: 'auto', minHeight: 0, border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8rem', tableLayout: 'fixed' }}>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
+                <tr style={{ borderBottom: '1px solid #cbd5e1', fontSize: '0.72rem', textTransform: 'uppercase', color: '#475569', fontWeight: 800 }}>
+                  <th style={{ padding: '8px 10px', width: '135px', textAlign: 'left', verticalAlign: 'middle' }}>Thời gian</th>
+                  <th style={{ padding: '8px 10px', width: '175px', textAlign: 'left', verticalAlign: 'middle' }}>Số CT</th>
+                  <th style={{ padding: '8px 10px', textAlign: 'left', verticalAlign: 'middle' }}>Diễn giải / Loại giao dịch</th>
+                  <th style={{ padding: '8px 10px', textAlign: 'right', width: '120px', verticalAlign: 'middle' }}>Phát sinh tăng</th>
+                  <th style={{ padding: '8px 10px', textAlign: 'right', width: '120px', verticalAlign: 'middle' }}>Phát sinh giảm</th>
+                  <th style={{ padding: '8px 10px', textAlign: 'right', width: '130px', verticalAlign: 'middle' }}>Dư nợ lũy kế</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* Hàng tổng phát sinh trong kỳ */}
+                <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #cbd5e1', fontWeight: 800 }}>
+                  <td colSpan={3} style={{ padding: '7px 10px', textTransform: 'uppercase', fontSize: '0.72rem', color: '#0f172a', verticalAlign: 'middle' }}>
+                    Tổng phát sinh trong kỳ
+                  </td>
+                  <td style={{ padding: '7px 10px', textAlign: 'right', color: '#1d4ed8', fontWeight: 800, verticalAlign: 'middle' }}>
+                    {totals.increase > 0 ? formatCurrency(totals.increase) : '-'}
+                  </td>
+                  <td style={{ padding: '7px 10px', textAlign: 'right', color: '#059669', fontWeight: 800, verticalAlign: 'middle' }}>
+                    {totals.decrease > 0 ? formatCurrency(totals.decrease) : '-'}
+                  </td>
+                  <td style={{ padding: '7px 10px', textAlign: 'right', color: '#dc2626', fontWeight: 800, verticalAlign: 'middle' }}>
+                    {formatCurrency(currentRemaining)}
+                  </td>
+                </tr>
 
-                  {/* LỰA CHỌN CHẾ ĐỘ XEM: THEO THỜI GIAN HOẶC NHÓM THEO ĐỢT NỢ */}
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      backgroundColor: '#f1f5f9',
-                      padding: '3px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      gap: '2px',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('timeline')}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        backgroundColor: viewMode === 'timeline' ? '#ffffff' : 'transparent',
-                        color: viewMode === 'timeline' ? '#1d4ed8' : '#64748b',
-                        boxShadow: viewMode === 'timeline' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        transition: 'all 0.15s ease',
-                      }}
-                      title="Xem danh sách giao dịch theo dòng thời gian kế toán"
-                    >
-                      <ClockHistory size={13} />
-                      <span>Theo thời gian</span>
-                    </button>
+                {paginatedTransactions.map((tx: any, idx: number) => {
+                  const isOpening = tx.id === 'OPENING_BALANCE';
+                  const isStageMain = tx.isStageMain;
+                  const isStagePayment = tx.isStagePayment;
+                  const isReceipt = tx.type.includes('Phiếu thu') || tx.type.includes('Phiếu chi');
 
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('by_stage')}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        border: 'none',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        backgroundColor: viewMode === 'by_stage' ? '#ffffff' : 'transparent',
-                        color: viewMode === 'by_stage' ? '#1d4ed8' : '#64748b',
-                        boxShadow: viewMode === 'by_stage' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        transition: 'all 0.15s ease',
-                      }}
-                      title="Gom nhóm các phiếu thu/chi trực thuộc từng đợt nợ hợp đồng"
-                    >
-                      <Folder2Open size={13} />
-                      <span>Nhóm theo đợt nợ</span>
-                    </button>
-                  </div>
+                  let displayDate = tx.date;
+                  try {
+                    if (tx.date) {
+                      const d = new Date(tx.date);
+                      if (!isNaN(d.getTime())) {
+                        displayDate = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(
+                          d.getDate()
+                        ).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+                      }
+                    }
+                  } catch (e) { }
 
-                  {viewMode === 'by_stage' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <button
-                        type="button"
-                        onClick={handleExpandAll}
-                        style={{
-                          background: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '3px 8px',
-                          fontSize: '0.7rem',
-                          fontWeight: 600,
-                          color: '#334155',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Mở rộng tất cả
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCollapseAll}
-                        style={{
-                          background: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '3px 8px',
-                          fontSize: '0.7rem',
-                          fontWeight: 600,
-                          color: '#334155',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Thu gọn tất cả
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  // ── CHẾ ĐỘ 1: NHÓM THEO ĐỢT CÔNG NỢ (BY STAGE) ──
+                  if (viewMode === 'by_stage') {
+                    if (isStageMain) {
+                      const hasPayments = tx.paymentCount > 0;
+                      const isCollapsed = collapsedStages[tx.stageCode];
+                      const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
+                      const itemsCount = (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0;
 
-                {/* DATE RANGE FILTERS */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="datetime-local"
-                    step="1"
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.75rem',
-                      width: '185px',
-                    }}
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    title="Từ ngày"
-                  />
-                  <span style={{ fontSize: '0.75rem', color: '#64748b' }}>đến</span>
-                  <input
-                    type="datetime-local"
-                    step="1"
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.75rem',
-                      width: '185px',
-                    }}
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    title="Đến ngày"
-                  />
-                  {(startDate || endDate) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStartDate('');
-                        setEndDate('');
-                      }}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#dc2626',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        padding: '2px 4px',
-                      }}
-                    >
-                      Xóa lọc
-                    </button>
-                  )}
-                </div>
-              </div>
+                      return (
+                        <tr
+                          key={tx.id || idx}
+                          onClick={() => handleRowClick(tx)}
+                          title="Bấm để xem chi tiết khoản nợ & danh sách hàng hoá"
+                          style={{
+                            borderBottom: '1px solid #e2e8f0',
+                            backgroundColor: '#f8fafc',
+                            borderTop: idx > 0 ? '1px solid #e2e8f0' : 'none',
+                            cursor: 'pointer',
+                            transition: 'background-color 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
+                        >
+                          <td style={{ padding: '8px 10px', color: '#475569', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
+                            {displayDate}
+                          </td>
+                          <td style={{ padding: '8px 10px', fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              {hasPayments && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleCollapseStage(tx.stageCode);
+                                  }}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    color: '#2563eb',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                  }}
+                                  title={isCollapsed ? 'Mở rộng các phiếu thu của đợt này' : 'Thu gọn các phiếu thu của đợt này'}
+                                >
+                                  {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                                </button>
+                              )}
+                              <span style={{ textDecoration: 'underline', textDecorationColor: '#93c5fd' }}>{tx.ref}</span>
+                            </div>
+                          </td>
+                          <td style={{ padding: '8px 10px', verticalAlign: 'middle', maxWidth: 0 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    padding: '1px 6px',
+                                    borderRadius: '3px',
+                                    fontSize: '0.675rem',
+                                    fontWeight: 700,
+                                    width: 'fit-content',
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap',
+                                    backgroundColor: '#eff6ff',
+                                    color: '#1d4ed8',
+                                    border: '1px solid #bfdbfe',
+                                  }}
+                                >
+                                  {stripParentheses(tx.type)}
+                                </span>
+                                <span
+                                  className="truncate"
+                                  title={cleanedNote}
+                                  style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8rem', minWidth: 0 }}
+                                >
+                                  {cleanedNote}
+                                </span>
+                                {itemsCount > 0 && (
+                                  <span
+                                    style={{
+                                      padding: '1px 6px',
+                                      borderRadius: '4px',
+                                      fontSize: '0.675rem',
+                                      fontWeight: 600,
+                                      flexShrink: 0,
+                                      whiteSpace: 'nowrap',
+                                      backgroundColor: '#f1f5f9',
+                                      color: '#0369a1',
+                                      border: '1px solid #bae6fd',
+                                    }}
+                                  >
+                                    📦 {itemsCount} sản phẩm
+                                  </span>
+                                )}
+                              </div>
 
-              {/* LEDGER TABLE */}
-              <div style={{ flex: '1 1 0%', overflow: 'auto', minHeight: 0, border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8rem', tableLayout: 'fixed' }}>
-                  <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: '#f8fafc' }}>
-                    <tr style={{ borderBottom: '1px solid #cbd5e1', fontSize: '0.72rem', textTransform: 'uppercase', color: '#475569', fontWeight: 800 }}>
-                      <th style={{ padding: '8px 10px', width: '135px', textAlign: 'left', verticalAlign: 'middle' }}>Thời gian</th>
-                      <th style={{ padding: '8px 10px', width: '175px', textAlign: 'left', verticalAlign: 'middle' }}>Số CT</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', verticalAlign: 'middle' }}>Diễn giải / Loại giao dịch</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: '120px', verticalAlign: 'middle' }}>Phát sinh tăng</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: '120px', verticalAlign: 'middle' }}>Phát sinh giảm</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: '130px', verticalAlign: 'middle' }}>Dư nợ lũy kế</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {/* Hàng tổng phát sinh trong kỳ */}
-                    <tr style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #cbd5e1', fontWeight: 800 }}>
-                      <td colSpan={3} style={{ padding: '7px 10px', textTransform: 'uppercase', fontSize: '0.72rem', color: '#0f172a', verticalAlign: 'middle' }}>
-                        Tổng phát sinh trong kỳ
-                      </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#1d4ed8', fontWeight: 800, verticalAlign: 'middle' }}>
-                        {totals.increase > 0 ? formatCurrency(totals.increase) : '-'}
-                      </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#059669', fontWeight: 800, verticalAlign: 'middle' }}>
-                        {totals.decrease > 0 ? formatCurrency(totals.decrease) : '-'}
-                      </td>
-                      <td style={{ padding: '7px 10px', textAlign: 'right', color: '#dc2626', fontWeight: 800, verticalAlign: 'middle' }}>
-                        {formatCurrency(currentRemaining)}
-                      </td>
-                    </tr>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.7rem' }}>
+                                <span
+                                  style={{
+                                    padding: '1px 7px',
+                                    borderRadius: '9999px',
+                                    fontWeight: 700,
+                                    backgroundColor: tx.stageRemaining <= 0 ? '#ecfdf5' : tx.stagePaid > 0 ? '#eff6ff' : '#f8fafc',
+                                    color: tx.stageRemaining <= 0 ? '#059669' : tx.stagePaid > 0 ? '#1d4ed8' : '#64748b',
+                                    border: `1px solid ${tx.stageRemaining <= 0 ? '#a7f3d0' : tx.stagePaid > 0 ? '#bfdbfe' : '#cbd5e1'}`,
+                                  }}
+                                >
+                                  {tx.stageRemaining <= 0
+                                    ? '✓ Đã thu đủ 100%'
+                                    : tx.stagePaid > 0
+                                      ? `Đã thu ${formatCurrency(tx.stagePaid)} đ • Còn nợ ${formatCurrency(tx.stageRemaining)} đ`
+                                      : 'Chưa phát sinh thu'}
+                                </span>
+                                {hasPayments ? (
+                                  <span style={{ color: '#059669', fontWeight: 600 }}>
+                                    • {tx.paymentCount} phiếu thu liên kết
+                                  </span>
+                                ) : (
+                                  <span style={{ color: '#94a3b8' }}>• 0 phiếu thu</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#1d4ed8', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                            {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
+                          </td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                            {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
+                          </td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                            {formatCurrency(tx.balance)}
+                          </td>
+                        </tr>
+                      );
+                    }
 
-                    {paginatedTransactions.map((tx: any, idx: number) => {
-                      const isOpening = tx.id === 'OPENING_BALANCE';
-                      const isStageMain = tx.isStageMain;
-                      const isStagePayment = tx.isStagePayment;
-                      const isReceipt = tx.type.includes('Phiếu thu') || tx.type.includes('Phiếu chi');
+                    if (isStagePayment) {
+                      const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
+                      const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                      const itemsCount = isReturnDeduction
+                        ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
+                        : 0;
 
-                      let displayDate = tx.date;
-                      try {
-                        if (tx.date) {
-                          const d = new Date(tx.date);
-                          if (!isNaN(d.getTime())) {
-                            displayDate = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(
-                              d.getDate()
-                            ).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-                          }
-                        }
-                      } catch (e) {}
-
-                      // ── CHẾ ĐỘ 1: NHÓM THEO ĐỢT CÔNG NỢ (BY STAGE) ──
-                      if (viewMode === 'by_stage') {
-                        if (isStageMain) {
-                          const hasPayments = tx.paymentCount > 0;
-                          const isCollapsed = collapsedStages[tx.stageCode];
-                          const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                          const itemsCount = (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0;
-
-                          return (
-                            <tr
-                              key={tx.id || idx}
-                              onClick={() => handleRowClick(tx)}
-                              title="Bấm để xem chi tiết khoản nợ & danh sách hàng hoá"
-                              style={{
-                                borderBottom: '1px solid #e2e8f0',
-                                backgroundColor: '#f8fafc',
-                                borderTop: idx > 0 ? '1px solid #e2e8f0' : 'none',
-                                cursor: 'pointer',
-                                transition: 'background-color 0.15s ease',
+                      return (
+                        <tr
+                          key={tx.id || idx}
+                          onClick={() => handleRowClick(tx)}
+                          title="Bấm để xem chi tiết chứng từ & danh sách hàng hoá"
+                          style={{
+                            borderBottom: '1px dashed #e2e8f0',
+                            backgroundColor: '#f0fdf4',
+                            cursor: 'pointer',
+                            transition: 'background-color 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#dcfce7')}
+                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#f0fdf4')}
+                        >
+                          <td style={{ padding: '8px 10px', paddingLeft: '24px', color: '#059669', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
+                            <span style={{ color: '#10b981', marginRight: '5px', fontWeight: 800 }}>↳</span>
+                            {displayDate}
+                          </td>
+                          <td style={{ padding: '8px 10px', paddingLeft: '24px', fontWeight: 700, color: '#059669', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenVoucherModal(tx);
                               }}
-                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
-                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                margin: 0,
+                                color: '#059669',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                textDecoration: 'underline',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                verticalAlign: 'middle',
+                                gap: '4px',
+                                fontSize: '0.78rem',
+                                lineHeight: '1.4',
+                              }}
+                              title={`Xem và in chi tiết ${tx.ref}`}
                             >
-                              <td style={{ padding: '8px 10px', color: '#475569', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
-                                {displayDate}
-                              </td>
-                              <td style={{ padding: '8px 10px', fontWeight: 800, color: '#1e40af', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  {hasPayments && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleCollapseStage(tx.stageCode);
-                                      }}
-                                      style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        padding: 0,
-                                        cursor: 'pointer',
-                                        color: '#2563eb',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                      }}
-                                      title={isCollapsed ? 'Mở rộng các phiếu thu của đợt này' : 'Thu gọn các phiếu thu của đợt này'}
-                                    >
-                                      {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                                    </button>
-                                  )}
-                                  <span style={{ textDecoration: 'underline', textDecorationColor: '#93c5fd' }}>{tx.ref}</span>
-                                </div>
-                              </td>
-                              <td style={{ padding: '8px 10px', verticalAlign: 'middle', maxWidth: 0 }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
+                              <Printer size={12} />
+                              <span>{tx.ref}</span>
+                            </button>
+                          </td>
+                          <td style={{ padding: '8px 10px', paddingLeft: '24px', verticalAlign: 'middle', maxWidth: 0 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
+                                {(() => {
+                                  const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                                  return (
                                     <span
                                       style={{
                                         display: 'inline-block',
@@ -1822,315 +1965,43 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         width: 'fit-content',
                                         flexShrink: 0,
                                         whiteSpace: 'nowrap',
-                                        backgroundColor: '#eff6ff',
-                                        color: '#1d4ed8',
-                                        border: '1px solid #bfdbfe',
+                                        backgroundColor: isReturnDeduction ? '#fef3c7' : '#dcfce7',
+                                        color: isReturnDeduction ? '#b45309' : '#15803d',
+                                        border: `1px solid ${isReturnDeduction ? '#fde68a' : '#86efac'}`,
                                       }}
                                     >
                                       {stripParentheses(tx.type)}
                                     </span>
-                                    <span
-                                      className="truncate"
-                                      title={cleanedNote}
-                                      style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8rem', minWidth: 0 }}
-                                    >
-                                      {cleanedNote}
-                                    </span>
-                                    {itemsCount > 0 && (
-                                      <span
-                                        style={{
-                                          padding: '1px 6px',
-                                          borderRadius: '4px',
-                                          fontSize: '0.675rem',
-                                          fontWeight: 600,
-                                          flexShrink: 0,
-                                          whiteSpace: 'nowrap',
-                                          backgroundColor: '#f1f5f9',
-                                          color: '#0369a1',
-                                          border: '1px solid #bae6fd',
-                                        }}
-                                      >
-                                        📦 {itemsCount} sản phẩm
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.7rem' }}>
-                                    <span
-                                      style={{
-                                        padding: '1px 7px',
-                                        borderRadius: '9999px',
-                                        fontWeight: 700,
-                                        backgroundColor: tx.stageRemaining <= 0 ? '#ecfdf5' : tx.stagePaid > 0 ? '#eff6ff' : '#f8fafc',
-                                        color: tx.stageRemaining <= 0 ? '#059669' : tx.stagePaid > 0 ? '#1d4ed8' : '#64748b',
-                                        border: `1px solid ${tx.stageRemaining <= 0 ? '#a7f3d0' : tx.stagePaid > 0 ? '#bfdbfe' : '#cbd5e1'}`,
-                                      }}
-                                    >
-                                      {tx.stageRemaining <= 0
-                                        ? '✓ Đã thu đủ 100%'
-                                        : tx.stagePaid > 0
-                                        ? `Đã thu ${formatCurrency(tx.stagePaid)} đ • Còn nợ ${formatCurrency(tx.stageRemaining)} đ`
-                                        : 'Chưa phát sinh thu'}
-                                    </span>
-                                    {hasPayments ? (
-                                      <span style={{ color: '#059669', fontWeight: 600 }}>
-                                        • {tx.paymentCount} phiếu thu liên kết
-                                      </span>
-                                    ) : (
-                                      <span style={{ color: '#94a3b8' }}>• 0 phiếu thu</span>
-                                    )}
-                                  </div>
-                                </div>
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#1d4ed8', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {formatCurrency(tx.balance)}
-                              </td>
-                            </tr>
-                          );
-                        }
-
-                        if (isStagePayment) {
-                          const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                          const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
-                          const itemsCount = isReturnDeduction
-                            ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
-                            : 0;
-
-                          return (
-                            <tr
-                              key={tx.id || idx}
-                              onClick={() => handleRowClick(tx)}
-                              title="Bấm để xem chi tiết chứng từ & danh sách hàng hoá"
-                              style={{
-                                borderBottom: '1px dashed #e2e8f0',
-                                backgroundColor: '#f0fdf4',
-                                cursor: 'pointer',
-                                transition: 'background-color 0.15s ease',
-                              }}
-                              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#dcfce7')}
-                              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#f0fdf4')}
-                            >
-                              <td style={{ padding: '8px 10px', paddingLeft: '24px', color: '#059669', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
-                                <span style={{ color: '#10b981', marginRight: '5px', fontWeight: 800 }}>↳</span>
-                                {displayDate}
-                              </td>
-                              <td style={{ padding: '8px 10px', paddingLeft: '24px', fontWeight: 700, color: '#059669', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenVoucherModal(tx);
-                                  }}
-                                  style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    padding: 0,
-                                    margin: 0,
-                                    color: '#059669',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    textDecoration: 'underline',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    verticalAlign: 'middle',
-                                    gap: '4px',
-                                    fontSize: '0.78rem',
-                                    lineHeight: '1.4',
-                                  }}
-                                  title={`Xem và in chi tiết ${tx.ref}`}
+                                  );
+                                })()}
+                                <span
+                                  className="truncate"
+                                  title={cleanedNote}
+                                  style={{ color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#b45309' : '#166534', fontSize: '0.78rem', fontWeight: 600, minWidth: 0 }}
                                 >
-                                  <Printer size={12} />
-                                  <span>{tx.ref}</span>
-                                </button>
-                              </td>
-                              <td style={{ padding: '8px 10px', paddingLeft: '24px', verticalAlign: 'middle', maxWidth: 0 }}>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
-                                    {(() => {
-                                      const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
-                                      return (
-                                        <span
-                                          style={{
-                                            display: 'inline-block',
-                                            padding: '1px 6px',
-                                            borderRadius: '3px',
-                                            fontSize: '0.675rem',
-                                            fontWeight: 700,
-                                            width: 'fit-content',
-                                            flexShrink: 0,
-                                            whiteSpace: 'nowrap',
-                                            backgroundColor: isReturnDeduction ? '#fef3c7' : '#dcfce7',
-                                            color: isReturnDeduction ? '#b45309' : '#15803d',
-                                            border: `1px solid ${isReturnDeduction ? '#fde68a' : '#86efac'}`,
-                                          }}
-                                        >
-                                          {stripParentheses(tx.type)}
-                                        </span>
-                                      );
-                                    })()}
-                                    <span
-                                      className="truncate"
-                                      title={cleanedNote}
-                                      style={{ color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#b45309' : '#166534', fontSize: '0.78rem', fontWeight: 600, minWidth: 0 }}
-                                    >
-                                      {cleanedNote}
-                                    </span>
-                                    {itemsCount > 0 && isReturnDeduction && (
-                                      <span
-                                        style={{
-                                          padding: '1px 6px',
-                                          borderRadius: '4px',
-                                          fontSize: '0.675rem',
-                                          fontWeight: 600,
-                                          flexShrink: 0,
-                                          whiteSpace: 'nowrap',
-                                          backgroundColor: '#fffbeb',
-                                          color: '#b45309',
-                                          border: '1px solid #fde68a',
-                                        }}
-                                      >
-                                        📦 {itemsCount} sản phẩm
-                                      </span>
-                                    )}
-                                  </div>
-                                  {tx.rawPayment?.method && (
-                                    <span style={{ fontSize: '0.675rem', color: '#64748b', fontStyle: 'italic', paddingLeft: '4px' }}>
-                                      Phương thức: {tx.rawPayment.method}
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#1d4ed8', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#d97706' : '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
-                              </td>
-                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', verticalAlign: 'middle', fontSize: '0.78rem' }}>
-                                {formatCurrency(tx.balance)}
-                              </td>
-                            </tr>
-                          );
-                        }
-                      }
-
-                      // ── CHẾ ĐỘ 2: THEO TRÌNH TỰ THỜI GIAN (TIMELINE) HOẶC DÒNG ĐẦU KỲ ──
-                      const isMain = tx.type.includes('Bán hàng') || tx.type.includes('Mua hàng');
-                      const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
-                      const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                      const itemsCount = isMain
-                        ? ((Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
-                        : isReturnDeduction
-                        ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
-                        : 0;
-
-                      return (
-                        <tr
-                          key={tx.id || idx}
-                          onClick={() => !isOpening && handleRowClick(tx)}
-                          title={isOpening ? '' : 'Bấm để xem chi tiết chứng từ & danh sách hàng hoá'}
-                          style={{
-                            borderBottom: '1px solid #f1f5f9',
-                            backgroundColor: isOpening ? '#fafafa' : '#ffffff',
-                            cursor: isOpening ? 'default' : 'pointer',
-                            transition: 'background-color 0.15s ease',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isOpening) e.currentTarget.style.backgroundColor = '#f8fafc';
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!isOpening) e.currentTarget.style.backgroundColor = '#ffffff';
-                          }}
-                        >
-                          <td style={{ padding: '8px 10px', color: '#475569', fontSize: '0.78rem', whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
-                            {displayDate}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 700, color: '#1e40af', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
-                            {isReceipt ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenVoucherModal(tx);
-                                }}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  padding: 0,
-                                  margin: 0,
-                                  color: '#1d4ed8',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  textDecoration: 'underline',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  verticalAlign: 'middle',
-                                  gap: '4px',
-                                  fontSize: '0.78rem',
-                                  lineHeight: '1.4',
-                                }}
-                                title={`Xem và in chi tiết ${tx.ref}`}
-                              >
-                                <span>{tx.ref}</span>
-                              </button>
-                            ) : (
-                              <span style={{ display: 'inline-block', verticalAlign: 'middle', textDecoration: isOpening ? 'none' : 'underline', textDecorationColor: '#bfdbfe' }}>
-                                {tx.ref}
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ padding: '8px 10px', verticalAlign: 'middle', maxWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', minWidth: 0 }}>
-                              {(() => {
-                                const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
-                                return (
+                                  {cleanedNote}
+                                </span>
+                                {itemsCount > 0 && isReturnDeduction && (
                                   <span
                                     style={{
-                                      display: 'inline-block',
                                       padding: '1px 6px',
-                                      borderRadius: '3px',
+                                      borderRadius: '4px',
                                       fontSize: '0.675rem',
-                                      fontWeight: 700,
-                                      width: 'fit-content',
+                                      fontWeight: 600,
                                       flexShrink: 0,
                                       whiteSpace: 'nowrap',
-                                      backgroundColor: isOpening ? '#f1f5f9' : isMain ? '#eff6ff' : isReturnDeduction ? '#fef3c7' : isReceipt ? '#ecfdf5' : '#fef2f2',
-                                      color: isOpening ? '#475569' : isMain ? '#1d4ed8' : isReturnDeduction ? '#b45309' : isReceipt ? '#059669' : '#dc2626',
-                                      border: `1px solid ${isOpening ? '#cbd5e1' : isMain ? '#bfdbfe' : isReturnDeduction ? '#fde68a' : isReceipt ? '#a7f3d0' : '#fecaca'}`,
+                                      backgroundColor: '#fffbeb',
+                                      color: '#b45309',
+                                      border: '1px solid #fde68a',
                                     }}
                                   >
-                                    {stripParentheses(tx.type)}
+                                    📦 {itemsCount} sản phẩm
                                   </span>
-                                );
-                              })()}
-                              <span
-                                className="truncate"
-                                title={cleanedNote}
-                                style={{ color: '#334155', fontSize: '0.78rem', fontWeight: 500, minWidth: 0 }}
-                              >
-                                {cleanedNote}
-                              </span>
-                              {itemsCount > 0 && (isMain || isReturnDeduction) && (
-                                <span
-                                  style={{
-                                    padding: '1px 6px',
-                                    borderRadius: '4px',
-                                    fontSize: '0.675rem',
-                                    fontWeight: 600,
-                                    flexShrink: 0,
-                                    whiteSpace: 'nowrap',
-                                    backgroundColor: isMain ? '#eff6ff' : '#fffbeb',
-                                    color: isMain ? '#0369a1' : '#b45309',
-                                    border: `1px solid ${isMain ? '#bae6fd' : '#fde68a'}`,
-                                  }}
-                                >
-                                  📦 {itemsCount} sản phẩm
+                                )}
+                              </div>
+                              {tx.rawPayment?.method && (
+                                <span style={{ fontSize: '0.675rem', color: '#64748b', fontStyle: 'italic', paddingLeft: '4px' }}>
+                                  Phương thức: {tx.rawPayment.method}
                                 </span>
                               )}
                             </div>
@@ -2138,7 +2009,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                           <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#1d4ed8', verticalAlign: 'middle', fontSize: '0.78rem' }}>
                             {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
                           </td>
-                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#d97706' : '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#d97706' : '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
                             {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
                           </td>
                           <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', verticalAlign: 'middle', fontSize: '0.78rem' }}>
@@ -2146,37 +2017,166 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                           </td>
                         </tr>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    }
+                  }
 
-              {/* Pagination Component */}
-              <div
-                style={{
-                  marginTop: '8px',
-                  flexShrink: 0,
-                }}
-              >
-                <Pagination
-                  currentPage={currentPage}
-                  totalItems={allDisplayTransactions.length}
-                  pageSize={pageSize}
-                  onPageChange={setCurrentPage}
-                  onPageSizeChange={(newSize) => {
-                    setPageSize(newSize);
-                    setCurrentPage(1);
-                  }}
-                  pageSizeOptions={[5, 10, 20, 50]}
-                  style={{
-                    padding: '4px 0 0 0',
-                    backgroundColor: 'transparent',
-                    borderTop: 'none',
-                  }}
-                />
-              </div>
-            </div>
+                  // ── CHẾ ĐỘ 2: THEO TRÌNH TỰ THỜI GIAN (TIMELINE) HOẶC DÒNG ĐẦU KỲ ──
+                  const isMain = tx.type.includes('Bán hàng') || tx.type.includes('Mua hàng');
+                  const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                  const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
+                  const itemsCount = isMain
+                    ? ((Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
+                    : isReturnDeduction
+                      ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
+                      : 0;
+
+                  return (
+                    <tr
+                      key={tx.id || idx}
+                      onClick={() => !isOpening && handleRowClick(tx)}
+                      title={isOpening ? '' : 'Bấm để xem chi tiết chứng từ & danh sách hàng hoá'}
+                      style={{
+                        borderBottom: '1px solid #f1f5f9',
+                        backgroundColor: isOpening ? '#fafafa' : '#ffffff',
+                        cursor: isOpening ? 'default' : 'pointer',
+                        transition: 'background-color 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!isOpening) e.currentTarget.style.backgroundColor = '#f8fafc';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isOpening) e.currentTarget.style.backgroundColor = '#ffffff';
+                      }}
+                    >
+                      <td style={{ padding: '8px 10px', color: '#475569', fontSize: '0.78rem', whiteSpace: 'nowrap', verticalAlign: 'middle', lineHeight: '1.4' }}>
+                        {displayDate}
+                      </td>
+                      <td style={{ padding: '8px 10px', fontWeight: 700, color: '#1e40af', whiteSpace: 'nowrap', verticalAlign: 'middle', fontSize: '0.78rem', lineHeight: '1.4' }}>
+                        {isReceipt ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenVoucherModal(tx);
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              margin: 0,
+                              color: '#1d4ed8',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              textDecoration: 'underline',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              verticalAlign: 'middle',
+                              gap: '4px',
+                              fontSize: '0.78rem',
+                              lineHeight: '1.4',
+                            }}
+                            title={`Xem và in chi tiết ${tx.ref}`}
+                          >
+                            <span>{tx.ref}</span>
+                          </button>
+                        ) : (
+                          <span style={{ display: 'inline-block', verticalAlign: 'middle', textDecoration: isOpening ? 'none' : 'underline', textDecorationColor: '#bfdbfe' }}>
+                            {tx.ref}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: '8px 10px', verticalAlign: 'middle', maxWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', minWidth: 0 }}>
+                          {(() => {
+                            const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                            return (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  padding: '1px 6px',
+                                  borderRadius: '3px',
+                                  fontSize: '0.675rem',
+                                  fontWeight: 700,
+                                  width: 'fit-content',
+                                  flexShrink: 0,
+                                  whiteSpace: 'nowrap',
+                                  backgroundColor: isOpening ? '#f1f5f9' : isMain ? '#eff6ff' : isReturnDeduction ? '#fef3c7' : isReceipt ? '#ecfdf5' : '#fef2f2',
+                                  color: isOpening ? '#475569' : isMain ? '#1d4ed8' : isReturnDeduction ? '#b45309' : isReceipt ? '#059669' : '#dc2626',
+                                  border: `1px solid ${isOpening ? '#cbd5e1' : isMain ? '#bfdbfe' : isReturnDeduction ? '#fde68a' : isReceipt ? '#a7f3d0' : '#fecaca'}`,
+                                }}
+                              >
+                                {stripParentheses(tx.type)}
+                              </span>
+                            );
+                          })()}
+                          <span
+                            className="truncate"
+                            title={cleanedNote}
+                            style={{ color: '#334155', fontSize: '0.78rem', fontWeight: 500, minWidth: 0 }}
+                          >
+                            {cleanedNote}
+                          </span>
+                          {itemsCount > 0 && (isMain || isReturnDeduction) && (
+                            <span
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: '4px',
+                                fontSize: '0.675rem',
+                                fontWeight: 600,
+                                flexShrink: 0,
+                                whiteSpace: 'nowrap',
+                                backgroundColor: isMain ? '#eff6ff' : '#fffbeb',
+                                color: isMain ? '#0369a1' : '#b45309',
+                                border: `1px solid ${isMain ? '#bae6fd' : '#fde68a'}`,
+                              }}
+                            >
+                              📦 {itemsCount} sản phẩm
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#1d4ed8', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                        {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
+                      </td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: (tx.isReturn || String(tx.type || '').includes('Giảm trừ')) ? '#d97706' : '#059669', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                        {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
+                      </td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#0f172a', verticalAlign: 'middle', fontSize: '0.78rem' }}>
+                        {formatCurrency(tx.balance)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Component */}
+          <div
+            style={{
+              marginTop: '8px',
+              flexShrink: 0,
+            }}
+          >
+            <Pagination
+              currentPage={currentPage}
+              totalItems={allDisplayTransactions.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[5, 10, 20, 50]}
+              style={{
+                padding: '4px 0 0 0',
+                backgroundColor: 'transparent',
+                borderTop: 'none',
+              }}
+            />
+          </div>
         </div>
+      </div>
 
       {/* ========================================================= */}
       {/* 4. MODAL XEM TRƯỚC VÀ IN BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ (A4) */}
@@ -2700,229 +2700,229 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
 
                     {/* Danh sách giao dịch phát sinh */}
                     {printTransactions.map((tx: any, idx: number) => {
-                        const cleanNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                        const cleanType = stripParentheses(tx.type);
-                        const refCode = tx.ref || tx.code || '---';
-                        const displayDate = tx.date ? new Date(tx.date).toLocaleDateString('vi-VN') : '---';
-                        const isMainOrder =
-                          !tx.isStagePayment &&
-                          (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng'));
-                        const isReturnTx =
-                          Boolean(tx.isReturn) ||
-                          tx.type === 'Giảm trừ nợ' ||
-                          String(tx.type || '').includes('Giảm trừ') ||
-                          String(refCode).startsWith('ERR-');
-                        const itemsList =
-                          isMainOrder && !isReturnTx
-                            ? (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items : null) ||
-                              orderItemsMap[refCode] ||
-                              orderItemsMap[tx.ref] ||
-                              []
-                            : [];
+                      const cleanNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
+                      const cleanType = stripParentheses(tx.type);
+                      const refCode = tx.ref || tx.code || '---';
+                      const displayDate = tx.date ? new Date(tx.date).toLocaleDateString('vi-VN') : '---';
+                      const isMainOrder =
+                        !tx.isStagePayment &&
+                        (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng'));
+                      const isReturnTx =
+                        Boolean(tx.isReturn) ||
+                        tx.type === 'Giảm trừ nợ' ||
+                        String(tx.type || '').includes('Giảm trừ') ||
+                        String(refCode).startsWith('ERR-');
+                      const itemsList =
+                        isMainOrder && !isReturnTx
+                          ? (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items : null) ||
+                          orderItemsMap[refCode] ||
+                          orderItemsMap[tx.ref] ||
+                          []
+                          : [];
 
-                        return (
-                          <React.Fragment key={tx.id || idx}>
-                            <tr style={{ borderBottom: itemsList.length > 0 ? 'none' : '1px solid #e2e8f0' }}>
-                              <td style={{ border: 'none', padding: '7px 4px', textAlign: 'center', color: '#64748b', verticalAlign: 'middle' }}>
-                                {idx + 1}
-                              </td>
-                              <td style={{ border: 'none', padding: '7px 8px', verticalAlign: 'middle' }}>
-                                {/* Dòng trên: Ngày và Số chứng từ dồn cùng một dòng */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.74rem' }}>
-                                  <span style={{ color: '#475569', fontWeight: 600 }}>
-                                    {displayDate}
-                                  </span>
-                                  <span style={{ color: '#cbd5e1' }}>•</span>
-                                  <strong style={{ color: '#003087', fontWeight: 700 }}>
-                                    {refCode}
-                                  </strong>
-                                  {cleanType ? (
-                                    <span
-                                      style={{
-                                        fontSize: '0.68rem',
-                                        padding: '1px 6px',
-                                        borderRadius: '3px',
-                                        backgroundColor: '#f1f5f9',
-                                        color: '#475569',
-                                        border: '1px solid #e2e8f0',
-                                        fontWeight: 500,
-                                      }}
-                                    >
-                                      {cleanType}
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                {/* Dòng dưới: Diễn giải nội dung hiển thị ở dưới số chứng từ */}
-                                <div
-                                  style={{
-                                    color: '#1e293b',
-                                    marginTop: '3px',
-                                    fontSize: '0.75rem',
-                                    lineHeight: 1.35,
-                                  }}
-                                >
-                                  {cleanNote || 'Giao dịch phát sinh công nợ'}
-                                </div>
-                              </td>
-                              <td
-                                style={{
-                                  border: 'none',
-                                  padding: '7px 6px',
-                                  textAlign: 'right',
-                                  fontWeight: tx.increase > 0 ? 600 : 400,
-                                  color: tx.increase > 0 ? '#0f172a' : '#94a3b8',
-                                  verticalAlign: 'middle',
-                                }}
-                              >
-                                {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
-                              </td>
-                              <td
-                                style={{
-                                  border: 'none',
-                                  padding: '7px 6px',
-                                  textAlign: 'right',
-                                  fontWeight: tx.decrease > 0 ? 600 : 400,
-                                  color: tx.decrease > 0 ? '#16a34a' : '#94a3b8',
-                                  verticalAlign: 'middle',
-                                }}
-                              >
-                                {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
-                              </td>
-                              <td
-                                style={{
-                                  border: 'none',
-                                  padding: '7px 6px',
-                                  textAlign: 'right',
-                                  fontWeight: 700,
-                                  color: tx.balance > 0 ? '#b91c1c' : '#0f172a',
-                                  verticalAlign: 'middle',
-                                }}
-                              >
-                                {formatCurrency(tx.balance)}
-                              </td>
-                            </tr>
-
-                            {/* DÒNG CHI TIẾT DANH MỤC HÀNG HOÁ TRẢI FULL TOÀN BỘ BỀ RỘNG KHỔ GIẤY IN (COLSPAN=5) */}
-                            {itemsList.length > 0 && (
-                              <tr style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: '#fafbfc' }}>
-                                <td colSpan={5} style={{ border: 'none', padding: '2px 8px 10px 8px' }}>
-                                  <div
+                      return (
+                        <React.Fragment key={tx.id || idx}>
+                          <tr style={{ borderBottom: itemsList.length > 0 ? 'none' : '1px solid #e2e8f0' }}>
+                            <td style={{ border: 'none', padding: '7px 4px', textAlign: 'center', color: '#64748b', verticalAlign: 'middle' }}>
+                              {idx + 1}
+                            </td>
+                            <td style={{ border: 'none', padding: '7px 8px', verticalAlign: 'middle' }}>
+                              {/* Dòng trên: Ngày và Số chứng từ dồn cùng một dòng */}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.74rem' }}>
+                                <span style={{ color: '#475569', fontWeight: 600 }}>
+                                  {displayDate}
+                                </span>
+                                <span style={{ color: '#cbd5e1' }}>•</span>
+                                <strong style={{ color: '#003087', fontWeight: 700 }}>
+                                  {refCode}
+                                </strong>
+                                {cleanType ? (
+                                  <span
                                     style={{
-                                      width: '100%',
-                                      backgroundColor: '#ffffff',
-                                      borderRadius: '6px',
-                                      border: '1px solid #cbd5e1',
-                                      overflow: 'hidden',
-                                      boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                                      fontSize: '0.68rem',
+                                      padding: '1px 6px',
+                                      borderRadius: '3px',
+                                      backgroundColor: '#f1f5f9',
+                                      color: '#475569',
+                                      border: '1px solid #e2e8f0',
+                                      fontWeight: 500,
                                     }}
                                   >
-                                    {/* Header danh mục hàng hoá */}
-                                    <div
-                                      style={{
-                                        backgroundColor: '#f1f5f9',
-                                        padding: '5px 12px',
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                        borderBottom: '1px solid #e2e8f0',
-                                        fontSize: '0.72rem',
-                                      }}
-                                    >
-                                      <span style={{ fontWeight: 700, color: '#1e3a8a' }}>
-                                        Chi tiết mặt hàng theo chứng từ {refCode}
-                                      </span>
-                                      <span style={{ color: '#64748b', fontStyle: 'italic' }}>
-                                        Tổng cộng: <strong>{itemsList.length}</strong> mặt hàng
-                                      </span>
-                                    </div>
+                                    {cleanType}
+                                  </span>
+                                ) : null}
+                              </div>
 
-                                    {/* Bảng chi tiết hàng hoá Full chiều ngang */}
-                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem' }}>
-                                      <thead>
-                                        <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                                          <th style={{ padding: '5px 8px', width: '38px', textAlign: 'center', fontWeight: 600 }}>#</th>
-                                          <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Tên hàng hoá / Quy cách sản phẩm</th>
-                                          <th style={{ padding: '5px 8px', width: '65px', textAlign: 'center', fontWeight: 600 }}>ĐVT</th>
-                                          <th style={{ padding: '5px 8px', width: '70px', textAlign: 'center', fontWeight: 600 }}>Số lượng</th>
-                                          <th style={{ padding: '5px 10px', width: '120px', textAlign: 'right', fontWeight: 600 }}>Đơn giá (đ)</th>
-                                          <th style={{ padding: '5px 12px', width: '130px', textAlign: 'right', fontWeight: 600 }}>Thành tiền (đ)</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {itemsList.map((it: any, itIdx: number) => {
-                                          const itName = it.tenHang || it.productName || 'Sản phẩm';
-                                          const itQty = Number(it.soLuong || it.quantity) || 1;
-                                          const itUnit = it.donViTinh || it.donVi || 'Bộ';
-                                          const itPrice = Number(it.donGia || it.price) || 0;
-                                          const itTotal = Number(it.thanhTien || it.total) || (itQty * itPrice);
-                                          let parsedNote: any = {};
-                                          if (it.ghiChu && typeof it.ghiChu === 'string' && it.ghiChu.trim().startsWith('{')) {
-                                            try {
-                                              parsedNote = JSON.parse(it.ghiChu);
-                                            } catch {}
-                                          }
-                                          const itCode = it.inventoryCode || it.productCode || parsedNote.code || '';
+                              {/* Dòng dưới: Diễn giải nội dung hiển thị ở dưới số chứng từ */}
+                              <div
+                                style={{
+                                  color: '#1e293b',
+                                  marginTop: '3px',
+                                  fontSize: '0.75rem',
+                                  lineHeight: 1.35,
+                                }}
+                              >
+                                {cleanNote || 'Giao dịch phát sinh công nợ'}
+                              </div>
+                            </td>
+                            <td
+                              style={{
+                                border: 'none',
+                                padding: '7px 6px',
+                                textAlign: 'right',
+                                fontWeight: tx.increase > 0 ? 600 : 400,
+                                color: tx.increase > 0 ? '#0f172a' : '#94a3b8',
+                                verticalAlign: 'middle',
+                              }}
+                            >
+                              {tx.increase > 0 ? formatCurrency(tx.increase) : '-'}
+                            </td>
+                            <td
+                              style={{
+                                border: 'none',
+                                padding: '7px 6px',
+                                textAlign: 'right',
+                                fontWeight: tx.decrease > 0 ? 600 : 400,
+                                color: tx.decrease > 0 ? '#16a34a' : '#94a3b8',
+                                verticalAlign: 'middle',
+                              }}
+                            >
+                              {tx.decrease > 0 ? formatCurrency(tx.decrease) : '-'}
+                            </td>
+                            <td
+                              style={{
+                                border: 'none',
+                                padding: '7px 6px',
+                                textAlign: 'right',
+                                fontWeight: 700,
+                                color: tx.balance > 0 ? '#b91c1c' : '#0f172a',
+                                verticalAlign: 'middle',
+                              }}
+                            >
+                              {formatCurrency(tx.balance)}
+                            </td>
+                          </tr>
 
-                                          return (
-                                            <tr
-                                              key={itIdx}
-                                              style={{
-                                                borderBottom: itIdx < itemsList.length - 1 ? '1px dashed #e2e8f0' : 'none',
-                                                backgroundColor: itIdx % 2 === 1 ? '#fbfcfe' : '#ffffff',
-                                              }}
-                                            >
-                                              <td style={{ padding: '5px 8px', textAlign: 'center', color: '#64748b' }}>
-                                                {itIdx + 1}
-                                              </td>
-                                              <td style={{ padding: '5px 8px', color: '#0f172a', fontWeight: 500 }}>
-                                                <span>{itName}</span>
-                                                {itCode && (
-                                                  <span style={{ color: '#64748b', fontSize: '0.68rem', marginLeft: '6px' }}>
-                                                    (Mã: {itCode})
-                                                  </span>
-                                                )}
-                                              </td>
-                                              <td style={{ padding: '5px 8px', textAlign: 'center', color: '#475569' }}>
-                                                {itUnit}
-                                              </td>
-                                              <td style={{ padding: '5px 8px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
-                                                {itQty}
-                                              </td>
-                                              <td style={{ padding: '5px 10px', textAlign: 'right', color: '#475569' }}>
-                                                {formatCurrency(itPrice)}
-                                              </td>
-                                              <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087' }}>
-                                                {formatCurrency(itTotal)}
-                                              </td>
-                                            </tr>
-                                          );
-                                        })}
-                                      </tbody>
-                                      <tfoot>
-                                        <tr style={{ backgroundColor: '#f8fafc', borderTop: '1px solid #e2e8f0', fontWeight: 700 }}>
-                                          <td colSpan={3} style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem' }}>
-                                            Cộng tiền hàng:
-                                          </td>
-                                          <td style={{ padding: '5px 8px', textAlign: 'center', color: '#0f172a', fontSize: '0.72rem' }}>
-                                            {itemsList.reduce((acc: number, item: any) => acc + (Number(item.soLuong || item.quantity) || 1), 0)}
-                                          </td>
-                                          <td style={{ padding: '5px 10px' }} />
-                                          <td style={{ padding: '5px 12px', textAlign: 'right', color: '#003087', fontSize: '0.75rem' }}>
-                                            {formatCurrency(
-                                              itemsList.reduce((acc: number, item: any) => acc + (Number(item.thanhTien || item.total) || ((Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0))), 0)
-                                            )} đ
-                                          </td>
-                                        </tr>
-                                      </tfoot>
-                                    </table>
+                          {/* DÒNG CHI TIẾT DANH MỤC HÀNG HOÁ TRẢI FULL TOÀN BỘ BỀ RỘNG KHỔ GIẤY IN (COLSPAN=5) */}
+                          {itemsList.length > 0 && (
+                            <tr style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: '#fafbfc' }}>
+                              <td colSpan={5} style={{ border: 'none', padding: '2px 8px 10px 8px' }}>
+                                <div
+                                  style={{
+                                    width: '100%',
+                                    backgroundColor: '#ffffff',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    overflow: 'hidden',
+                                    boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                                  }}
+                                >
+                                  {/* Header danh mục hàng hoá */}
+                                  <div
+                                    style={{
+                                      backgroundColor: '#f1f5f9',
+                                      padding: '5px 12px',
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      borderBottom: '1px solid #e2e8f0',
+                                      fontSize: '0.72rem',
+                                    }}
+                                  >
+                                    <span style={{ fontWeight: 700, color: '#1e3a8a' }}>
+                                      Chi tiết mặt hàng theo chứng từ {refCode}
+                                    </span>
+                                    <span style={{ color: '#64748b', fontStyle: 'italic' }}>
+                                      Tổng cộng: <strong>{itemsList.length}</strong> mặt hàng
+                                    </span>
                                   </div>
-                                </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
+
+                                  {/* Bảng chi tiết hàng hoá Full chiều ngang */}
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem' }}>
+                                    <thead>
+                                      <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                                        <th style={{ padding: '5px 8px', width: '38px', textAlign: 'center', fontWeight: 600 }}>#</th>
+                                        <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Tên hàng hoá / Quy cách sản phẩm</th>
+                                        <th style={{ padding: '5px 8px', width: '65px', textAlign: 'center', fontWeight: 600 }}>ĐVT</th>
+                                        <th style={{ padding: '5px 8px', width: '70px', textAlign: 'center', fontWeight: 600 }}>Số lượng</th>
+                                        <th style={{ padding: '5px 10px', width: '120px', textAlign: 'right', fontWeight: 600 }}>Đơn giá (đ)</th>
+                                        <th style={{ padding: '5px 12px', width: '130px', textAlign: 'right', fontWeight: 600 }}>Thành tiền (đ)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {itemsList.map((it: any, itIdx: number) => {
+                                        const itName = it.tenHang || it.productName || 'Sản phẩm';
+                                        const itQty = Number(it.soLuong || it.quantity) || 1;
+                                        const itUnit = it.donViTinh || it.donVi || 'Bộ';
+                                        const itPrice = Number(it.donGia || it.price) || 0;
+                                        const itTotal = Number(it.thanhTien || it.total) || (itQty * itPrice);
+                                        let parsedNote: any = {};
+                                        if (it.ghiChu && typeof it.ghiChu === 'string' && it.ghiChu.trim().startsWith('{')) {
+                                          try {
+                                            parsedNote = JSON.parse(it.ghiChu);
+                                          } catch { }
+                                        }
+                                        const itCode = it.inventoryCode || it.productCode || parsedNote.code || '';
+
+                                        return (
+                                          <tr
+                                            key={itIdx}
+                                            style={{
+                                              borderBottom: itIdx < itemsList.length - 1 ? '1px dashed #e2e8f0' : 'none',
+                                              backgroundColor: itIdx % 2 === 1 ? '#fbfcfe' : '#ffffff',
+                                            }}
+                                          >
+                                            <td style={{ padding: '5px 8px', textAlign: 'center', color: '#64748b' }}>
+                                              {itIdx + 1}
+                                            </td>
+                                            <td style={{ padding: '5px 8px', color: '#0f172a', fontWeight: 500 }}>
+                                              <span>{itName}</span>
+                                              {itCode && (
+                                                <span style={{ color: '#64748b', fontSize: '0.68rem', marginLeft: '6px' }}>
+                                                  (Mã: {itCode})
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td style={{ padding: '5px 8px', textAlign: 'center', color: '#475569' }}>
+                                              {itUnit}
+                                            </td>
+                                            <td style={{ padding: '5px 8px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                                              {itQty}
+                                            </td>
+                                            <td style={{ padding: '5px 10px', textAlign: 'right', color: '#475569' }}>
+                                              {formatCurrency(itPrice)}
+                                            </td>
+                                            <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087' }}>
+                                              {formatCurrency(itTotal)}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                    <tfoot>
+                                      <tr style={{ backgroundColor: '#f8fafc', borderTop: '1px solid #e2e8f0', fontWeight: 700 }}>
+                                        <td colSpan={3} style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem' }}>
+                                          Cộng tiền hàng:
+                                        </td>
+                                        <td style={{ padding: '5px 8px', textAlign: 'center', color: '#0f172a', fontSize: '0.72rem' }}>
+                                          {itemsList.reduce((acc: number, item: any) => acc + (Number(item.soLuong || item.quantity) || 1), 0)}
+                                        </td>
+                                        <td style={{ padding: '5px 10px' }} />
+                                        <td style={{ padding: '5px 12px', textAlign: 'right', color: '#003087', fontSize: '0.75rem' }}>
+                                          {formatCurrency(
+                                            itemsList.reduce((acc: number, item: any) => acc + (Number(item.thanhTien || item.total) || ((Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0))), 0)
+                                          )} đ
+                                        </td>
+                                      </tr>
+                                    </tfoot>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
 
                     {/* Dòng Dư nợ đầu kỳ (hiển thị ở cuối bảng khi sắp xếp Mới → Cũ) */}
                     {printSortOrder === 'desc' && (
