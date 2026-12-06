@@ -72,7 +72,7 @@ const normalizeSubmitterName = (rawName?: string, meta: any = {}, entityType = '
   const metaName = meta?.employeeName || meta?.fullName || meta?.applicantName || meta?.proposer || meta?.bankAccountName;
   if (metaName && typeof metaName === 'string' && metaName.trim()) {
     const cleanMeta = metaName.replace(/\s*\([^)]*\)$/, '').trim();
-    if (cleanMeta && cleanMeta !== 'Cán bộ Seajong' && cleanMeta !== 'Lê Công Vụ') {
+    if (cleanMeta && cleanMeta !== 'Cán bộ Seajong') {
       name = cleanMeta;
     }
   }
@@ -80,8 +80,8 @@ const normalizeSubmitterName = (rawName?: string, meta: any = {}, entityType = '
   const ent = String(entityType || '').toLowerCase();
   const code = String(entityCode || '').toUpperCase();
   if (ent.includes('purchase') || code.startsWith('DH-') || code.startsWith('PO-')) {
-    if (!name || name === 'Cán bộ Seajong' || name === 'Lê Công Vụ') {
-      name = meta?.creatorName || meta?.nguoiYeuCau || 'Nguyễn Thu Huyền (Phụ trách Mua hàng)';
+    if (!name || name === 'Cán bộ Seajong') {
+      name = meta?.creatorName || meta?.nguoiYeuCau || 'Cán bộ Mua hàng';
     }
   }
 

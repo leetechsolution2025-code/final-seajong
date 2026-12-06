@@ -1056,7 +1056,7 @@ export const CustomerPortalPage: React.FC = () => {
                 {pagedProducts.map((p) => {
                   const inCart = cart.find((c) => String(c.productId) === String(p.id));
                   const originalPrice =
-                    p.price > 0 ? Math.round((p.price * 1.18) / 10000) * 10000 : 0;
+                    p.price > 0 ? Math.trunc(p.price * 1.18) : 0;
 
                   return (
                     <div

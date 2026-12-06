@@ -26,7 +26,7 @@ export default function BOMPriceDetailsOffcanvas({
   } else if (marginType === 'cost') {
     calculatedPrice = initialCost * (1 + marginPct / 100);
   }
-  calculatedPrice = Math.round(calculatedPrice / 1000) * 1000;
+  calculatedPrice = Math.trunc(calculatedPrice);
 
   return (
     <Offcanvas

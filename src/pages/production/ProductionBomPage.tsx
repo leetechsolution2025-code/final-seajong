@@ -365,7 +365,7 @@ export function ProductionBomPage() {
     } else {
       raw = totalMaterialCost * (1 + pct / 100);
     }
-    return Math.round(raw / 1000) * 1000;
+    return Math.trunc(raw);
   }, [totalMaterialCost, pricingForm.marginPct, pricingForm.marginType]);
 
   const steps: ModernStepItem[] = useMemo(
@@ -1836,9 +1836,9 @@ export function ProductionBomPage() {
               const nextCalc =
                 marginType === "revenue"
                   ? marginPct < 100
-                    ? Math.round(totalMaterialCost / (1 - marginPct / 100) / 1000) * 1000
+                    ? Math.trunc(totalMaterialCost / (1 - marginPct / 100))
                     : 0
-                  : Math.round((totalMaterialCost * (1 + marginPct / 100)) / 1000) * 1000;
+                  : Math.trunc(totalMaterialCost * (1 + marginPct / 100));
 
               setPricingForm({
                 marginPct,

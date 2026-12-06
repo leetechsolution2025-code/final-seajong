@@ -21,6 +21,7 @@ import {
   Calendar3,
   ClockHistory,
   CheckCircle,
+  Send,
 } from 'react-bootstrap-icons';
 import { StepPage } from '@/components/common/StepPage';
 import { TableToolbar } from '@/components/common/TableToolbar';
@@ -65,6 +66,14 @@ const ORD_STATUS: Record<string, { label: string; badgeClass: string }> = {
   draft: {
     label: 'Đang tạo đơn',
     badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  pending_approval: {
+    label: 'Chờ duyệt',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  approved: {
+    label: 'Đã duyệt',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   ordered: {
     label: 'Đã đặt hàng',
@@ -743,6 +752,8 @@ export const PurchaseOverviewPage: React.FC = () => {
                   options: [
                     { value: 'all', label: 'Tất cả trạng thái' },
                     { value: 'draft', label: 'Đang tạo đơn' },
+                    { value: 'pending_approval', label: 'Chờ duyệt' },
+                    { value: 'approved', label: 'Đã duyệt' },
                     { value: 'ordered', label: 'Đã đặt hàng' },
                     { value: 'received', label: 'Đã nhận hàng' },
                     { value: 'disputed', label: 'Đang khiếu nại' },
@@ -1297,15 +1308,20 @@ export const PurchaseOverviewPage: React.FC = () => {
         )}
 
         {editOrderData && (
-          <TaoDonMuaHangModal
+          <TaoDonMuaHangTrucTiepModal
+            isEdit={true}
             editOrderId={editOrderData.orderId}
-            reqCode={editOrderData.orderCode}
-            editSupplierId={editOrderData.supplierId}
-            editNgayNhan={editOrderData.ngayNhan}
-            editGhiChu={editOrderData.ghiChu}
-            items={editOrderData.items}
+            editOrderCode={editOrderData.orderCode}
+            initialSupplierId={editOrderData.supplierId}
+            initialNgayNhan={
+              editOrderData.ngayNhan
+                ? new Date(editOrderData.ngayNhan).toISOString().slice(0, 10)
+                : ''
+            }
+            initialGhiChu={editOrderData.ghiChu || ''}
+            initialItems={editOrderData.items}
             onClose={() => setEditOrderData(null)}
-            onCreated={() => {
+            onSaved={() => {
               setEditOrderData(null);
               fetchOrders();
             }}
@@ -1839,6 +1855,61 @@ function PurchaseOrderDetailOffcanvas({
         if (status === 'received' || status === 'ordered') {
           onClose();
         }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData?.error || `Không thể cập nhật trạng thái (HTTP ${res.status})`);
+      }
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const hasOrderUpdated = (activeOrder.activities || []).some((a: any) => a.loai === 'update');
+
+  const handleSubmitApproval = async () => {
+    if (currentStatus !== 'draft' || updatingStatus) return;
+    setUpdatingStatus(true);
+    try {
+      const poCode = activeOrder.code || order.id;
+      const supName = supplier?.name || 'Nhà cung cấp';
+      const isResubmit = hasOrderUpdated;
+      const res = await fetch('/api/approval-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entityType: 'purchase_order',
+          entityId: activeOrder.id,
+          entityCode: poCode,
+          entityTitle: isResubmit
+            ? `Cập nhật lại đơn hàng ${poCode} - ${supName}`
+            : `Đơn mua hàng ${poCode} - ${supName}`,
+          department: 'Phòng Mua hàng & Cung ứng',
+          amount: Number(activeOrder.tongTien) || 0,
+          priority: 'high',
+          reason: isResubmit
+            ? `Cập nhật lại đơn hàng ${poCode} - Trình Giám đốc phê duyệt lại (NCC: ${supName})`
+            : `Trình Giám đốc phê duyệt đơn mua hàng ${poCode} cho nhà cung cấp ${supName}`,
+          metadata: {
+            supplierId: activeOrder.supplierId,
+            supplierName: supName,
+            ngayDat: activeOrder.ngayDat,
+            tongCong: Number(activeOrder.tongTien) || 0,
+            items: (activeOrder.items || []).map((x: any) => ({
+              id: x.id,
+              inventoryItemId: x.inventoryItemId,
+              tenHang: x.tenHang,
+              donVi: x.donVi,
+              soLuong: x.soLuong,
+              donGia: x.donGia,
+              thanhTien: x.thanhTien,
+            })),
+          },
+        }),
+      });
+      if (res.ok) {
+        setDetail((prev: any) => (prev ? { ...prev, trangThai: 'pending_approval' } : prev));
+        onChanged?.();
+        loadOrderDetail(order.id);
       }
     } finally {
       setUpdatingStatus(false);
@@ -1913,6 +1984,32 @@ function PurchaseOrderDetailOffcanvas({
                 <Button
                   variant="primary"
                   size="sm"
+                  leftIcon={<Send size={14} />}
+                  onClick={handleSubmitApproval}
+                  isLoading={updatingStatus}
+                  title={
+                    hasOrderUpdated
+                      ? 'Cập nhật lại đơn hàng và trình Giám đốc phê duyệt'
+                      : 'Gửi trình Ban Giám đốc phê duyệt'
+                  }
+                >
+                  {hasOrderUpdated ? 'Trình duyệt lại' : 'Trình duyệt'}
+                </Button>
+              )}
+              {currentStatus === 'pending_approval' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled
+                  title="Đơn hàng đã trình duyệt, không thể trình lại nếu chưa có cập nhật đơn hàng"
+                >
+                  Đã trình duyệt (Chờ GĐ)
+                </Button>
+              )}
+              {currentStatus === 'approved' && (
+                <Button
+                  variant="primary"
+                  size="sm"
                   leftIcon={<CartCheck size={14} />}
                   onClick={() => handleUpdateStatus('ordered')}
                   isLoading={updatingStatus}
@@ -1982,7 +2079,7 @@ function PurchaseOrderDetailOffcanvas({
             <div className="grid grid-cols-4 gap-1.5 mt-3">
               <button
                 type="button"
-                disabled={currentStatus !== 'draft'}
+                disabled={currentStatus !== 'draft' && currentStatus !== 'pending_approval'}
                 onClick={() =>
                   onEditOrder?.(
                     order.id,

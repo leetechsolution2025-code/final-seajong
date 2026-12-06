@@ -15109,8 +15109,8 @@ app.post('/api/production/bom', async (req, res) => {
             : (targetItem.phuongPhapTinhLoiNhuan || 'cost');
         const calcGiaBan =
           nextMarginType === 'revenue' && nextMarginPct < 100
-            ? Math.round((totalCost / (1 - nextMarginPct / 100)) / 1000) * 1000
-            : Math.round((totalCost * (1 + nextMarginPct / 100)) / 1000) * 1000;
+            ? Math.trunc(totalCost / (1 - nextMarginPct / 100))
+            : Math.trunc(totalCost * (1 + nextMarginPct / 100));
         const explicitGiaBan =
           body.giaBan !== undefined && Number(body.giaBan) >= 0 ? Number(body.giaBan) : null;
 
@@ -15156,7 +15156,7 @@ app.put('/api/production/bom/:id', async (req, res) => {
           }
           if (!mat) {
             const defaultPrice = 10000 + ((v.tenVatTu || v.maVatTu || 'Vattu').length * 2000);
-            const giaBan = Math.round((defaultPrice * 1.2) / 1000) * 1000;
+            const giaBan = Math.trunc(defaultPrice * 1.2);
             mat = await tx.inventoryItem.create({
               data: {
                 tenHang: v.tenVatTu || v.maVatTu || 'Chưa có tên',
@@ -15219,8 +15219,8 @@ app.put('/api/production/bom/:id', async (req, res) => {
               ? (bodyMarginType === 'revenue' ? 'revenue' : 'cost')
               : (targetItem.phuongPhapTinhLoiNhuan || 'cost');
           const calcGiaBan = marginType === 'revenue' && marginPct < 100
-            ? Math.round((totalCost / (1 - marginPct / 100)) / 1000) * 1000
-            : Math.round((totalCost * (1 + marginPct / 100)) / 1000) * 1000;
+            ? Math.trunc(totalCost / (1 - marginPct / 100))
+            : Math.trunc(totalCost * (1 + marginPct / 100));
           const nextGiaBan =
             bodyGiaBan !== undefined && Number(bodyGiaBan) > 0
               ? Number(bodyGiaBan)
@@ -15310,7 +15310,7 @@ app.get('/api/production/market-price', async (req, res) => {
     } else {
       price = 300000 + name.length * 15000;
     }
-    price = Math.round(price / 10000) * 10000;
+    price = Math.trunc(price);
     res.json({ price });
   } catch (err) {
     res.json({ price: 500000 });
@@ -16090,7 +16090,7 @@ const normalizeSubmitterName = (rawName, meta = {}, entityType = '', entityCode 
   const metaName = meta?.employeeName || meta?.fullName || meta?.applicantName || meta?.proposer || meta?.bankAccountName;
   if (metaName && typeof metaName === 'string' && metaName.trim()) {
     const cleanMeta = metaName.replace(/\s*\([^)]*\)$/, '').trim();
-    if (cleanMeta && cleanMeta !== 'Cán bộ Seajong' && cleanMeta !== 'Lê Công Vụ') {
+    if (cleanMeta && cleanMeta !== 'Cán bộ Seajong') {
       name = cleanMeta;
     }
   }
@@ -16098,8 +16098,8 @@ const normalizeSubmitterName = (rawName, meta = {}, entityType = '', entityCode 
   const ent = String(entityType || '').toLowerCase();
   const code = String(entityCode || '').toUpperCase();
   if (ent.includes('purchase') || code.startsWith('DH-') || code.startsWith('PO-')) {
-    if (!name || name === 'Cán bộ Seajong' || name === 'Lê Công Vụ') {
-      name = meta?.creatorName || meta?.nguoiYeuCau || 'Nguyễn Thu Huyền (Phụ trách Mua hàng)';
+    if (!name || name === 'Cán bộ Seajong') {
+      name = meta?.creatorName || meta?.nguoiYeuCau || 'Cán bộ Mua hàng';
     }
   }
 
@@ -16294,6 +16294,11 @@ app.get('/api/approval-requests', async (req, res) => {
       if (prCode) existingCodes.add(prCode);
     }
 
+    // Sắp xếp toàn bộ hồ sơ trình duyệt từ mới đến cũ (theo createdAt giảm dần)
+    filteredRequests.sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+
     res.json({ success: true, data: filteredRequests, items: filteredRequests.map((r, i) => mapApprovalRequestToDoc(r, i)) });
   } catch (err) {
     console.error('[GET /api/approval-requests]', err);
@@ -16310,28 +16315,52 @@ app.post(['/api/approval-requests', '/api/approval-documents'], async (req, res)
     const entityTitle = b.entityTitle || b.title || 'Yêu cầu chi tiền thanh toán';
     const amount = Number(b.amount || b.value || 0);
     const meta = typeof b.metadata === 'object' ? b.metadata : (b.metadata ? JSON.parse(b.metadata) : {});
-    const department = normalizeDepartmentName(b.department, entityType, entityCode);
-    let requestedByName = b.requestedByName || b.submitter || '';
-    if (!requestedByName) {
-      const authUid = await resolveCurrentAuthUserId(req);
-      if (authUid) {
-        const authUser = await prisma.user.findUnique({ where: { id: authUid }, select: { name: true } });
-        if (authUser?.name) requestedByName = authUser.name;
+    const authUid = await resolveCurrentAuthUserId(req);
+    let authUser = null;
+    if (authUid) {
+      authUser = await prisma.user.findUnique({
+        where: { id: authUid },
+        include: { employee: { select: { fullName: true, position: true, departmentName: true } } },
+      }).catch(() => null);
+    }
+
+    const actualUserName = authUser?.employee?.fullName || authUser?.name || '';
+    const department =
+      authUser?.employee?.departmentName ||
+      normalizeDepartmentName(b.department, entityType, entityCode);
+
+    let requestedByName = b.requestedByName || b.submitter || actualUserName || 'Cán bộ Seajong';
+
+    let senderUserId = authUser?.id || null;
+    if (!senderUserId) {
+      const fallbackSender = await prisma.user.findFirst({
+        where: { role: 'USER' },
+        select: { id: true },
+      });
+      senderUserId = fallbackSender?.id || 'cmra9to1p00048oq7p8si6x1j';
+    }
+
+    // Nếu là đơn mua hàng đã có hồ sơ đang chờ duyệt (pending), không tạo trùng
+    if (String(entityType || '').toLowerCase() === 'purchase_order' && (b.entityId || entityCode)) {
+      const existingPendingPoReq = await prisma.approvalRequest.findFirst({
+        where: {
+          entityType: 'purchase_order',
+          status: 'pending',
+          OR: [
+            ...(b.entityId ? [{ entityId: String(b.entityId) }] : []),
+            ...(entityCode ? [{ entityCode: String(entityCode) }] : []),
+          ],
+        },
+        include: { comments: { orderBy: { createdAt: 'asc' } } },
+      }).catch(() => null);
+      if (existingPendingPoReq) {
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          data: mapApprovalRequestToDoc(existingPendingPoReq, 0),
+        });
       }
     }
-    requestedByName = normalizeSubmitterName(requestedByName, meta, entityType, entityCode);
-
-    // Tìm một user kế toán/nhân viên (không phải Giám đốc) để làm người tạo tờ trình, đảm bảo Giám đốc luôn nhận được thông báo
-    const senderUser = await prisma.user.findFirst({
-      where: {
-        AND: [
-          { role: 'USER' },
-          { name: { not: 'Lê Công Vụ' } },
-        ],
-      },
-      select: { id: true, name: true },
-    });
-    const senderUserId = senderUser?.id || 'cmra9to1p00048oq7p8si6x1j';
 
     // 1. Tạo hồ sơ trong bảng ApprovalRequest
     const createdReq = await prisma.approvalRequest.create({
@@ -16362,6 +16391,34 @@ app.post(['/api/approval-requests', '/api/approval-documents'], async (req, res)
       },
     });
 
+    const isPurchaseOrder = String(entityType || '').toLowerCase() === 'purchase_order';
+    const poEntityId = b.entityId || b.id || null;
+    if (isPurchaseOrder && (poEntityId || entityCode)) {
+      const linkedPo = await prisma.purchaseOrder.findFirst({
+        where: {
+          OR: [
+            ...(poEntityId ? [{ id: String(poEntityId) }] : []),
+            ...(entityCode ? [{ code: String(entityCode) }] : []),
+          ],
+        },
+      }).catch(() => null);
+      if (linkedPo && linkedPo.trangThai === 'draft') {
+        await prisma.purchaseOrder.update({
+          where: { id: linkedPo.id },
+          data: { trangThai: 'pending_approval' },
+        }).catch(() => null);
+        await prisma.purchaseOrderActivity.create({
+          data: {
+            purchaseOrderId: linkedPo.id,
+            loai: 'system',
+            ngay: new Date(),
+            nguoiThucHien: requestedByName || 'Bộ phận Mua hàng',
+            ketQua: `Đơn mua hàng ${linkedPo.code || ''} đã được trình Ban Giám đốc phê duyệt.`,
+          },
+        }).catch(() => null);
+      }
+    }
+
     // 2. GỬI THÔNG BÁO CHO BAN GIÁM ĐỐC
     try {
       const directorUsers = await prisma.user.findMany({
@@ -16378,7 +16435,6 @@ app.post(['/api/approval-requests', '/api/approval-documents'], async (req, res)
 
       const directorIds = directorUsers.map((u) => u.id);
 
-      const isPurchaseOrder = String(entityType || '').toLowerCase() === 'purchase_order';
       const depositNote = isPurchaseOrder && Number(meta?.datCocPct || 0) > 0
         ? ` (Yêu cầu đặt cọc **${meta.datCocPct}%** = **${Number(meta.tienDatCoc || 0).toLocaleString('vi-VN')} đ**)`
         : '';
@@ -16398,6 +16454,7 @@ app.post(['/api/approval-requests', '/api/approval-documents'], async (req, res)
         link: '/board/approvals',
         entityType: isPurchaseOrder ? 'purchase_order' : 'payment_order',
         entityId: createdReq.id,
+        allowSelfNotify: true,
       });
     } catch (notifErr) {
       console.warn('[Notification error for Director]:', notifErr?.message);
@@ -16428,7 +16485,7 @@ app.get('/api/approval-documents', async (req, res) => {
   }
 });
 
-async function recordPurchaseOrderDebtOnApprove(approvalReq) {
+async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note) {
   if (!approvalReq || String(approvalReq.entityType || '').toLowerCase() !== 'purchase_order') return;
   try {
     const po = await prisma.purchaseOrder.findFirst({
@@ -16438,32 +16495,224 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq) {
           ...(approvalReq.entityCode ? [{ code: approvalReq.entityCode }] : []),
         ],
       },
-      include: { supplier: { select: { id: true, name: true } } },
+      include: {
+        supplier: { select: { id: true, name: true } },
+        carrier: { select: { id: true, name: true, address: true } },
+      },
     });
-    if (!po || !po.supplierId || !(Number(po.tongTien) > 0)) return;
+    if (!po) return;
 
-    const existingDebt = await prisma.debt.findFirst({
-      where: { type: 'phai-tra', referenceId: po.code },
-    });
-    if (!existingDebt) {
-      const amt = Math.round(Number(po.tongTien) || 0);
-      const paid = Math.round(Number(po.daThanhToan) || 0);
-      await prisma.debt.create({
+    const approverLabel = approverName || approvalReq.approvedById || 'Ban Giám đốc';
+    const poCode = po.code || approvalReq.entityCode || po.id;
+    const supplierName = po.supplier?.name || 'Nhà cung cấp';
+
+    // 1. Chuyển trạng thái đơn mua hàng sang Đã duyệt (approved)
+    if (po.trangThai === 'draft' || po.trangThai === 'pending_approval') {
+      await prisma.purchaseOrder.update({
+        where: { id: po.id },
+        data: { trangThai: 'approved' },
+      }).catch(() => null);
+      await prisma.purchaseOrderActivity.create({
         data: {
-          type: 'phai-tra',
-          supplierId: po.supplierId,
-          partnerName: po.supplier?.name || 'Nhà cung cấp',
-          amount: amt,
-          paidAmount: paid,
-          dueDate: po.ngayNhan || po.ngayDat || new Date(),
-          status: paid >= amt ? 'PAID' : 'UNPAID',
-          description: `Công nợ từ đơn mua hàng ${po.code}`,
-          referenceId: po.code,
+          purchaseOrderId: po.id,
+          loai: 'system',
+          ngay: new Date(),
+          nguoiThucHien: approverLabel,
+          ketQua: `Ban Giám đốc (${approverLabel}) đã phê duyệt đơn mua hàng ${poCode}. Sẵn sàng Đặt hàng.`,
         },
-      });
+      }).catch(() => null);
     }
 
+    // 2. Cập nhật / ghi nhận công nợ phải trả Nhà cung cấp (không làm tròn 1.000đ)
+    const amt = Math.trunc(Number(po.tongTien) || 0);
+    const paid = Math.trunc(Number(po.daThanhToan) || 0);
+    if (po.supplierId && amt > 0) {
+      const existingDebt = await prisma.debt.findFirst({
+        where: { type: 'phai-tra', referenceId: poCode },
+      });
+      if (existingDebt) {
+        await prisma.debt.update({
+          where: { id: existingDebt.id },
+          data: {
+            supplierId: po.supplierId,
+            partnerName: supplierName,
+            amount: amt,
+            status: (Number(existingDebt.paidAmount) || 0) >= amt ? 'PAID' : 'UNPAID',
+            dueDate: po.ngayNhan || po.ngayDat || existingDebt.dueDate,
+            updatedAt: new Date(),
+          },
+        });
+      } else {
+        await prisma.debt.create({
+          data: {
+            type: 'phai-tra',
+            supplierId: po.supplierId,
+            partnerName: supplierName,
+            amount: amt,
+            paidAmount: paid,
+            dueDate: po.ngayNhan || po.ngayDat || new Date(),
+            status: paid >= amt ? 'PAID' : 'UNPAID',
+            description: `Công nợ từ đơn mua hàng ${poCode}`,
+            referenceId: poCode,
+          },
+        });
+      }
+    }
+
+    // 3. Cập nhật công nợ Đơn vị vận chuyển (nếu đã có ĐVVC & phí vận chuyển)
+    const shipFee = Math.trunc(Number(po.shippingFee) || 0);
+    if (po.carrierId && shipFee > 0) {
+      const carrierRefId = `${poCode}-VC`;
+      const carrierName = po.carrier?.name || 'Đơn vị vận chuyển';
+      const carrierDesc = `Chi phí vận chuyển đơn mua hàng ${poCode}${po.shippingDepot ? ` (Bến bãi: ${po.shippingDepot})` : ''}`;
+      const existingCarrierDebt = await prisma.debt.findFirst({
+        where: { type: 'phai-tra', referenceId: carrierRefId },
+      });
+      if (existingCarrierDebt) {
+        await prisma.debt.update({
+          where: { id: existingCarrierDebt.id },
+          data: {
+            carrierId: po.carrierId,
+            partnerName: carrierName,
+            amount: shipFee,
+            description: carrierDesc,
+            updatedAt: new Date(),
+          },
+        });
+      } else {
+        await prisma.debt.create({
+          data: {
+            type: 'phai-tra',
+            carrierId: po.carrierId,
+            partnerName: carrierName,
+            amount: shipFee,
+            paidAmount: 0,
+            dueDate: po.ngayNhan || po.ngayDat || new Date(),
+            status: 'UNPAID',
+            description: carrierDesc,
+            referenceId: carrierRefId,
+          },
+        });
+      }
+    }
+
+    // 4. Tạo Lệnh chi tiền cho bộ phận Kế toán (đặt cọc nếu có datCocPct > 0, hoặc toàn bộ đơn nếu 0%)
+    let meta = {};
+    try {
+      meta = typeof approvalReq.metadata === 'string' ? JSON.parse(approvalReq.metadata) : approvalReq.metadata || {};
+    } catch { /* ignore */ }
+    const datCocPct = Number(meta?.datCocPct || 0);
+    const payAmt = datCocPct > 0
+      ? Math.trunc(Number(meta?.tienDatCoc || 0) || (amt * datCocPct) / 100)
+      : amt;
+
+    let createdOrderCode = null;
+    let createdOrderId = null;
+    if (payAmt > 0) {
+      const dbPath = path.join(__dirname, 'prisma', 'dev.db');
+      const sqliteConn = new sqlite3.Database(dbPath);
+      const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteConn.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
+      const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteConn.run(sql, params, (e) => (e ? reject(e) : resolve())));
+      try {
+        const refType = datCocPct > 0 ? 'purchase_order_deposit' : 'purchase_order_payment';
+        const existingPo = await dbGet(
+          `SELECT id, order_code, status FROM payment_orders WHERE ref_type IN ('purchase_order_deposit', 'purchase_order_payment') AND ref_code = ?`,
+          [poCode]
+        );
+        const now = new Date();
+        const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        const paymentMethod = meta?.hinhThucTT === 'Tiền mặt' ? 'cash' : 'bank_transfer';
+        const titleText = datCocPct > 0
+          ? `Chi tiền đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - ${supplierName}`
+          : `Chi tiền thanh toán đơn mua hàng ${poCode} - ${supplierName}`;
+        const purposeText = datCocPct > 0
+          ? `Đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - NCC ${supplierName}`
+          : `Thanh toán đơn mua hàng ${poCode} - NCC ${supplierName}`;
+
+        if (existingPo) {
+          if (existingPo.status === 'pending') {
+            await dbRun(
+              `UPDATE payment_orders SET amount = ?, title = ?, purpose = ?, approved_by = ?, approved_date = ?, approval_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+              [payAmt, titleText, purposeText, approverLabel, todayVN, note || 'Giám đốc đã duyệt đơn mua hàng', existingPo.id]
+            );
+          }
+        } else {
+          const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+          const rand3 = String(Math.floor(100 + Math.random() * 900));
+          createdOrderId = `PO-LC-${approvalReq.id || Date.now()}`;
+          createdOrderCode = `LC-${datePrefix}-${rand3}`;
+          await dbRun(
+            `INSERT INTO payment_orders (
+              id, order_code, ref_type, ref_id, ref_code, title,
+              beneficiary_name, beneficiary_code, department,
+              amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+              purpose, due_date, approved_by, approved_date, approval_note,
+              status, status_label, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [
+              createdOrderId,
+              createdOrderCode,
+              refType,
+              po.id,
+              poCode,
+              titleText,
+              supplierName,
+              'NCC',
+              approvalReq.department || 'Phòng Mua hàng & Cung ứng',
+              payAmt,
+              '',
+              paymentMethod,
+              '',
+              '',
+              '',
+              purposeText,
+              todayVN,
+              approverLabel,
+              todayVN,
+              note || 'Giám đốc đã duyệt đơn mua hàng',
+              'pending',
+              'Chờ chi tiền',
+            ]
+          );
+        }
+      } finally {
+        sqliteConn.close();
+      }
+    }
+
+    // 5. Đồng bộ hệ thống Tài chính – Kế toán
     await syncPrismaFinanceToAccountingTables(sqliteDb);
+
+    // 6. Gửi thông báo cho Phòng Mua hàng & Phòng Kế toán
+    await sendCrossDeptNotification({
+      title: `✅ Đơn mua hàng đã được duyệt: ${poCode}`,
+      content: `Giám đốc **${approverLabel}** đã phê duyệt đơn mua hàng **${poCode}** (NCC: ${supplierName}, giá trị **${amt.toLocaleString('vi-VN')} đ**). Bộ phận Mua hàng có thể tiến hành **Đặt hàng**.`,
+      type: 'success',
+      priority: 'high',
+      sourceDept: 'Ban Giám đốc',
+      targetDept: 'purchase',
+      senderName: approverLabel,
+      link: '/purchase/overview',
+      entityType: 'purchase_order',
+      entityId: po.id,
+      allowSelfNotify: true,
+    }).catch(() => null);
+
+    if (createdOrderCode) {
+      await sendCrossDeptNotification({
+        title: `💳 Lệnh chi mới từ đơn mua hàng: ${createdOrderCode}`,
+        content: `Giám đốc **${approverLabel}** đã duyệt đơn mua hàng **${poCode}** (NCC: ${supplierName}). Hệ thống đã tạo lệnh chi **${createdOrderCode}** (**${payAmt.toLocaleString('vi-VN')} đ**) và ghi nhận công nợ phải trả cho bộ phận Kế toán.`,
+        type: 'warning',
+        priority: 'urgent',
+        sourceDept: 'Ban Giám đốc',
+        targetDept: 'finance',
+        senderName: approverLabel,
+        link: '/finance/cashflow',
+        entityType: 'payment_order',
+        entityId: createdOrderId,
+        allowSelfNotify: true,
+      }).catch(() => null);
+    }
   } catch (debtErr) {
     console.warn('[recordPurchaseOrderDebtOnApprove error]:', debtErr.message);
   }
@@ -16815,16 +17064,12 @@ async function handlePurchaseRequestOnApprove(approvalReq, approverName, note) {
         where: { id: prId },
         include: { items: true },
       });
-
-      await syncGiaNhapFromPoItems(prisma, order.items);
     }
     if (!pr && prCode) {
       pr = await prisma.purchaseRequest.findFirst({
         where: { code: prCode },
         include: { items: true },
       });
-
-      await syncGiaNhapFromPoItems(prisma, order.items);
     }
 
     // NẾU CHƯA CÓ TRONG BẢNG PurchaseRequest (do sinh ra từ Tối ưu tồn kho ROP):
@@ -16868,8 +17113,6 @@ async function handlePurchaseRequestOnApprove(approvalReq, approverName, note) {
         },
         include: { items: true },
       });
-
-      await syncGiaNhapFromPoItems(prisma, order.items);
 
       console.log('[handlePurchaseRequestOnApprove] Đã tự động tạo Yêu cầu mua hàng ' + pr.code + ' (ID: ' + pr.id + ') với trạng thái da-duyet cho Bộ phận Mua hàng');
     } else {
@@ -17024,8 +17267,29 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
     }
 
     if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
-      // Khi phê duyệt đơn mua hàng chỉ cập nhật vào công nợ NCC, KHÔNG tự động tạo lệnh chi tiền
-      await recordPurchaseOrderDebtOnApprove(updated);
+      // Khi phê duyệt đơn mua hàng: chuyển sang Đã duyệt, tạo lệnh chi, ghi công nợ NCC/ĐVVC & đồng bộ kế toán
+      await recordPurchaseOrderDebtOnApprove(updated, approverName || updated.approvedById, note);
+    } else if (status === 'rejected' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
+      const rejPo = await prisma.purchaseOrder.findFirst({
+        where: {
+          OR: [
+            ...(updated.entityId ? [{ id: updated.entityId }] : []),
+            ...(updated.entityCode ? [{ code: updated.entityCode }] : []),
+          ],
+        },
+      }).catch(() => null);
+      if (rejPo && rejPo.trangThai === 'pending_approval') {
+        await prisma.purchaseOrder.update({ where: { id: rejPo.id }, data: { trangThai: 'draft' } }).catch(() => null);
+        await prisma.purchaseOrderActivity.create({
+          data: {
+            purchaseOrderId: rejPo.id,
+            loai: 'system',
+            ngay: new Date(),
+            nguoiThucHien: approverName || 'Ban Giám đốc',
+            ketQua: `Ban Giám đốc từ chối duyệt đơn mua hàng${note ? `: ${note}` : '.'}`,
+          },
+        }).catch(() => null);
+      }
     }
 
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {
@@ -17654,8 +17918,6 @@ app.get(['/api/approval-requests/:id/items', '/api/approval-documents/:id/items'
         },
         include: { items: true },
       });
-
-      await syncGiaNhapFromPoItems(prisma, order.items);
       if (po && Array.isArray(po.items) && po.items.length > 0) {
         const enrichedItems = po.items.map((it) => ({
           id: it.id,
@@ -17948,7 +18210,19 @@ app.patch('/api/approval-requests/:id', async (req, res) => {
     });
 
     if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
-      await recordPurchaseOrderDebtOnApprove(updated);
+      await recordPurchaseOrderDebtOnApprove(updated, approvedById || updated.approvedById, note);
+    } else if (status === 'rejected' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
+      const rejPo = await prisma.purchaseOrder.findFirst({
+        where: {
+          OR: [
+            ...(updated.entityId ? [{ id: updated.entityId }] : []),
+            ...(updated.entityCode ? [{ code: updated.entityCode }] : []),
+          ],
+        },
+      }).catch(() => null);
+      if (rejPo && rejPo.trangThai === 'pending_approval') {
+        await prisma.purchaseOrder.update({ where: { id: rejPo.id }, data: { trangThai: 'draft' } }).catch(() => null);
+      }
     }
 
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {
@@ -24349,11 +24623,11 @@ app.get('/api/logistics/reports/xnt', async (req, res) => {
       });
 
       const tonDau = Math.max(0, tonCuoi - nhap + xuat);
-      const giaVon = Math.round(Number(it.giaVon || it.giaNhap) || 0);
-      const thanhTienTonDau = Math.round(tonDau * giaVon);
-      const thanhTienNhap = Math.round(nhap * giaVon);
-      const thanhTienXuat = Math.round(xuat * giaVon);
-      const thanhTienTonCuoi = Math.round(tonCuoi * giaVon);
+      const giaVon = Math.trunc(Number(it.giaVon || it.giaNhap) || 0);
+      const thanhTienTonDau = Math.trunc(tonDau * giaVon);
+      const thanhTienNhap = Math.trunc(nhap * giaVon);
+      const thanhTienXuat = Math.trunc(xuat * giaVon);
+      const thanhTienTonCuoi = Math.trunc(tonCuoi * giaVon);
 
       const viTriStr = relevantStocks
         .map((s) => s.warehouse?.name)
@@ -27069,8 +27343,8 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
                 tenHang: lineName,
                 code: lineCode || `SP-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`,
                 donVi: String(line.donVi || 'Cái').trim(),
-                giaNhap: rawUnitPrice || Math.round(effectiveUnitCost),
-                giaVon: Math.round(effectiveUnitCost),
+                giaNhap: rawUnitPrice || Math.trunc(effectiveUnitCost),
+                giaVon: Math.trunc(effectiveUnitCost),
                 soLuong: 0,
                 brand: 'Seajong',
               },
@@ -27100,7 +27374,7 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
 
         const soLuongTruoc = currentStock ? (currentStock.soLuong || 0) : 0;
         const soLuongSau = soLuongTruoc + qty;
-        const movementUnitCost = effectiveUnitCost > 0 ? Math.round(effectiveUnitCost) : (rawUnitPrice > 0 ? rawUnitPrice : null);
+        const movementUnitCost = effectiveUnitCost > 0 ? Math.trunc(effectiveUnitCost) : (rawUnitPrice > 0 ? rawUnitPrice : null);
 
         // 1. Tạo bản ghi StockMovement
         const mov = await tx.stockMovement.create({
@@ -27155,9 +27429,9 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
         let nextGiaVon = prevCost;
         if (effectiveUnitCost > 0) {
           if (prevQty <= 0 || prevCost <= 0) {
-            nextGiaVon = Math.round(effectiveUnitCost);
+            nextGiaVon = Math.trunc(effectiveUnitCost);
           } else {
-            nextGiaVon = Math.round(((prevQty * prevCost) + (qty * effectiveUnitCost)) / (prevQty + qty));
+            nextGiaVon = Math.trunc(((prevQty * prevCost) + (qty * effectiveUnitCost)) / (prevQty + qty));
           }
         }
 
@@ -27165,6 +27439,7 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
           where: { id: itemId },
           data: {
             soLuong: { increment: qty },
+            ...(rawUnitPrice > 0 ? { giaNhap: rawUnitPrice } : {}),
             ...(effectiveUnitCost > 0 ? { giaVon: nextGiaVon } : {}),
           },
         });
@@ -32084,8 +32359,6 @@ app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, re
         include: { items: true },
       });
 
-      await syncGiaNhapFromPoItems(prisma, order.items);
-
       for (let i = 0; i < group.length; i++) {
         const a = group[i];
         const poItem = order.items[i];
@@ -32385,8 +32658,6 @@ app.post('/api/plan-finance/purchasing', async (req, res) => {
       include: { items: true },
     });
 
-    await syncGiaNhapFromPoItems(prisma, item.items, isReplacementPo);
-
     // Cập nhật tiến độ các mặt hàng gửi bù (Phương án 2) nếu có đính kèm vào đơn PO này
     if (Array.isArray(items) && items.length > 0) {
       const attachedSuppList = items
@@ -32542,6 +32813,8 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
       if (trangThai !== undefined && trangThai !== oldPo.trangThai) {
         const statusLabels = {
           draft: 'Đang tạo đơn',
+          pending_approval: 'Chờ duyệt',
+          approved: 'Đã duyệt',
           ordered: 'Đã đặt hàng',
           received: 'Đã nhận hàng',
           disputed: 'Đang khiếu nại',
@@ -32551,8 +32824,6 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
         };
         const oldLabel = statusLabels[oldPo.trangThai] ?? oldPo.trangThai;
         const newLabel = statusLabels[trangThai] ?? trangThai;
-
-        await syncGiaNhapFromPoItems(tx, po.items, false);
 
       await tx.purchaseOrderActivity.create({
           data: {
@@ -32760,6 +33031,17 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
         })
       );
 
+      const shouldResetToDraft = oldPo.trangThai === 'pending_approval' || oldPo.trangThai === 'approved';
+      if (shouldResetToDraft) {
+        await tx.approvalRequest.deleteMany({
+          where: {
+            entityType: 'purchase_order',
+            status: 'pending',
+            OR: [{ entityId: id }, ...(oldPo.code ? [{ entityCode: oldPo.code }] : [])],
+          },
+        }).catch(() => null);
+      }
+
       const po = await tx.purchaseOrder.update({
         where: { id },
         data: {
@@ -32767,6 +33049,7 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
           ngayNhan: ngayNhan ? new Date(ngayNhan) : null,
           ghiChu: ghiChu || null,
           tongTien,
+          ...(shouldResetToDraft ? { trangThai: 'draft' } : {}),
           items: { create: newItems },
         },
         include: {
@@ -32781,8 +33064,6 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
           },
         },
       });
-
-      await syncGiaNhapFromPoItems(tx, po.items, false);
 
       await tx.purchaseOrderActivity.create({
         data: {

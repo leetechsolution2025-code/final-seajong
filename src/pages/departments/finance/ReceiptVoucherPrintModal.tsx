@@ -37,12 +37,12 @@ const formatNumber = (val: number | string | undefined | null): string => {
   if (val === undefined || val === null || val === '') return '0';
   const num = typeof val === 'number' ? val : Number(String(val).replace(/\D/g, ''));
   if (isNaN(num)) return '0';
-  return Math.round(num).toLocaleString('vi-VN');
+  return Math.trunc(num).toLocaleString('vi-VN');
 };
 
-// Hàm đọc số tiền thành chữ tiếng Việt (giữ nguyên số tiền gốc, không làm tròn 1.000đ)
+// Hàm đọc số tiền thành chữ tiếng Việt (giữ nguyên số tiền gốc, không làm tròn)
 const convertNumberToVietnameseWords = (num: number): string => {
-  const rounded = Math.round(Number(num) || 0);
+  const rounded = Math.trunc(Number(num) || 0);
   if (!rounded || isNaN(rounded) || rounded <= 0) return 'Không đồng chẵn.';
   const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 

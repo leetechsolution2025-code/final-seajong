@@ -53,9 +53,9 @@ export default function UpdatePriceOffcanvas({
       const calculatedPrice =
         marginType === "revenue"
           ? marginPct < 100
-            ? Math.round(initialCost / (1 - marginPct / 100) / 1000) * 1000
+            ? Math.trunc(initialCost / (1 - marginPct / 100))
             : 0
-          : Math.round((initialCost * (1 + marginPct / 100)) / 1000) * 1000;
+          : Math.trunc(initialCost * (1 + marginPct / 100));
 
       setPriceSetup({
         cost: initialCost,
@@ -151,9 +151,9 @@ export default function UpdatePriceOffcanvas({
                 const calculated =
                   priceSetup.marginType === "revenue"
                     ? val < 100
-                      ? Math.round(priceSetup.cost / (1 - val / 100) / 1000) * 1000
+                      ? Math.trunc(priceSetup.cost / (1 - val / 100))
                       : 0
-                    : Math.round((priceSetup.cost * (1 + val / 100)) / 1000) * 1000;
+                    : Math.trunc(priceSetup.cost * (1 + val / 100));
                 setPriceSetup((prev) => ({
                   ...prev,
                   marginPct: val,
@@ -172,9 +172,9 @@ export default function UpdatePriceOffcanvas({
             const calculated =
               newType === "revenue"
                 ? priceSetup.marginPct < 100
-                  ? Math.round(priceSetup.cost / (1 - priceSetup.marginPct / 100) / 1000) * 1000
+                  ? Math.trunc(priceSetup.cost / (1 - priceSetup.marginPct / 100))
                   : 0
-                : Math.round((priceSetup.cost * (1 + priceSetup.marginPct / 100)) / 1000) * 1000;
+                : Math.trunc(priceSetup.cost * (1 + priceSetup.marginPct / 100));
             setPriceSetup((prev) => ({
               ...prev,
               marginType: newType,

@@ -305,7 +305,7 @@ export function isReturnDeductionEntry(entry?: any): boolean {
 export function docSoTien(soTien: number): string {
   if (!Number.isFinite(soTien) || isNaN(soTien) || soTien === 0) return 'Không đồng';
   const isNegative = soTien < 0;
-  const target = Math.round(Math.abs(soTien));
+  const target = Math.trunc(Math.abs(soTien));
   if (target === 0) return 'Không đồng';
   const chuSo = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 
@@ -461,7 +461,7 @@ export interface DebtReconciliationModalProps {
   user?: any;
 }
 
-const formatCurrency = (val: number) => Math.round(Number(val) || 0).toLocaleString('vi-VN');
+const formatCurrency = (val: number) => Math.trunc(Number(val) || 0).toLocaleString('vi-VN');
 
 export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = ({
   open,

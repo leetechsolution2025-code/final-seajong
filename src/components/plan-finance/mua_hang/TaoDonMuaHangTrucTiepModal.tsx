@@ -13,6 +13,7 @@ import { Button } from "@/components/common/Button";
 import { Badge } from "@/components/common/Badge";
 import { SuggestionInput, type SuggestionItem } from "@/components/common/SuggestionInput";
 import { DatePicker } from "@/components/common/DatePicker";
+import { Input } from "@/components/common/Input";
 import { NumberInput } from "@/components/common/NumberInput";
 import { FullWidthTable } from "@/components/common/FullWidthTable";
 
@@ -39,6 +40,7 @@ interface Supplier {
   id: string;
   name: string;
   code: string | null;
+  contactName?: string | null;
   phone?: string | null;
   address?: string | null;
 }
@@ -80,6 +82,9 @@ interface TaoDonMuaHangTrucTiepModalProps {
   initialNgayNhan?: string;
   initialItems?: DirectPoPrefillItem[];
   isReplacementPo?: boolean;
+  isEdit?: boolean;
+  editOrderId?: string;
+  editOrderCode?: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -102,8 +107,11 @@ export function TaoDonMuaHangTrucTiepModal({
   initialNgayNhan,
   initialItems,
   isReplacementPo = false,
+  isEdit = false,
+  editOrderId,
+  editOrderCode,
 }: TaoDonMuaHangTrucTiepModalProps) {
-  const [soDonHang, setSoDonHang] = useState("");
+  const [soDonHang, setSoDonHang] = useState(() => (isEdit && editOrderCode ? editOrderCode : ""));
   const [ngayDat, setNgayDat] = useState(() => new Date().toISOString().slice(0, 10));
   const [ngayNhan, setNgayNhan] = useState(() => initialNgayNhan || "");
   const [ghiChu, setGhiChu] = useState(() => initialGhiChu || "");
@@ -111,6 +119,8 @@ export function TaoDonMuaHangTrucTiepModal({
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState(() => initialSupplierId || "");
   const [supplierInput, setSupplierInput] = useState("");
+  const [nccLienHe, setNccLienHe] = useState("");
+  const [nccSdt, setNccSdt] = useState("");
 
   const [defaultInvItems, setDefaultInvItems] = useState<ItemSuggestion[]>([]);
   const [rowInvItems, setRowInvItems] = useState<Record<string, ItemSuggestion[]>>({});
@@ -155,10 +165,14 @@ export function TaoDonMuaHangTrucTiepModal({
     const d = new Date();
     const dateStr = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
 
-    fetch("/api/plan-finance/purchasing/next-code")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setSoDonHang(data?.nextCode || `DH-${dateStr}-0001`))
-      .catch(() => setSoDonHang(`DH-${dateStr}-0001`));
+    if (isEdit && editOrderCode) {
+      setSoDonHang(editOrderCode);
+    } else {
+      fetch("/api/plan-finance/purchasing/next-code")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => setSoDonHang(data?.nextCode || `DH-${dateStr}-0001`))
+        .catch(() => setSoDonHang(`DH-${dateStr}-0001`));
+    }
 
     fetch("/api/plan-finance/suppliers?trangThai=active&limit=200")
       .then((r) => r.json())
@@ -167,7 +181,11 @@ export function TaoDonMuaHangTrucTiepModal({
         setSuppliers(list);
         if (initialSupplierId) {
           const found = list.find((s) => s.id === initialSupplierId);
-          if (found) setSupplierInput(found.name);
+          if (found) {
+            setSupplierInput(found.name);
+            setNccLienHe(found.contactName || "");
+            setNccSdt(found.phone || "");
+          }
         }
       })
       .catch(() => {});
@@ -349,6 +367,41 @@ export function TaoDonMuaHangTrucTiepModal({
 
     setSaving(true);
     try {
+      const mappedItemsPayload = validLines.map((l) => ({
+        inventoryItemId: l.item?.id ?? null,
+        tenHang: l.item?.tenHang ?? l.itemSearch,
+        donVi: l.item?.donVi ?? null,
+        soLuong: l.soLuong,
+        donGia: isReplacementPo || l.isSupplementary || l.isReplacement ? 0 : l.donGiaDK,
+        thanhTien: isReplacementPo || l.isSupplementary || l.isReplacement ? 0 : l.soLuong * l.donGiaDK,
+        ghiChu: l.ghiChu || null,
+        isSupplementary: Boolean(l.isSupplementary),
+        isReplacement: Boolean(isReplacementPo || l.isReplacement),
+        supplementaryItemId: l.supplementaryItemId || undefined,
+      }));
+
+      if (isEdit && editOrderId) {
+        const res = await fetch(`/api/plan-finance/purchasing/${editOrderId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            supplierId,
+            ngayNhan: ngayNhan || null,
+            ghiChu,
+            items: mappedItemsPayload,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setError(data?.error ?? "Lỗi khi cập nhật đơn hàng, thử lại sau");
+          return;
+        }
+        const updatedOrder = await res.json().catch(() => null);
+        setSuccess(true);
+        onSaved?.(updatedOrder ? { id: updatedOrder.id, code: updatedOrder.code } : { id: editOrderId, code: editOrderCode || soDonHang });
+        return;
+      }
+
       const res = await fetch("/api/plan-finance/purchasing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -362,18 +415,7 @@ export function TaoDonMuaHangTrucTiepModal({
           daThanhToan: 0,
           ghiChu,
           isReplacementPo,
-          items: validLines.map((l) => ({
-            inventoryItemId: l.item?.id ?? null,
-            tenHang: l.item?.tenHang ?? l.itemSearch,
-            donVi: l.item?.donVi ?? null,
-            soLuong: l.soLuong,
-            donGia: isReplacementPo || l.isSupplementary || l.isReplacement ? 0 : l.donGiaDK,
-            thanhTien: isReplacementPo || l.isSupplementary || l.isReplacement ? 0 : l.soLuong * l.donGiaDK,
-            ghiChu: l.ghiChu || null,
-            isSupplementary: Boolean(l.isSupplementary),
-            isReplacement: Boolean(isReplacementPo || l.isReplacement),
-            supplementaryItemId: l.supplementaryItemId || undefined,
-          })),
+          items: mappedItemsPayload,
         }),
       });
 
@@ -384,6 +426,50 @@ export function TaoDonMuaHangTrucTiepModal({
       }
 
       const createdOrder = await res.json().catch(() => null);
+
+      // Gửi yêu cầu phê duyệt lên Ban Giám đốc (trừ đơn bù hàng 0đ tự đặt)
+      if (!isReplacementPo && createdOrder?.id) {
+        const poCode = createdOrder.code || soDonHang;
+        const supName = selectedSupplier?.name || supplierInput || "Nhà cung cấp";
+        const approvalRes = await fetch("/api/approval-requests", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            entityType: "purchase_order",
+            entityId: createdOrder.id,
+            entityCode: poCode,
+            entityTitle: `Đơn mua hàng ${poCode} - ${supName}`,
+            department: "Phòng Mua hàng & Cung ứng",
+            amount: tongTien,
+            priority: "high",
+            reason: `Trình Giám đốc phê duyệt đơn mua hàng ${poCode} cho nhà cung cấp ${supName}`,
+            metadata: {
+              supplierId,
+              supplierName: supName,
+              nccLienHe,
+              nccSdt,
+              ngayDat,
+              ngayNhan: ngayNhan || null,
+              tongCong: tongTien,
+              ghiChu,
+              items: validLines.map((l) => ({
+                inventoryItemId: l.item?.id ?? null,
+                tenHang: l.item?.tenHang ?? l.itemSearch,
+                donVi: l.item?.donVi ?? null,
+                soLuong: l.soLuong,
+                donGia: l.isSupplementary || l.isReplacement ? 0 : l.donGiaDK,
+                thanhTien: l.isSupplementary || l.isReplacement ? 0 : l.soLuong * l.donGiaDK,
+              })),
+            },
+          }),
+        });
+        if (!approvalRes.ok) {
+          const errData = await approvalRes.json().catch(() => ({}));
+          setError(errData?.error ?? "Đã tạo đơn nhưng gửi trình duyệt thất bại");
+          return;
+        }
+      }
+
       setSuccess(true);
       onSaved?.(createdOrder ? { id: createdOrder.id, code: createdOrder.code } : undefined);
     } catch {
@@ -442,7 +528,11 @@ export function TaoDonMuaHangTrucTiepModal({
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <h2 style={{ margin: 0, fontWeight: 700, fontSize: "1rem", color: "#0f172a" }}>
-                {isReplacementPo ? "Tạo đơn bù hàng lỗi (0 ₫)" : "Tạo đơn mua hàng trực tiếp"}
+                {isEdit
+                  ? "Cập nhật đơn mua hàng"
+                  : isReplacementPo
+                    ? "Tạo đơn bù hàng lỗi (0 ₫)"
+                    : "Tạo đơn mua hàng trực tiếp"}
               </h2>
               <Badge variant={isReplacementPo ? "warning" : "info"}>{soDonHang || "Đang tạo mã..."}</Badge>
             </div>
@@ -469,7 +559,7 @@ export function TaoDonMuaHangTrucTiepModal({
               disabled={saving}
               onClick={handleSave}
             >
-              {isReplacementPo ? "Tạo đơn bù hàng lỗi" : "Tạo đơn & Trình duyệt"}
+              {isEdit ? "Lưu cập nhật" : isReplacementPo ? "Tạo đơn bù hàng lỗi" : "Tạo đơn & Trình duyệt"}
             </Button>
           )}
           <Button variant="ghost" size="icon" onClick={onClose} disabled={saving} aria-label="Đóng" title="Đóng">
@@ -505,16 +595,38 @@ export function TaoDonMuaHangTrucTiepModal({
               value={supplierInput}
               onChange={(val) => {
                 setSupplierInput(val);
-                if (!val.trim()) setSupplierId("");
+                if (!val.trim()) {
+                  setSupplierId("");
+                  setNccLienHe("");
+                  setNccSdt("");
+                }
               }}
               onSelectSuggestion={(item) => {
                 setSupplierId(item.id || "");
                 setSupplierInput(item.label || item.value);
+                const foundSup = suppliers.find((s) => s.id === item.id);
+                setNccLienHe(foundSup?.contactName || "");
+                setNccSdt(foundSup?.phone || "");
               }}
               suggestions={supplierSuggestions}
               placeholder="Gõ tên hoặc mã nhà cung cấp..."
               emptyMessage="Không tìm thấy nhà cung cấp phù hợp"
             />
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <Input
+                label="Người liên hệ"
+                value={nccLienHe}
+                onChange={(e) => setNccLienHe(e.target.value)}
+                placeholder="Người liên hệ..."
+              />
+              <Input
+                label="Số điện thoại"
+                value={nccSdt}
+                onChange={(e) => setNccSdt(e.target.value)}
+                placeholder="Số điện thoại..."
+              />
+            </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <DatePicker label="Ngày đặt" value={ngayDat} onChange={(val) => setNgayDat(val)} />
