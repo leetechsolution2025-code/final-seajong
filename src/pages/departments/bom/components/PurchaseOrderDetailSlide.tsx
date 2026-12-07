@@ -44,34 +44,16 @@ export const PurchaseOrderDetailSlide: React.FC<PurchaseOrderDetailSlideProps> =
   document,
   onUpdateDocument,
 }) => {
-  if (!isOpen) return null;
-
-  const meta = document.metadata || {};
+  const meta = document?.metadata || {};
   const rawItems: any[] = Array.isArray(meta.items) ? meta.items : [];
 
-  const isProduction =
-    String(document.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' ||
-    document.docType === 'technical' ||
-    String(document.code || '').startsWith('LSX-') ||
-    String(document.title || '').includes('Lệnh sản xuất');
-
-  const isPurchaseRequest =
-    String(document.entityType || '').toUpperCase() === 'PURCHASE_REQUEST' ||
-    String(document.code || '').startsWith('PR-') ||
-    String(document.title || '').includes('mua hàng');
-
-  const titleText = isProduction
-    ? 'Điều chỉnh số lượng sản xuất & lắp ráp'
-    : isPurchaseRequest
-    ? 'Điều chỉnh số lượng mua ngoài'
-    : 'Chi tiết & Điều chỉnh đơn hàng';
-
-  // Khởi tạo state danh sách hàng hoá
+  // Khởi tạo state danh sách hàng hoá (luôn đặt hook trước mọi return sớm)
   const [items, setItems] = useState<any[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (rawItems.length > 0) {
       const initialList = rawItems.map((it) => {
         const q = Number(it.soLuong ?? it.targetQty ?? it.quantity ?? 1);
@@ -89,7 +71,7 @@ export const PurchaseOrderDetailSlide: React.FC<PurchaseOrderDetailSlideProps> =
         };
       });
       setItems(initialList);
-    } else if (document.id) {
+    } else if (document?.id) {
       // Tự động tải danh mục mặt hàng từ CSDL nếu chưa có sẵn trong metadata
       fetch(`/api/approval-requests/${document.id}/items`)
         .then((res) => (res.ok ? res.json() : null))
@@ -116,7 +98,26 @@ export const PurchaseOrderDetailSlide: React.FC<PurchaseOrderDetailSlideProps> =
         })
         .catch(() => {});
     }
-  }, [document.id, rawItems.length]);
+  }, [isOpen, document?.id, rawItems.length]);
+
+  if (!isOpen) return null;
+
+  const isProduction =
+    String(document?.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' ||
+    document?.docType === 'technical' ||
+    String(document?.code || '').startsWith('LSX-') ||
+    String(document?.title || '').includes('Lệnh sản xuất');
+
+  const isPurchaseRequest =
+    String(document?.entityType || '').toUpperCase() === 'PURCHASE_REQUEST' ||
+    String(document?.code || '').startsWith('PR-') ||
+    String(document?.title || '').includes('mua hàng');
+
+  const titleText = isProduction
+    ? 'Điều chỉnh số lượng sản xuất & lắp ráp'
+    : isPurchaseRequest
+    ? 'Điều chỉnh số lượng mua ngoài'
+    : 'Chi tiết & Điều chỉnh đơn hàng';
 
   // Xử lý thay đổi số lượng trực tiếp
   const handleQtyChange = (index: number, newQty: number) => {

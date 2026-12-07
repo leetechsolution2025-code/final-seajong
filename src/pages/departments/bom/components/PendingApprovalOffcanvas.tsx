@@ -53,6 +53,7 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
   const [unreadCount, setUnreadCount] = useState(0);
   const [approveDeposit, setApproveDeposit] = useState(true);
   const [approvedAmountStr, setApprovedAmountStr] = useState<string>('');
+  const [showPayrollModal, setShowPayrollModal] = useState(false);
   const [currentDoc, setCurrentDoc] = useState<ApprovalDocument | null>(document);
 
   useEffect(() => {
@@ -91,7 +92,6 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
   const doc = activeDoc || document;
   if (!doc) return null;
 
-  const [showPayrollModal, setShowPayrollModal] = useState(false);
   const isPayrollDoc =
     String(doc.entityType || '').toLowerCase() === 'payroll' ||
     String(doc.code || '').startsWith('BL-');
