@@ -19,6 +19,7 @@ import {
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { PayrollReviewModal } from '../departments/finance/PayrollReviewModal';
 
 export interface NotificationItem {
   id: string;
@@ -33,6 +34,8 @@ export interface NotificationItem {
   priority?: string;
   priorityLevel?: string;
   link?: string;
+  entityType?: string | null;
+  entityId?: string | null;
   createdAt?: string;
   slipType?: 'ATTENDANCE_SLIP' | 'PAYSLIP' | null;
   slipData?: any;
@@ -63,6 +66,11 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
   const [activeSlide, setActiveSlide] = useState<1 | 2>(1);
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
   const [confirmingSlip, setConfirmingSlip] = useState<boolean>(false);
+  const [payrollReviewTarget, setPayrollReviewTarget] = useState<{
+    month: number;
+    year: number;
+    mode: 'accounting' | 'director';
+  } | null>(null);
 
   const handleConfirmSlip = async (item: NotificationItem) => {
     if (!item.slipType || item.isSlipConfirmed || confirmingSlip) return;
@@ -237,6 +245,17 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
 
   const handleOpenDetail = (item: NotificationItem) => {
     markAsRead(item.id);
+    if ((item.entityType === 'hr_payroll_review' || item.entityType === 'payroll') && item.entityId) {
+      const mMatch = String(item.entityId).match(/(\d{4})[-]?(\d{2})/);
+      if (mMatch) {
+        setPayrollReviewTarget({
+          year: parseInt(mMatch[1], 10),
+          month: parseInt(mMatch[2], 10),
+          mode: item.entityType === 'payroll' ? 'director' : 'accounting',
+        });
+        return;
+      }
+    }
     setSelectedNotif(item);
     setActiveSlide(2);
   };
@@ -790,6 +809,28 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                           </div>
                         )}
 
+                        {(selectedNotif.entityType === 'hr_payroll_review' || selectedNotif.entityType === 'payroll') && selectedNotif.entityId && (
+                          <div className="pt-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const mMatch = String(selectedNotif.entityId).match(/(\d{4})[-]?(\d{2})/);
+                                if (mMatch) {
+                                  setPayrollReviewTarget({
+                                    year: parseInt(mMatch[1], 10),
+                                    month: parseInt(mMatch[2], 10),
+                                    mode: selectedNotif.entityType === 'payroll' ? 'director' : 'accounting',
+                                  });
+                                }
+                              }}
+                              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+                            >
+                              <span>Xem chi tiết & Duyệt bảng lương</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+
                         {/* Nút hành động trực tiếp xem chứng từ (nếu có liên kết) */}
                         {selectedNotif.link && (
                           <div className="pt-2">
@@ -888,6 +929,19 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
           setIsConfirmClearAllOpen(false);
         }}
         onCancel={() => setIsConfirmClearAllOpen(false)}
+      />
+
+      {/* MODAL FULLSCREEN KIỂM TRA & DUYỆT BẢNG LƯƠNG (KẾ TOÁN / GIÁM ĐỐC) */}
+      <PayrollReviewModal
+        isOpen={!!payrollReviewTarget}
+        month={payrollReviewTarget?.month || new Date().getMonth() + 1}
+        year={payrollReviewTarget?.year || new Date().getFullYear()}
+        mode={payrollReviewTarget?.mode || 'accounting'}
+        onClose={() => setPayrollReviewTarget(null)}
+        onActionSuccess={() => {
+          fetchNotifications();
+          window.dispatchEvent(new CustomEvent('attendance-updated'));
+        }}
       />
     </>
   );

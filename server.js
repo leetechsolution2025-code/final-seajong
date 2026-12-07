@@ -17266,6 +17266,24 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
       });
     }
 
+    if (String(updated.entityType || '').toLowerCase() === 'payroll') {
+      const mMatch = String(updated.entityCode || updated.entityId || '').match(/(\d{4})[-]?(\d{2})/);
+      if (mMatch) {
+        const pMonth = parseInt(mMatch[2], 10);
+        const pYear = parseInt(mMatch[1], 10);
+        if (status === 'approved') {
+          await approvePayrollAndCreatePaymentOrder(
+            pMonth,
+            pYear,
+            approverName || updated.approvedById,
+            note
+          );
+        } else if (status === 'rejected') {
+          await upsertMonthPayrollRecords(pMonth, pYear, 'Kế toán đã duyệt');
+        }
+      }
+    }
+
     if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
       // Khi phê duyệt đơn mua hàng: chuyển sang Đã duyệt, tạo lệnh chi, ghi công nợ NCC/ĐVVC & đồng bộ kế toán
       await recordPurchaseOrderDebtOnApprove(updated, approverName || updated.approvedById, note);
@@ -18208,6 +18226,18 @@ app.patch('/api/approval-requests/:id', async (req, res) => {
         comments: { orderBy: { createdAt: 'asc' } },
       },
     });
+
+    if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'payroll') {
+      const mMatch = String(updated.entityCode || updated.entityId || '').match(/(\d{4})[-]?(\d{2})/);
+      if (mMatch) {
+        await approvePayrollAndCreatePaymentOrder(
+          parseInt(mMatch[2], 10),
+          parseInt(mMatch[1], 10),
+          approvedById || updated.approvedById,
+          note
+        );
+      }
+    }
 
     if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'purchase_order') {
       await recordPurchaseOrderDebtOnApprove(updated, approvedById || updated.approvedById, note);
@@ -23367,6 +23397,8 @@ app.get('/api/notifications', async (req, res) => {
         priority: priorityLabel,
         priorityLevel: rawPriority,
         link,
+        entityType: meta.entityType || null,
+        entityId: meta.entityId || null,
         slipType,
         slipData: meta.slipData || null,
         employeeId: slipEmpId || null,
@@ -35285,6 +35317,14 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
     };
   });
 
+  const isAccountingPending =
+    payrollRecords.length > 0
+      ? payrollRecords.some((p) => p.trangThai === 'Chờ kế toán duyệt')
+      : false;
+  const isAccountingRejected =
+    payrollRecords.length > 0
+      ? payrollRecords.some((p) => p.trangThai === 'Kế toán từ chối')
+      : false;
   const isAccountingApproved =
     payrollRecords.length > 0
       ? payrollRecords.some((p) =>
@@ -35311,6 +35351,8 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
 
   return {
     departments: departmentList,
+    isAccountingPending,
+    isAccountingRejected,
     isAccountingApproved,
     isDirectorSubmitted,
     isDirectorApproved,
@@ -35697,13 +35739,175 @@ app.post('/api/hr/payroll/calculate', async (req, res) => {
   }
 });
 
+async function getMonthPayrollTotals(month, year) {
+  const m = parseInt(month, 10) || new Date().getMonth() + 1;
+  const y = parseInt(year, 10) || new Date().getFullYear();
+  const rows = await prisma.payroll.findMany({ where: { thang: m, nam: y } });
+  const totalNet = rows.reduce((s, r) => s + Math.trunc(Number(r.luongThucNhan) || 0), 0);
+  return { m, y, mm: String(m).padStart(2, '0'), count: rows.length, totalNet };
+}
+
+async function approvePayrollAndCreatePaymentOrder(month, year, approverName, note) {
+  const count = await upsertMonthPayrollRecords(month, year, 'Đã duyệt');
+  const { m, y, mm, totalNet } = await getMonthPayrollTotals(month, year);
+  const blCode = `BL-${y}-${mm}`;
+  const approverLabel = approverName || 'Ban Giám đốc';
+  let createdOrderCode = null;
+  let createdOrderId = null;
+
+  if (totalNet > 0) {
+    const dbPath = path.join(__dirname, 'prisma', 'dev.db');
+    const sqliteConn = new sqlite3.Database(dbPath);
+    const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteConn.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
+    const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteConn.run(sql, params, (e) => (e ? reject(e) : resolve())));
+    try {
+      const existing = await dbGet(
+        `SELECT id, order_code FROM payment_orders WHERE ref_type = 'payroll' AND ref_code = ?`,
+        [blCode]
+      );
+      if (!existing) {
+        const now = new Date();
+        const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        const rand3 = String(Math.floor(100 + Math.random() * 900));
+        createdOrderId = `PO-PR-${y}${mm}-${Date.now().toString().slice(-4)}`;
+        createdOrderCode = `LC-${datePrefix}-${rand3}`;
+        const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        await dbRun(
+          `INSERT INTO payment_orders (
+            id, order_code, ref_type, ref_id, ref_code, title,
+            beneficiary_name, beneficiary_code, department,
+            amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+            purpose, due_date, approved_by, approved_date, approval_note,
+            status, status_label, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [
+            createdOrderId,
+            createdOrderCode,
+            'payroll',
+            blCode,
+            blCode,
+            `Chi lương tháng ${mm}/${y} (${count} nhân sự)`,
+            `Cán bộ nhân viên Seajong (${count} người)`,
+            'NV',
+            'Phòng Hành chính – Nhân sự',
+            Math.trunc(totalNet),
+            '',
+            'bank_transfer',
+            '',
+            '',
+            '',
+            `Thanh toán lương tháng ${mm}/${y} theo bảng lương đã duyệt`,
+            todayVN,
+            approverLabel,
+            todayVN,
+            note || `Giám đốc đã duyệt bảng lương tháng ${mm}/${y}`,
+            'pending',
+            'Chờ chi tiền',
+          ]
+        );
+      }
+    } finally {
+      sqliteConn.close();
+    }
+  }
+
+  await syncPrismaFinanceToAccountingTables(sqliteDb).catch(() => null);
+
+  if (createdOrderCode) {
+    await sendCrossDeptNotification({
+      title: `💳 Lệnh chi lương tháng ${mm}/${y}: ${createdOrderCode}`,
+      content: `Giám đốc **${approverLabel}** đã duyệt bảng lương tháng **${mm}/${y}** (${count} nhân sự). Hệ thống đã tạo lệnh chi **${createdOrderCode}** với tổng thực lĩnh **${Math.trunc(totalNet).toLocaleString('vi-VN')} đ** chuyển bộ phận Kế toán giải ngân.`,
+      type: 'warning',
+      priority: 'urgent',
+      sourceDept: 'Ban Giám đốc',
+      targetDept: 'finance',
+      senderName: approverLabel,
+      link: '/finance/cashflow',
+      entityType: 'payment_order',
+      entityId: createdOrderId,
+      allowSelfNotify: true,
+    }).catch(() => null);
+  }
+
+  await sendCrossDeptNotification({
+    title: `✅ Giám đốc đã duyệt bảng lương tháng ${mm}/${y}`,
+    content: `Giám đốc **${approverLabel}** đã phê duyệt bảng lương tháng **${mm}/${y}**. Phòng Nhân sự có thể tiến hành phát hành phiếu lương cho nhân viên.`,
+    type: 'success',
+    priority: 'high',
+    sourceDept: 'Ban Giám đốc',
+    targetDept: 'hr',
+    senderName: approverLabel,
+    link: '/hr/attendance-payroll',
+    allowSelfNotify: true,
+  }).catch(() => null);
+
+  return { count, totalNet, createdOrderCode };
+}
+
 app.post('/api/hr/payroll/send-accounting', async (req, res) => {
   try {
     const { month, year } = req.body || {};
-    const count = await upsertMonthPayrollRecords(month, year, 'Kế toán đã duyệt');
+    const count = await upsertMonthPayrollRecords(month, year, 'Chờ kế toán duyệt');
+    const { y, mm, totalNet } = await getMonthPayrollTotals(month, year);
+    const { senderId, senderName } = await resolveSenderForHrSlip(req);
+
+    await sendCrossDeptNotification({
+      title: `📊 Yêu cầu duyệt bảng lương tháng ${mm}/${y}`,
+      content: `**${senderName}** (Phòng Hành chính – Nhân sự) vừa chuyển bảng lương tháng **${mm}/${y}** (${count} nhân sự, tổng thực lĩnh: **${totalNet.toLocaleString('vi-VN')} đ**) sang bộ phận Kế toán để kiểm tra và phê duyệt.`,
+      type: 'warning',
+      priority: 'urgent',
+      sourceDept: 'Hành chính - Nhân sự',
+      targetDept: 'finance',
+      senderUserId: senderId,
+      senderName,
+      link: '/hr/attendance-payroll',
+      entityType: 'hr_payroll_review',
+      entityId: `${y}-${mm}`,
+      allowSelfNotify: true,
+    });
+
     res.json({
       success: true,
-      message: `Đã chuyển bảng lương tháng ${month}/${year} (${count} nhân viên) tới phòng Kế toán!`,
+      message: `Đã chuyển bảng lương tháng ${mm}/${y} (${count} nhân sự) tới phòng Kế toán chờ duyệt!`,
+      count,
+      totalNet,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/hr/payroll/accounting-decision', async (req, res) => {
+  try {
+    const { month, year, decision, note } = req.body || {};
+    const isApprove = decision === 'approve';
+    const nextStatus = isApprove ? 'Kế toán đã duyệt' : 'Kế toán từ chối';
+    const count = await upsertMonthPayrollRecords(month, year, nextStatus);
+    const { y, mm, totalNet } = await getMonthPayrollTotals(month, year);
+    const { senderId, senderName } = await resolveSenderForHrSlip(req);
+
+    await sendCrossDeptNotification({
+      title: isApprove
+        ? `✅ Kế toán đã duyệt bảng lương tháng ${mm}/${y}`
+        : `❌ Kế toán từ chối bảng lương tháng ${mm}/${y}`,
+      content: isApprove
+        ? `**${senderName}** (Phòng Tài chính – Kế toán) đã kiểm tra và duyệt bảng lương tháng **${mm}/${y}** (${count} nhân sự, tổng thực lĩnh: **${totalNet.toLocaleString('vi-VN')} đ**). Nhân sự có thể bấm **Trình duyệt** lên Ban Giám đốc.`
+        : `**${senderName}** (Phòng Tài chính – Kế toán) đã từ chối bảng lương tháng **${mm}/${y}**${note ? `.\nLý do: ${note}` : '.'}`,
+      type: isApprove ? 'success' : 'urgent',
+      priority: 'high',
+      sourceDept: 'Tài chính - Kế toán',
+      targetDept: 'hr',
+      senderUserId: senderId,
+      senderName,
+      link: '/hr/attendance-payroll',
+      allowSelfNotify: true,
+    });
+
+    res.json({
+      success: true,
+      message: isApprove
+        ? `Kế toán đã duyệt bảng lương tháng ${mm}/${y}!`
+        : `Đã từ chối bảng lương tháng ${mm}/${y} và gửi lại Nhân sự.`,
       count,
     });
   } catch (err) {
@@ -35714,10 +35918,72 @@ app.post('/api/hr/payroll/send-accounting', async (req, res) => {
 app.post('/api/hr/payroll/send-director', async (req, res) => {
   try {
     const { month, year } = req.body || {};
-    const count = await upsertMonthPayrollRecords(month, year, 'Chờ Giám đốc duyệt');
+    const m = parseInt(month, 10) || new Date().getMonth() + 1;
+    const y = parseInt(year, 10) || new Date().getFullYear();
+    const mm = String(m).padStart(2, '0');
+    const existingRows = await prisma.payroll.findMany({ where: { thang: m, nam: y } });
+    const hasAccountingApproved = existingRows.some((p) =>
+      ['Kế toán đã duyệt', 'Chờ Giám đốc duyệt', 'Giám đốc đã duyệt', 'Đã duyệt'].includes(p.trangThai)
+    );
+    if (!hasAccountingApproved) {
+      return res.status(400).json({
+        error: 'Kế toán chưa duyệt bảng lương này. Chỉ có thể trình Giám đốc sau khi Kế toán đồng ý duyệt.',
+      });
+    }
+
+    const count = await upsertMonthPayrollRecords(m, y, 'Chờ Giám đốc duyệt');
+    const { totalNet } = await getMonthPayrollTotals(m, y);
+    const { senderId, senderName } = await resolveSenderForHrSlip(req);
+    const blCode = `BL-${y}-${mm}`;
+
+    const existingReq = await prisma.approvalRequest.findFirst({
+      where: { entityType: 'payroll', entityCode: blCode, status: 'pending' },
+    }).catch(() => null);
+    if (!existingReq) {
+      await prisma.approvalRequest.create({
+        data: {
+          entityType: 'payroll',
+          entityId: blCode,
+          entityCode: blCode,
+          entityTitle: `Phê duyệt bảng lương tháng ${mm}/${y} (${count} nhân sự)`,
+          department: 'Phòng Hành chính – Nhân sự',
+          requestedById: senderId || 'cmra9to1p00048oq7p8si6x1j',
+          requestedByName: senderName || 'Phòng Nhân sự',
+          priority: 'high',
+          status: 'pending',
+          note: `Bảng lương tháng ${mm}/${y} đã được Kế toán kiểm tra và duyệt. Tổng thực lĩnh: ${totalNet.toLocaleString('vi-VN')} đ.`,
+          metadata: JSON.stringify({
+            month: m,
+            year: y,
+            count,
+            totalAmount: totalNet,
+            soTien: totalNet,
+            amount: totalNet,
+            loaiText: 'Phê duyệt bảng lương tháng',
+            proposer: senderName || 'Phòng Nhân sự',
+          }),
+        },
+      }).catch(() => null);
+    }
+
+    await sendCrossDeptNotification({
+      title: `📑 Trình duyệt bảng lương tháng ${mm}/${y}`,
+      content: `**${senderName}** đã trình Ban Giám đốc phê duyệt bảng lương tháng **${mm}/${y}** (${count} nhân sự, tổng thực lĩnh: **${totalNet.toLocaleString('vi-VN')} đ**, đã qua Kế toán duyệt).`,
+      type: 'warning',
+      priority: 'urgent',
+      sourceDept: 'Hành chính - Nhân sự',
+      targetDept: 'board',
+      senderUserId: senderId,
+      senderName,
+      link: '/board/approvals',
+      entityType: 'payroll',
+      entityId: blCode,
+      allowSelfNotify: true,
+    });
+
     res.json({
       success: true,
-      message: `Đã trình Ban Giám đốc phê duyệt bảng lương tháng ${month}/${year}!`,
+      message: `Đã trình Ban Giám đốc phê duyệt bảng lương tháng ${mm}/${y}!`,
       count,
     });
   } catch (err) {
@@ -35728,11 +35994,13 @@ app.post('/api/hr/payroll/send-director', async (req, res) => {
 app.post('/api/hr/payroll/approve-director', async (req, res) => {
   try {
     const { month, year } = req.body || {};
-    const count = await upsertMonthPayrollRecords(month, year, 'Đã duyệt');
+    const { senderName } = await resolveSenderForHrSlip(req);
+    const result = await approvePayrollAndCreatePaymentOrder(month, year, senderName || 'Ban Giám đốc', '');
     res.json({
       success: true,
-      message: `Ban Giám đốc đã phê duyệt bảng lương tháng ${month}/${year}!`,
-      count,
+      message: `Ban Giám đốc đã phê duyệt bảng lương tháng ${month}/${year}${result.createdOrderCode ? ` và tạo lệnh chi ${result.createdOrderCode}` : ''}!`,
+      count: result.count,
+      paymentOrderCode: result.createdOrderCode,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

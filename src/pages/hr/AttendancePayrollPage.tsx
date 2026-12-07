@@ -349,6 +349,8 @@ export const AttendancePayrollPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
+  const [isAccountingPending, setIsAccountingPending] = useState(false);
+  const [isAccountingRejected, setIsAccountingRejected] = useState(false);
   const [isAccountingApproved, setIsAccountingApproved] = useState(false);
   const [isDirectorSubmitted, setIsDirectorSubmitted] = useState(false);
   const [isDirectorApproved, setIsDirectorApproved] = useState(false);
@@ -595,6 +597,8 @@ export const AttendancePayrollPage: React.FC = () => {
         }));
         setData(enrichedDepts);
         if (result.stats) setStats(result.stats);
+        setIsAccountingPending(Boolean(result.isAccountingPending));
+        setIsAccountingRejected(Boolean(result.isAccountingRejected));
         setIsAccountingApproved(Boolean(result.isAccountingApproved));
         setIsDirectorSubmitted(Boolean(result.isDirectorSubmitted));
         setIsDirectorApproved(Boolean(result.isDirectorApproved));
@@ -754,34 +758,19 @@ export const AttendancePayrollPage: React.FC = () => {
   };
 
   const handleSendToDirector = () => {
-    if (isDirectorApproved) return;
-    if (isDirectorSubmitted && isDirectorUser) {
-      setConfirmModal({
-        open: true,
-        title: 'Xác nhận phê duyệt bảng lương',
-        message: `Bạn có chắc chắn muốn phê duyệt bảng lương tháng ${month}/${year} với vai trò Ban Giám đốc? Sau khi duyệt, trạng thái bảng lương sẽ chuyển thành "Đã duyệt".`,
-        confirmLabel: 'Phê duyệt ngay',
-        variant: 'success',
-        action: () =>
-          runConfirmedPost(
-            '/api/hr/payroll/approve-director',
-            'Đã phê duyệt bảng lương thành công!',
-          ),
-      });
-    } else {
-      setConfirmModal({
-        open: true,
-        title: 'Xác nhận trình Ban Giám đốc phê duyệt bảng lương',
-        message: `Bạn có chắc chắn muốn trình bảng lương tháng ${month}/${year} lên Ban Giám đốc phê duyệt?`,
-        confirmLabel: 'Trình duyệt ngay',
-        variant: 'primary',
-        action: () =>
-          runConfirmedPost(
-            '/api/hr/payroll/send-director',
-            'Đã trình Ban Giám đốc phê duyệt bảng lương!',
-          ),
-      });
-    }
+    if (isDirectorApproved || isDirectorSubmitted) return;
+    setConfirmModal({
+      open: true,
+      title: 'Xác nhận trình Ban Giám đốc phê duyệt bảng lương',
+      message: `Bạn có chắc chắn muốn trình bảng lương tháng ${month}/${year} lên Ban Giám đốc phê duyệt?`,
+      confirmLabel: 'Trình duyệt ngay',
+      variant: 'primary',
+      action: () =>
+        runConfirmedPost(
+          '/api/hr/payroll/send-director',
+          'Đã trình Ban Giám đốc phê duyệt bảng lương!',
+        ),
+    });
   };
 
   const handlePublishPayroll = () => {
@@ -843,8 +832,18 @@ export const AttendancePayrollPage: React.FC = () => {
         ? 'Chờ BGĐ'
         : isAccountingApproved
         ? 'Kế toán duyệt'
+        : isAccountingPending
+        ? 'Chờ KT duyệt'
+        : isAccountingRejected
+        ? 'KT từ chối'
         : 'Bản nháp',
-      badgeVariant: isDirectorApproved ? 'success' : isDirectorSubmitted ? 'warning' : 'brand',
+      badgeVariant: isDirectorApproved
+        ? 'success'
+        : isDirectorSubmitted || isAccountingPending
+        ? 'warning'
+        : isAccountingRejected
+        ? 'danger'
+        : 'brand',
       color: '#2563eb',
     },
     {
@@ -989,37 +988,47 @@ export const AttendancePayrollPage: React.FC = () => {
                   <span className="recruitment-btn-label hidden md:inline">Tính lương</span>
                 </Button>
                 <Button
-                  variant={isAccountingApproved ? 'secondary' : 'primary'}
+                  variant={isAccountingApproved || isAccountingPending ? 'secondary' : 'primary'}
                   size="sm"
                   onClick={handleSendToAccounting}
-                  disabled={loading || isAccountingApproved}
+                  disabled={loading || isAccountingApproved || isAccountingPending}
                   leftIcon={<SendFill size={13} />}
-                  title={isAccountingApproved ? 'Đã chuyển KT' : 'Chuyển kế toán'}
+                  title={
+                    isAccountingApproved
+                      ? 'Kế toán đã duyệt'
+                      : isAccountingPending
+                      ? 'Đang chờ Kế toán duyệt'
+                      : 'Chuyển kế toán'
+                  }
                   style={{ fontWeight: 700 }}
                 >
                   <span className="recruitment-btn-label hidden md:inline">
-                    {isAccountingApproved ? 'Đã chuyển KT' : 'Chuyển kế toán'}
+                    {isAccountingApproved
+                      ? 'KT đã duyệt'
+                      : isAccountingPending
+                      ? 'Chờ KT duyệt'
+                      : 'Chuyển kế toán'}
                   </span>
                 </Button>
                 <Button
                   variant={
-                    isDirectorApproved || (isDirectorSubmitted && isDirectorUser)
+                    isDirectorApproved
                       ? 'success'
+                      : isDirectorSubmitted
+                      ? 'secondary'
                       : 'primary'
                   }
                   size="sm"
                   disabled={
                     loading ||
                     !isAccountingApproved ||
-                    (isDirectorApproved && !isDirectorUser) ||
-                    (isDirectorSubmitted && !isDirectorUser)
+                    isDirectorApproved ||
+                    isDirectorSubmitted
                   }
                   onClick={handleSendToDirector}
                   leftIcon={
                     isDirectorApproved ? (
                       <CheckCircleFill size={14} />
-                    ) : isDirectorSubmitted && isDirectorUser ? (
-                      <Check2Circle size={15} />
                     ) : isDirectorSubmitted ? (
                       <ClockHistory size={14} />
                     ) : (
@@ -1029,10 +1038,8 @@ export const AttendancePayrollPage: React.FC = () => {
                   title={
                     isDirectorApproved
                       ? 'Đã duyệt'
-                      : isDirectorSubmitted && isDirectorUser
-                      ? 'Duyệt bảng lương'
                       : isDirectorSubmitted
-                      ? 'Đã trình BGĐ'
+                      ? 'Đã trình duyệt (Chờ GĐ phê duyệt tại Trung tâm phê duyệt)'
                       : 'Trình duyệt'
                   }
                   style={{ fontWeight: 700 }}
@@ -1040,10 +1047,8 @@ export const AttendancePayrollPage: React.FC = () => {
                   <span className="recruitment-btn-label hidden md:inline">
                     {isDirectorApproved
                       ? 'Đã duyệt'
-                      : isDirectorSubmitted && isDirectorUser
-                      ? 'Duyệt bảng lương'
                       : isDirectorSubmitted
-                      ? 'Đã trình BGĐ'
+                      ? 'Đã trình duyệt'
                       : 'Trình duyệt'}
                   </span>
                 </Button>

@@ -5409,13 +5409,24 @@ router.delete('/api/finance/payment-orders/:id', (req, res) => {
 // 5. API Thông báo dòng tiền (Cashflow notices) cho trang Tổng quan Phòng tài chính (Hình 2)
 // CHỈ HIỂN THỊ CÁC NỘI DUNG ĐÃ ĐƯỢC GIÁM ĐỐC PHÊ DUYỆT, ĐỢI CHI TIỀN (Lệnh chi đã duyệt & Công nợ chưa thu đủ)
 router.get('/api/finance/cashflow-notices', (req, res) => {
+  const parseTs = (val) => {
+    if (!val) return 0;
+    if (typeof val === 'number') return val;
+    const str = String(val).trim();
+    const dmy = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (dmy) return new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00`).getTime() || 0;
+    const t = new Date(str.includes(' ') && !str.includes('T') ? str.replace(' ', 'T') : str).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+
   db.all(
-    "SELECT * FROM payment_orders WHERE status != 'completed' AND status != 'cancelled' AND status != 'rejected' AND (approved_by IS NOT NULL AND approved_by != '') AND status != 'submitted_director' AND status != 'pending_director' AND (ref_type IS NULL OR ref_type NOT IN ('procurement', 'purchase_order_deposit')) ORDER BY CASE WHEN ref_type IN ('payable_payment', 'advance_supplier', 'advance_payment', 'advance') THEN 0 ELSE 1 END, created_at DESC, rowid DESC",
+    "SELECT * FROM payment_orders WHERE status != 'completed' AND status != 'cancelled' AND status != 'rejected' AND (approved_by IS NOT NULL AND approved_by != '') AND status != 'submitted_director' AND status != 'pending_director' AND (ref_type IS NULL OR ref_type NOT IN ('procurement', 'purchase_order_deposit')) ORDER BY created_at DESC, rowid DESC",
     [],
     (poErr, poRows) => {
       const notices = [];
 
       (poRows || []).forEach((r) => {
+        const ts = parseTs(r.created_at) || parseTs(r.updated_at) || parseTs(r.approved_date) || parseTs(r.due_date);
         notices.push({
           id: r.id,
           type: 'outflow', // Lệnh chi tiền
@@ -5425,6 +5436,8 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
           amount: `-${Number(r.amount || 0).toLocaleString('vi-VN')} đ`,
           rawAmount: Number(r.amount || 0),
           dueDate: r.due_date || r.approved_date || 'Ngay khi duyệt',
+          createdAt: r.created_at || r.updated_at || null,
+          _sortTs: ts,
           status: r.status_label || 'Chờ chi tiền',
           statusVariant: r.status === 'submitted_director' ? 'warning' : 'danger',
           paymentOrder: {
@@ -5457,7 +5470,7 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
 
       // Lấy các khoản công nợ phải thu CHƯA THU ĐỦ (remaining_amount > 0 và status != 'completed')
       db.all(
-        "SELECT * FROM debt_receivables WHERE remaining_amount > 0 AND status != 'completed' ORDER BY due_date ASC LIMIT 10",
+        "SELECT * FROM debt_receivables WHERE remaining_amount > 0 AND status != 'completed' ORDER BY COALESCE(updated_at, created_at) DESC, id DESC LIMIT 20",
         [],
         (drErr, drRows) => {
           (drRows || []).forEach((r) => {
@@ -5466,6 +5479,7 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
               parsedEntries = r.entries_json ? JSON.parse(r.entries_json) : [];
             } catch {}
 
+            const ts = parseTs(r.updated_at) || parseTs(r.created_at) || parseTs(r.due_date);
             notices.push({
               id: `rec-${r.id}`,
               receivableId: r.id,
@@ -5482,6 +5496,8 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
               amount: `+${Number(r.remaining_amount || 0).toLocaleString('vi-VN')} đ`,
               rawAmount: Number(r.remaining_amount || 0),
               dueDate: r.due_date || 'Theo hợp đồng',
+              createdAt: r.updated_at || r.created_at || null,
+              _sortTs: ts,
               status: 'Chờ thu nợ',
               statusVariant: 'info',
               entries: parsedEntries,
@@ -5489,6 +5505,7 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
             });
           });
 
+          notices.sort((a, b) => (b._sortTs || 0) - (a._sortTs || 0));
           res.json(notices);
         }
       );

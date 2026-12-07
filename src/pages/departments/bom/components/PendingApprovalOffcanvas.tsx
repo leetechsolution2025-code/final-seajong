@@ -26,6 +26,7 @@ import { DocumentChatSlide } from './DocumentChatSlide';
 import { PurchaseOrderDetailSlide } from './PurchaseOrderDetailSlide';
 import { documentChatService } from '../services/documentChatService';
 import { openAttachmentInNewTab } from '../services/documentViewer';
+import { PayrollReviewModal } from '../../../../components/departments/finance/PayrollReviewModal';
 
 export interface PendingApprovalOffcanvasProps {
   isOpen: boolean;
@@ -89,6 +90,14 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
   if (!isOpen || (!document && !activeDoc)) return null;
   const doc = activeDoc || document;
   if (!doc) return null;
+
+  const [showPayrollModal, setShowPayrollModal] = useState(false);
+  const isPayrollDoc =
+    String(doc.entityType || '').toLowerCase() === 'payroll' ||
+    String(doc.code || '').startsWith('BL-');
+  const payrollMatch = String(doc.code || '').match(/(\d{4})[-]?(\d{2})/);
+  const payrollYear = payrollMatch ? parseInt(payrollMatch[1], 10) : new Date().getFullYear();
+  const payrollMonth = payrollMatch ? parseInt(payrollMatch[2], 10) : new Date().getMonth() + 1;
 
   const isPurchaseOrder =
     String(doc.entityType || '').toLowerCase() === 'purchase_order' ||
@@ -210,6 +219,21 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
         ) : undefined
       }
     >
+      {isPayrollDoc && (
+        <PayrollReviewModal
+          isOpen={showPayrollModal}
+          month={payrollMonth}
+          year={payrollYear}
+          mode="director"
+          approvalDocId={doc.id}
+          onClose={() => setShowPayrollModal(false)}
+          onActionSuccess={() => {
+            setShowPayrollModal(false);
+            onClose();
+            window.dispatchEvent(new CustomEvent('seajong_notifications_updated'));
+          }}
+        />
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' }}>
         {/* Header Card của tờ trình */}
         <div
@@ -508,6 +532,19 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
           >
             {doc.content}
           </div>
+          {isPayrollDoc && (
+            <div style={{ marginTop: '10px' }}>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<CashStack size={14} />}
+                onClick={() => setShowPayrollModal(true)}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                Xem chi tiết bảng lương
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Tệp đính kèm văn bản */}

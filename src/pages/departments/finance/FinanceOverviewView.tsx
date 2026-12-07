@@ -24,6 +24,7 @@ import { useFinanceRealtimeSync, notifyFinanceUpdated } from '../../../services/
 import { PaymentOrderOffcanvas } from './PaymentOrderOffcanvas';
 import { ReceiptOrderOffcanvas } from './ReceiptOrderOffcanvas';
 import { Button } from '../../../components/common/Button';
+import { SmartNewBadge, useNewBadgeManager } from '../../../components/common/NewBadge';
 
 export interface FinanceOverviewViewProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
@@ -216,10 +217,13 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<CashflowNotice | null>(null);
   const [isExecuting, setIsExecuting] = useState<boolean>(false);
+  const noticeBadgeManager = useNewBadgeManager({
+    storageKey: 'seajong_cashflow_notices_read_ids',
+  });
 
-  // Chỉ hiển thị các nội dung đã được giám đốc phê duyệt, đợi chi tiền (và công nợ chưa thu đủ)
+  // Chỉ hiển thị các nội dung đã được giám đốc phê duyệt, đợi chi tiền (và công nợ chưa thu đủ), sắp xếp từ mới đến cũ
   const activeNotices = useMemo(() => {
-    return cashflowNotices.filter((n) => {
+    const filtered = cashflowNotices.filter((n) => {
       if (n.status === 'completed' || n.paymentOrder?.status === 'completed' || n.status === 'Đã chi tiền') return false;
       if (n.type === 'outflow') {
         const po = n.paymentOrder;
@@ -233,6 +237,21 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
       }
       return true;
     });
+    const parseSortTs = (it: any) => {
+      if (Number(it._sortTs) > 0) return Number(it._sortTs);
+      if (it.createdAt) {
+        const s = String(it.createdAt).trim();
+        const t = new Date(s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s).getTime();
+        if (Number.isFinite(t) && t > 0) return t;
+      }
+      const dmy = String(it.dueDate || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (dmy) {
+        const t = new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00`).getTime();
+        if (Number.isFinite(t)) return t;
+      }
+      return 0;
+    };
+    return [...filtered].sort((a: any, b: any) => parseSortTs(b) - parseSortTs(a));
   }, [cashflowNotices]);
 
   const loadRealStats = (
@@ -1561,7 +1580,10 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
                 return (
                   <div
                     key={item.id}
-                    onClick={() => setSelectedNotice(item)}
+                    onClick={() => {
+                      noticeBadgeManager.markAsRead(item.id);
+                      setSelectedNotice(item);
+                    }}
                     title={item.type === 'outflow' ? 'Nhấn để xem chi tiết Lệnh chi tiền và thực hiện giải ngân' : 'Nhấn để xác nhận thu nợ và lập phiếu thu'}
                     style={{
                       display: 'flex',
@@ -1606,16 +1628,28 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div
                           style={{
-                            fontSize: '0.78125rem',
-                            fontWeight: 700,
-                            color: 'var(--text-primary)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            minWidth: 0,
                           }}
-                          title={item.title}
                         >
-                          {item.title}
+                          <div
+                            style={{
+                              fontSize: '0.78125rem',
+                              fontWeight: 700,
+                              color: 'var(--text-primary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              flex: 1,
+                              minWidth: 0,
+                            }}
+                            title={item.title}
+                          >
+                            {item.title}
+                          </div>
+                          <SmartNewBadge id={item.id} manager={noticeBadgeManager} size="sm" />
                         </div>
                         <div
                           style={{

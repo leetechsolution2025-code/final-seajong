@@ -28,7 +28,8 @@ const isViteSqliteReconnectError = (err: any) => {
     msg.includes('disk I/O error') ||
     msg.includes('5898') ||
     msg.includes('QueryError') ||
-    msg.includes('ConnectorError')
+    msg.includes('ConnectorError') ||
+    msg.includes('Response from the Engine was empty')
   )
 }
 const vitePrisma: PrismaClient = new Proxy({} as any, {

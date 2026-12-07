@@ -1673,14 +1673,16 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     const preservedOrders = await dbAll(
       db,
       `SELECT * FROM payment_orders
-       WHERE ref_type IN ('payable_payment', 'advance_supplier', 'purchase_order_deposit', 'advance_payment', 'advance')
+       WHERE ref_type IN ('payable_payment', 'advance_supplier', 'purchase_order_deposit', 'purchase_order_payment', 'advance_payment', 'advance', 'payroll')
           OR ref_code LIKE 'YCCHI-%'
           OR ref_code LIKE 'YCU-%'
+          OR ref_code LIKE 'BL-%'
           OR order_code LIKE 'YCCHI-%'
           OR order_code LIKE 'YCU-%'
           OR id LIKE 'PO-17%'
           OR id LIKE 'PO-LC-%'
-          OR id LIKE 'PO-ADV-%'`
+          OR id LIKE 'PO-ADV-%'
+          OR id LIKE 'PO-PR-%'`
     );
     const existingAdvanceRows = await dbAll(db, 'SELECT * FROM advance_payments');
     const existingAdvanceByCode = new Map();
