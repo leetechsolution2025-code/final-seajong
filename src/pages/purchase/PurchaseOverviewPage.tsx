@@ -1714,6 +1714,9 @@ function PurchaseOrderDetailOffcanvas({
   const [shippingFee, setShippingFee] = useState<number>(0);
   const [shippingDepot, setShippingDepot] = useState('');
   const [carrierDebt, setCarrierDebt] = useState<number>(0);
+  const [packageCount, setPackageCount] = useState<string>('');
+  const [weightKg, setWeightKg] = useState<string>('');
+  const [volumeM3, setVolumeM3] = useState<string>('');
   const [showCarrierDropdown, setShowCarrierDropdown] = useState(false);
   const carrierDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -1755,6 +1758,9 @@ function PurchaseOrderDetailOffcanvas({
           setCarrierSearch(cName);
           setShippingFee(Number(d.shippingFee) || 0);
           setShippingDepot(d.shippingDepot ?? d.carrier?.address ?? '');
+          setPackageCount(d.packageCount ? String(d.packageCount) : '');
+          setWeightKg(d.weightKg ? String(d.weightKg) : '');
+          setVolumeM3(d.volumeM3 ? String(d.volumeM3) : '');
 
           // Tra cứu công nợ thực tế từ debt_payables để luôn đồng bộ 100% với Sổ kế toán
           const carrPayable = Array.isArray(payables)
@@ -1807,9 +1813,13 @@ function PurchaseOrderDetailOffcanvas({
     newFee: number,
     newDepot: string,
     newDebt: number,
-    newName: string
+    newName: string,
+    extra?: { packageCount?: string; weightKg?: string; volumeM3?: string }
   ) => {
     if (!isOrdered) return;
+    const pkgVal = extra?.packageCount !== undefined ? extra.packageCount : packageCount;
+    const wtVal = extra?.weightKg !== undefined ? extra.weightKg : weightKg;
+    const volVal = extra?.volumeM3 !== undefined ? extra.volumeM3 : volumeM3;
     try {
       const res = await fetch(`/api/plan-finance/purchasing/${order.id}`, {
         method: 'PATCH',
@@ -1820,6 +1830,9 @@ function PurchaseOrderDetailOffcanvas({
           shippingFee: newFee,
           shippingDepot: newDepot,
           carrierDebt: newDebt,
+          packageCount: parseInt(pkgVal, 10) || 0,
+          weightKg: parseFloat(wtVal) || 0,
+          volumeM3: parseFloat(volVal) || 0,
         }),
       });
       if (res.ok) {
@@ -1845,6 +1858,9 @@ function PurchaseOrderDetailOffcanvas({
           shippingFee: shippingFee,
           shippingDepot: shippingDepot,
           carrierDebt: carrierDebt,
+          packageCount: parseInt(packageCount, 10) || 0,
+          weightKg: parseFloat(weightKg) || 0,
+          volumeM3: parseFloat(volumeM3) || 0,
         }),
       });
       if (res.ok) {
@@ -2233,6 +2249,73 @@ function PurchaseOrderDetailOffcanvas({
                 placeholder="Nhập bến bãi giao nhận..."
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none disabled:opacity-60"
               />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Số kiện
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  disabled={!isOrdered}
+                  value={packageCount}
+                  onChange={(e) => setPackageCount(e.target.value)}
+                  onBlur={() =>
+                    saveShippingInfo(carrierId, shippingFee, shippingDepot, carrierDebt, carrierSearch)
+                  }
+                  placeholder="0"
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold text-right rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Khối lượng
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    disabled={!isOrdered}
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(e.target.value)}
+                    onBlur={() =>
+                      saveShippingInfo(carrierId, shippingFee, shippingDepot, carrierDebt, carrierSearch)
+                    }
+                    placeholder="0"
+                    className="w-full pl-2.5 pr-7 py-1.5 text-xs font-semibold text-right rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none disabled:opacity-60"
+                  />
+                  <span className="absolute right-2.5 text-[11px] font-semibold text-slate-400 pointer-events-none">
+                    kg
+                  </span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Thể tích
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    disabled={!isOrdered}
+                    value={volumeM3}
+                    onChange={(e) => setVolumeM3(e.target.value)}
+                    onBlur={() =>
+                      saveShippingInfo(carrierId, shippingFee, shippingDepot, carrierDebt, carrierSearch)
+                    }
+                    placeholder="0"
+                    className="w-full pl-2.5 pr-7 py-1.5 text-xs font-semibold text-right rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none disabled:opacity-60"
+                  />
+                  <span className="absolute right-2 text-[11px] font-semibold text-slate-400 pointer-events-none">
+                    m3
+                  </span>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">

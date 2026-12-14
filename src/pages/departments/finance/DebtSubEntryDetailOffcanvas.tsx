@@ -420,19 +420,27 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
           parentCode: parent.code,
           entryId: entry.id,
           receiptCode: receiptCode,
+          debtType: isRec ? 'receivable' : 'payable',
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) {
-        onShowToast?.('error', 'Lỗi xóa phiếu thu', data?.error || 'Không thể xóa phiếu thu này');
+        onShowToast?.(
+          'error',
+          isReconciliationVoucher ? 'Lỗi xóa chứng từ đối soát' : 'Lỗi xóa phiếu thu',
+          data?.error || (isReconciliationVoucher ? 'Không thể xóa chứng từ đối soát này' : 'Không thể xóa phiếu thu này')
+        );
         return;
       }
 
       setConfirmDeleteOpen(false);
       onShowToast?.(
         'success',
-        'Đã xóa phiếu thu',
-        data.message || `Đã xóa phiếu thu ${receiptCode} và chuẩn hóa bộ máy kế toán thành công`
+        isReconciliationVoucher ? 'Đã xóa chứng từ đối soát' : 'Đã xóa phiếu thu',
+        data.message ||
+          (isReconciliationVoucher
+            ? `Đã xóa chứng từ đối soát ${receiptCode} và cập nhật lại công nợ thành công`
+            : `Đã xóa phiếu thu ${receiptCode} và chuẩn hóa bộ máy kế toán thành công`)
       );
       window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
       onReconcileSuccess?.(data.updatedParent || null, 0, receiptCode);
@@ -471,7 +479,7 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
               <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isDeleting}>
                 Đóng
               </Button>
-              {isReceiptVoucher && !isReconciling && (
+              {(isReceiptVoucher || isReconciliationVoucher) && !isReconciling && (
                 <Button
                   type="button"
                   variant="danger"
@@ -1132,13 +1140,26 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
     <ConfirmDialog
       isOpen={confirmDeleteOpen}
       variant="danger"
-      title="Xác nhận xóa phiếu thu"
+      title={isReconciliationVoucher ? 'Xác nhận xóa chứng từ đối soát' : 'Xác nhận xóa phiếu thu'}
       message={
         <div>
-          Bạn có chắc chắn muốn xóa phiếu thu <strong>{entry.code || 'này'}</strong> (Số tiền: <strong>{formatNumberGroup(origAmount || paidAmount)} đ</strong>)?
-          <div style={{ marginTop: '6px', fontSize: '0.8125rem', color: '#64748b' }}>
-            Hệ thống sẽ hoàn tác khoản tiền này, cập nhật lại số dư công nợ khách hàng và tự động chuẩn hóa Sổ cái kế toán để đảm bảo tính cân đối.
-          </div>
+          {isReconciliationVoucher ? (
+            <>
+              Bạn có chắc chắn muốn xóa chứng từ đối soát <strong>{entry.code || 'này'}</strong> (Số tiền:{' '}
+              <strong>{formatNumberGroup(Math.abs(paidAmount || origAmount))} đ</strong>)?
+              <div style={{ marginTop: '6px', fontSize: '0.8125rem', color: '#64748b' }}>
+                Hệ thống sẽ hoàn tác khoản đối soát này, cập nhật lại số dư công nợ và chuẩn hóa Sổ cái kế toán.
+              </div>
+            </>
+          ) : (
+            <>
+              Bạn có chắc chắn muốn xóa phiếu thu <strong>{entry.code || 'này'}</strong> (Số tiền:{' '}
+              <strong>{formatNumberGroup(origAmount || paidAmount)} đ</strong>)?
+              <div style={{ marginTop: '6px', fontSize: '0.8125rem', color: '#64748b' }}>
+                Hệ thống sẽ hoàn tác khoản tiền này, cập nhật lại số dư công nợ khách hàng và tự động chuẩn hóa Sổ cái kế toán để đảm bảo tính cân đối.
+              </div>
+            </>
+          )}
         </div>
       }
       confirmText="Xác nhận xoá"

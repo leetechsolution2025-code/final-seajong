@@ -707,6 +707,44 @@ model SaleOrderItem {
   @@index([seajongProductId])
 }
 
+model ProductionOrder {
+  id                   String                @id @default(cuid())
+  code                 String?               @unique
+  ngayDat              DateTime?
+  ngayGiao             DateTime?
+  ngayHoanThanhSanXuat DateTime?
+  ngayYeuCauQC         DateTime?
+  trangThai            String                @default("pending")
+  trangThaiKho         String                @default("in_stock")
+  ghiChu               String?
+  nguoiPhuTrach        String?
+  orderSource          String?               @default("system")
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  items                ProductionOrderItem[]
+  logisticsTickets     LogisticsTicket[]
+
+  @@index([trangThai])
+}
+
+model ProductionOrderItem {
+  id                String          @id @default(cuid())
+  productionOrderId String
+  inventoryItemId   String?
+  donViTinh         String?         @default("Bộ")
+  tenHang           String
+  soLuong           Float           @default(1)
+  dinhMucId         String?
+  ghiChu            String?
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  inventoryItem     InventoryItem?  @relation(fields: [inventoryItemId], references: [id])
+  dinhMuc           DinhMuc?        @relation(fields: [dinhMucId], references: [id])
+
+  @@index([productionOrderId])
+  @@index([inventoryItemId])
+  @@index([dinhMucId])
+}
+
 model ProductionIncident {
   id        String    @id @default(cuid())
   orderId   String
@@ -772,6 +810,9 @@ model PurchaseOrder {
   shippingFee       Float?                  @default(0)
   shippingDepot     String?
   carrierDebt       Float?                  @default(0)
+  packageCount      Int?                    @default(0)
+  weightKg          Float?                  @default(0)
+  volumeM3          Float?                  @default(0)
   ngayDat           DateTime?
   ngayNhan          DateTime?
   trangThai         String                  @default("draft")
@@ -982,6 +1023,7 @@ model InventoryItem {
   retailInvoiceItems   RetailInvoiceItem[]
   movements            StockMovement[]
   saleOrderItems       SaleOrderItem[]
+  productionOrderItems ProductionOrderItem[]
   qualityInspections   QualityInspection[]
   dinhMucVatTus        DinhMucVatTu[]
 
@@ -1002,6 +1044,7 @@ model DinhMuc {
   inventoryItemId String?
   inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
   purchaseOrderItems PurchaseOrderItem[]
+  productionOrderItems ProductionOrderItem[]
 
   @@index([code])
   @@index([inventoryItemId])
@@ -3155,9 +3198,11 @@ model LogisticsTicket {
   status LogisticsTicketStatus @default(PENDING)
 
   // Relations to source documents
-  saleOrderId    String?
-  saleOrder      SaleOrder?    @relation(fields: [saleOrderId], references: [id], onDelete: Cascade)
-  defectRecordId String?
+  saleOrderId       String?
+  saleOrder         SaleOrder?       @relation(fields: [saleOrderId], references: [id], onDelete: Cascade)
+  productionOrderId String?
+  productionOrder   ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  defectRecordId    String?
   defectRecord   DefectRecord? @relation(fields: [defectRecordId], references: [id], onDelete: SetNull)
   // productionPlanId String? // Có thể thêm Lệnh sản xuất sau
 
@@ -3174,6 +3219,7 @@ model LogisticsTicket {
   @@index([type])
   @@index([status])
   @@index([saleOrderId])
+  @@index([productionOrderId])
   @@index([defectRecordId])
   @@index([assignedToId])
 }
@@ -3363,6 +3409,7 @@ model LogisticsShipment {
   orderAmount     Float      @default(0)
   packageCount    Int        @default(1)
   weightKg        Float      @default(0)
+  volumeM3        Float      @default(0)
   status          String     @default("waiting_pickup") // "waiting_pickup" | "in_transit" | "delivered" | "returned"
   note            String?
   shippedAt       DateTime?

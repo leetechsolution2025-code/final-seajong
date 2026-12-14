@@ -1386,6 +1386,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
 
   // Modal Offcanvas them/sua
   const [isOffcanvasOpen, setIsOffcanvasOpen] = useState(false);
+  const [isSavingOffcanvas, setIsSavingOffcanvas] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [formPartnerType, setFormPartnerType] = useState<'supplier' | 'transporter'>('supplier');
   const [formCustomerId, setFormCustomerId] = useState('');
@@ -2903,6 +2904,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
 
   // Lưu thông tin từ Offcanvas tạo mới/chỉnh sửa
   const handleSaveOffcanvas = async () => {
+    if (isSavingOffcanvas) return;
+    setIsSavingOffcanvas(true);
     const amountNum = Number(formAmount.replace(/\D/g, '')) || 0;
     try {
       if (currentStep === 1) {
@@ -3121,6 +3124,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
       }
     } catch (err) {
       console.error('Error saving offcanvas data:', err);
+    } finally {
+      setIsSavingOffcanvas(false);
     }
 
     setIsOffcanvasOpen(false);
@@ -3216,7 +3221,10 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
               variant="primary"
               size="sm"
               leftIcon={<Plus size={16} />}
+              disabled={currentStep === 2}
+              title={currentStep === 2 ? 'Công nợ phải trả được đồng bộ tự động từ hệ thống' : undefined}
               onClick={() => {
+                if (currentStep === 2) return;
                 setEditingItem(null);
                 setIsOffcanvasOpen(true);
               }}
@@ -5804,6 +5812,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
         width="400px"
         confirmText={editingItem ? 'Lưu thay đổi' : currentStep === 4 ? 'Lập phiếu chi' : 'Tạo mới'}
         cancelText="Huỷ"
+        isSubmitting={isSavingOffcanvas}
         onConfirm={handleSaveOffcanvas}
         onCancel={() => setIsOffcanvasOpen(false)}
         footerLeft={

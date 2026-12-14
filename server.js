@@ -28,6 +28,7 @@ import {
 import { syncPersonalRequestAdvanceToFinance } from './services/advanceAccountingSyncService.js';
 import { syncTasksAutoCompletion } from './server/taskAutoCompletionService.js';
 import { calculateCustomerPreviousDebt } from './server/customerDebtHelper.js';
+import { ensureAndMigrateProductionOrders } from './server/productionOrderMigration.js';
 
 dotenv.config();
 
@@ -47,6 +48,10 @@ async function configurePrismaSqlitePragmas(client) {
     await client.$queryRawUnsafe('PRAGMA busy_timeout = 30000;');
     await client.$executeRawUnsafe('PRAGMA synchronous = FULL;');
     await client.$executeRawUnsafe('ALTER TABLE "SaleOrder" ADD COLUMN "previousDebtSnapshot" REAL;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "packageCount" INTEGER DEFAULT 0;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "weightKg" REAL DEFAULT 0;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "volumeM3" REAL DEFAULT 0;').catch(() => {});
+    await ensureAndMigrateProductionOrders(client);
   } catch (e) {
     console.warn('⚠️ Không thể cấu hình SQLite PRAGMA cho Prisma:', e?.message);
   }
@@ -11984,6 +11989,19 @@ app.get('/api/logistics/overview-orders', async (req, res) => {
               }
             }
           },
+          productionOrder: {
+            select: {
+              id: true, code: true, trangThai: true, trangThaiKho: true, ngayGiao: true, ghiChu: true,
+              logisticsTickets: { select: { id: true, type: true } },
+              items: {
+                select: {
+                  inventoryItemId: true,
+                  dinhMucId: true,
+                  ghiChu: true
+                }
+              }
+            }
+          },
           defectRecord: {
             select: { id: true, code: true }
           },
@@ -12236,19 +12254,20 @@ app.get('/api/logistics/overview-orders', async (req, res) => {
         typeLabel: t.type === 'BATCH_PACKING' ? 'Gom hàng & đóng gói' : (t.type === 'WARRANTY_MATERIAL' || t.defectRecord ? 'Cấp phát linh kiện thay thế' : 'Xuất kho sản xuất'),
         customer: t.saleOrder?.customer?.name ?? null,
         customerAddress: t.saleOrder?.customer?.address ?? null,
-        ghiChu: t.saleOrder?.ghiChu ?? (t.defectRecord ? `Yêu cầu vật tư cho lỗi ${t.defectRecord.code}` : null),
+        ghiChu: t.saleOrder?.ghiChu ?? t.productionOrder?.ghiChu ?? (t.defectRecord ? `Yêu cầu vật tư cho lỗi ${t.defectRecord.code}` : null),
         tongTien: null,
         trangThai: t.status,
         isAssigned: assignedOrderIds.has(t.id) || Boolean(t.assignedToId),
         assigneeName: t.assignedTo?.fullName || assignedOrderAssignees.get(t.id) || null,
         ticketType: t.type,
         defectRecordId: t.defectRecordId || t.defectRecord?.id || null,
-        saleOrderId: t.saleOrder?.id,
-        saleOrderCode: t.saleOrder?.code || (t.defectRecord ? t.defectRecord.code : null),
-        saleOrderTrangThai: t.saleOrder?.trangThai,
-        saleOrderTrangThaiKho: t.saleOrder?.trangThaiKho,
+        saleOrderId: t.saleOrder?.id || t.productionOrder?.id,
+        saleOrderCode: t.saleOrder?.code || t.productionOrder?.code || (t.defectRecord ? t.defectRecord.code : null),
+        saleOrderTrangThai: t.saleOrder?.trangThai || t.productionOrder?.trangThai,
+        saleOrderTrangThaiKho: t.saleOrder?.trangThaiKho || t.productionOrder?.trangThaiKho,
         hasProduction: Boolean(
           t.type === 'MATERIAL_PICKING' ||
+          t.productionOrder ||
           t.saleOrder?.trangThai === 'in_production' ||
           (t.saleOrder?.logisticsTickets && t.saleOrder.logisticsTickets.some(lt => lt.type === 'MATERIAL_PICKING')) ||
           (t.saleOrder?.trangThaiKho === 'out_of_stock' && t.saleOrder?.saleOrderItems?.some(soi =>
@@ -12258,8 +12277,9 @@ app.get('/api/logistics/overview-orders', async (req, res) => {
         requestedDate: t.type === 'BATCH_PACKING' ? (t.saleOrder?.ngayGiao ?? t.createdAt) : t.createdAt,
         items: (t.items || []).map(it => {
           let bomCode = null;
-          if (t.saleOrder?.saleOrderItems) {
-            const soItem = t.saleOrder.saleOrderItems.find(soi => soi.inventoryItemId === it.inventoryItemId);
+          const refItems = t.saleOrder?.saleOrderItems || t.productionOrder?.items;
+          if (refItems) {
+            const soItem = refItems.find(soi => soi.inventoryItemId === it.inventoryItemId);
             if (soItem && soItem.ghiChu) {
               try {
                 const parsed = JSON.parse(soItem.ghiChu);
@@ -14430,6 +14450,7 @@ async function ensureLogisticsShipmentTable() {
       "orderAmount" REAL NOT NULL DEFAULT 0,
       "packageCount" INTEGER NOT NULL DEFAULT 1,
       "weightKg" REAL NOT NULL DEFAULT 0,
+      "volumeM3" REAL NOT NULL DEFAULT 0,
       "status" TEXT NOT NULL DEFAULT 'waiting_pickup',
       "note" TEXT,
       "shippedAt" DATETIME,
@@ -14449,6 +14470,9 @@ async function ensureLogisticsShipmentTable() {
   await prisma.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS "LogisticsShipment_status_idx" ON "LogisticsShipment"("status")`
   );
+  await prisma
+    .$executeRawUnsafe(`ALTER TABLE "LogisticsShipment" ADD COLUMN "volumeM3" REAL NOT NULL DEFAULT 0`)
+    .catch(() => {});
 }
 
 app.get('/api/logistics/shipments', async (req, res) => {
@@ -14507,6 +14531,7 @@ app.get('/api/logistics/shipments', async (req, res) => {
         orderAmount: Number(linkedOrder?.tongTien ?? r.orderAmount ?? 0),
         packageCount: Number(r.packageCount || 1),
         weightKg: Number(r.weightKg || 0),
+        volumeM3: Number(r.volumeM3 || 0),
         status: r.status || 'waiting_pickup',
         note: r.note || '',
         shippedAt: toIsoStringSafe(r.shippedAt),
@@ -14645,9 +14670,9 @@ app.post('/api/logistics/shipments', async (req, res) => {
         "carrierId", "carrierName", "serviceType",
         "driverName", "driverPhone", "licensePlate",
         "shippingFee", "codAmount", "orderAmount",
-        "packageCount", "weightKg", "status", "note",
+        "packageCount", "weightKg", "volumeM3", "status", "note",
         "shippedAt", "deliveredAt", "createdAt", "updatedAt"
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       trackingCode,
       isByOrder,
@@ -14667,6 +14692,7 @@ app.post('/api/logistics/shipments', async (req, res) => {
       Number(b.orderAmount) || 0,
       Math.max(1, Number(b.packageCount) || 1),
       Number(b.weightKg) || 0,
+      Number(b.volumeM3) || 0,
       status,
       b.note || '',
       shippedAt,
@@ -14750,6 +14776,7 @@ app.patch('/api/logistics/shipments/:id', async (req, res) => {
            "codAmount" = ?,
            "packageCount" = ?,
            "weightKg" = ?,
+           "volumeM3" = ?,
            "status" = ?,
            "note" = ?,
            "shippedAt" = ?,
@@ -14779,6 +14806,7 @@ app.patch('/api/logistics/shipments/:id', async (req, res) => {
         ? Math.max(1, Number(b.packageCount) || 1)
         : existing.packageCount,
       b.weightKg !== undefined ? Number(b.weightKg) || 0 : existing.weightKg,
+      b.volumeM3 !== undefined ? Number(b.volumeM3) || 0 : (existing.volumeM3 || 0),
       nextStatus,
       b.note !== undefined ? b.note : existing.note,
       shippedAt,
@@ -15366,37 +15394,70 @@ app.get('/api/production/dashboard/recent-orders', async (req, res) => {
     const includeId = req.query.includeId ? String(req.query.includeId).trim() : '';
     const codeToInclude = includeId ? includeId.replace(/^LSX-/, 'DBH-') : '';
 
-    const orders = await prisma.saleOrder.findMany({
-      where: includeId ? {
-        OR: [
-          {
-            keToanDuyet: 'approved',
-            OR: [
-              { trangThai: 'in_production' },
-              { trangThai: 'pending' },
-              { ngayHoanThanhSanXuat: { not: null } }
-            ]
-          },
-          { code: codeToInclude },
-          { code: includeId },
-          { id: includeId }
-        ]
-      } : {
-        keToanDuyet: 'approved',
-        OR: [
-          { trangThai: 'in_production' },
-          { trangThai: 'pending' },
-          { ngayHoanThanhSanXuat: { not: null } }
-        ]
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 300,
-      include: {
-        customer: { select: { name: true, address: true } },
-        logisticsTickets: { select: { id: true, code: true, type: true, status: true } },
-        saleOrderItems: { include: { inventoryItem: true } }
-      }
-    });
+    const [saleOrdersList, prodOrdersList] = await Promise.all([
+      prisma.saleOrder.findMany({
+        where: includeId ? {
+          OR: [
+            {
+              keToanDuyet: 'approved',
+              OR: [
+                { trangThai: 'in_production' },
+                { trangThai: 'pending' },
+                { ngayHoanThanhSanXuat: { not: null } }
+              ]
+            },
+            { code: codeToInclude },
+            { code: includeId },
+            { id: includeId }
+          ]
+        } : {
+          keToanDuyet: 'approved',
+          OR: [
+            { trangThai: 'in_production' },
+            { trangThai: 'pending' },
+            { ngayHoanThanhSanXuat: { not: null } }
+          ]
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 300,
+        include: {
+          customer: { select: { name: true, address: true } },
+          logisticsTickets: { select: { id: true, code: true, type: true, status: true } },
+          saleOrderItems: { include: { inventoryItem: true } }
+        }
+      }),
+      prisma.productionOrder.findMany({
+        where: includeId ? {
+          OR: [
+            { trangThai: { in: ['in_production', 'pending', 'qc_checking', 'completed'] } },
+            { ngayHoanThanhSanXuat: { not: null } },
+            { code: includeId },
+            { id: includeId }
+          ]
+        } : {
+          OR: [
+            { trangThai: { in: ['in_production', 'pending', 'qc_checking', 'completed'] } },
+            { ngayHoanThanhSanXuat: { not: null } }
+          ]
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 300,
+        include: {
+          logisticsTickets: { select: { id: true, code: true, type: true, status: true } },
+          items: { include: { inventoryItem: true } }
+        }
+      }),
+    ]);
+
+    const orders = [
+      ...prodOrdersList.map((po) => ({
+        ...po,
+        customer: null,
+        saleOrderItems: po.items || [],
+        isInternalProduction: true,
+      })),
+      ...saleOrdersList,
+    ].sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
 
     let result = await Promise.all(orders.map(async (order) => {
       let materialTicket = (order.logisticsTickets || []).find(t => t.type === 'MATERIAL_PICKING' || t.code?.startsWith('MP-') || t.code?.startsWith('CP-')) || null;
@@ -15406,7 +15467,8 @@ app.get('/api/production/dashboard/recent-orders', async (req, res) => {
           where: {
             OR: [
               { saleOrderId: order.id },
-              ...(order.code ? [{ saleOrder: { code: order.code } }] : []),
+              { productionOrderId: order.id },
+              ...(order.code ? [{ saleOrder: { code: order.code } }, { productionOrder: { code: order.code } }] : []),
             ],
             type: { in: ['MATERIAL_PICKING', 'WARRANTY_MATERIAL'] }
           },
@@ -15570,10 +15632,32 @@ app.get('/api/production/orders/:id', async (req, res) => {
       orderId.replace('LSX', 'DH'),
     ];
 
-    let order = await prisma.saleOrder.findUnique({
+    let order = await prisma.productionOrder.findUnique({
       where: { id: orderId },
-      include: { saleOrderItems: true },
+      include: { items: true },
     });
+    if (order) {
+      order = { ...order, saleOrderItems: order.items || [], customer: null, tongTien: 0 };
+    }
+    if (!order) {
+      for (const candidate of codeCandidates) {
+        const po = await prisma.productionOrder.findUnique({
+          where: { code: candidate },
+          include: { items: true },
+        });
+        if (po) {
+          order = { ...po, saleOrderItems: po.items || [], customer: null, tongTien: 0 };
+          break;
+        }
+      }
+    }
+
+    if (!order) {
+      order = await prisma.saleOrder.findUnique({
+        where: { id: orderId },
+        include: { saleOrderItems: true },
+      });
+    }
 
     if (!order) {
       for (const candidate of codeCandidates) {
@@ -15774,7 +15858,8 @@ app.get('/api/production/orders/:id', async (req, res) => {
       where: {
         OR: [
           { saleOrderId: order.id },
-          ...(order.code ? [{ saleOrder: { code: order.code } }] : []),
+          { productionOrderId: order.id },
+          ...(order.code ? [{ saleOrder: { code: order.code } }, { productionOrder: { code: order.code } }] : []),
           ...(order.code ? [{ code: { contains: order.code } }] : [])
         ],
         type: { in: ['MATERIAL_PICKING', 'WARRANTY_MATERIAL'] }
@@ -15862,10 +15947,35 @@ app.patch('/api/production/orders/:id', async (req, res) => {
     ];
     const { trangThai, ngayYeuCauQC } = req.body || {};
 
-    let order = await prisma.saleOrder.findUnique({
+    let isProductionOrderTable = false;
+    let order = await prisma.productionOrder.findUnique({
       where: { id: orderId },
-      include: { saleOrderItems: true },
+      include: { items: true },
     });
+    if (order) {
+      isProductionOrderTable = true;
+      order = { ...order, saleOrderItems: order.items || [] };
+    }
+    if (!order) {
+      for (const candidate of codeCandidates) {
+        const po = await prisma.productionOrder.findUnique({
+          where: { code: candidate },
+          include: { items: true },
+        });
+        if (po) {
+          isProductionOrderTable = true;
+          order = { ...po, saleOrderItems: po.items || [] };
+          break;
+        }
+      }
+    }
+
+    if (!order) {
+      order = await prisma.saleOrder.findUnique({
+        where: { id: orderId },
+        include: { saleOrderItems: true },
+      });
+    }
 
     if (!order) {
       for (const candidate of codeCandidates) {
@@ -15882,10 +15992,17 @@ app.patch('/api/production/orders/:id', async (req, res) => {
     }
 
     if (ngayYeuCauQC !== undefined && !trangThai) {
-      await prisma.saleOrder.update({
-        where: { id: order.id },
-        data: { ngayYeuCauQC: ngayYeuCauQC ? new Date(ngayYeuCauQC) : null },
-      });
+      if (isProductionOrderTable) {
+        await prisma.productionOrder.update({
+          where: { id: order.id },
+          data: { ngayYeuCauQC: ngayYeuCauQC ? new Date(ngayYeuCauQC) : null },
+        });
+      } else {
+        await prisma.saleOrder.update({
+          where: { id: order.id },
+          data: { ngayYeuCauQC: ngayYeuCauQC ? new Date(ngayYeuCauQC) : null },
+        });
+      }
       return res.json({ success: true, ngayYeuCauQC });
     }
 
@@ -15897,13 +16014,23 @@ app.patch('/api/production/orders/:id', async (req, res) => {
     let createdProductNameDesc = '';
 
     await prisma.$transaction(async (tx) => {
-      await tx.saleOrder.update({
-        where: { id: order.id },
-        data: {
-          trangThai: newTrangThai,
-          ...(trangThai === 'qc_checking' || trangThai === 'completed' ? { ngayHoanThanhSanXuat: new Date() } : {}),
-        },
-      });
+      if (isProductionOrderTable) {
+        await tx.productionOrder.update({
+          where: { id: order.id },
+          data: {
+            trangThai: newTrangThai,
+            ...(trangThai === 'qc_checking' || trangThai === 'completed' ? { ngayHoanThanhSanXuat: new Date() } : {}),
+          },
+        });
+      } else {
+        await tx.saleOrder.update({
+          where: { id: order.id },
+          data: {
+            trangThai: newTrangThai,
+            ...(trangThai === 'qc_checking' || trangThai === 'completed' ? { ngayHoanThanhSanXuat: new Date() } : {}),
+          },
+        });
+      }
 
       if (trangThai === 'qc_checking' || trangThai === 'completed') {
         const taskTitle = `Lệnh sản xuất cho đơn hàng ${order.code || order.id}`;
@@ -16862,8 +16989,29 @@ async function handleProductionRequestOnApprove(approvalReq, approverName, note)
     } catch { /* ignore */ }
     const items = Array.isArray(meta.items) ? meta.items : [];
 
+    let isProdOrderTable = false;
     let order = null;
     if (orderId) {
+      const po = await prisma.productionOrder.findUnique({
+        where: { id: orderId },
+        include: { items: true }
+      });
+      if (po) {
+        isProdOrderTable = true;
+        order = { ...po, saleOrderItems: po.items || [], customer: null };
+      }
+    }
+    if (!order && orderCode) {
+      const po = await prisma.productionOrder.findFirst({
+        where: { code: orderCode },
+        include: { items: true }
+      });
+      if (po) {
+        isProdOrderTable = true;
+        order = { ...po, saleOrderItems: po.items || [], customer: null };
+      }
+    }
+    if (!order && orderId) {
       order = await prisma.saleOrder.findUnique({
         where: { id: orderId },
         include: { saleOrderItems: true, customer: true }
@@ -16876,16 +17024,14 @@ async function handleProductionRequestOnApprove(approvalReq, approverName, note)
       });
     }
 
-    // NẾU CHƯA CÓ TRONG BẢNG SaleOrder (do sinh ra từ Tối ưu tồn kho ROP):
-    // TỰ ĐỘNG TẠO LỆNH SẢN XUẤT MỚI VỚI TRẠNG THÁI in_production
+    // NẾU CHƯA CÓ TRONG BẢNG ProductionOrder (do sinh ra từ Tối ưu tồn kho ROP):
+    // TỰ ĐỘNG TẠO LỆNH SẢN XUẤT MỚI TRONG ProductionOrder VỚI TRẠNG THÁI in_production
     if (!order) {
       const orderItemsData = [];
       for (const item of items) {
         const sku = item.sku || item.code || '';
         const name = item.name || item.tenHang || 'Sản phẩm Seajong';
         const qty = Number(item.targetQty) || Number(item.soLuong) || Number(item.eoq) || 1;
-        const price = Number(item.unitPrice) || Number(item.donGia) || Number(item.costPrice) || 0;
-        const subtotal = qty * price;
         const unit = item.unit || item.donVi || 'Bộ';
 
         const invItem = await prisma.inventoryItem.findFirst({
@@ -16898,33 +17044,37 @@ async function handleProductionRequestOnApprove(approvalReq, approverName, note)
         orderItemsData.push({
           tenHang: name,
           soLuong: qty,
-          donGia: price,
-          thanhTien: subtotal,
           donViTinh: unit,
           inventoryItemId: invItem?.id || null,
           dinhMucId: dinhMucId,
         });
       }
 
-      const totalVal = orderItemsData.reduce((sum, i) => sum + i.thanhTien, 0) || Number(meta.totalAmount || approvalReq.totalAmount || 0);
-
-      order = await prisma.saleOrder.create({
+      const poCreated = await prisma.productionOrder.create({
         data: {
           code: orderCode,
           trangThai: 'in_production',
-          keToanDuyet: 'approved',
-          tongTien: totalVal,
+          trangThaiKho: 'in_stock',
           nguoiPhuTrach: approvalReq.requestedByName || 'Kho vận & Logistics',
           orderSource: 'system',
           ghiChu: 'Lệnh sản xuất & lắp ráp bù tồn kho ROP đã được Giám đốc (' + (approverName || 'Ban Giám đốc') + ') phê duyệt. ' + (note || ''),
-          saleOrderItems: {
+          items: {
             create: orderItemsData,
           },
         },
-        include: { saleOrderItems: true, customer: true },
+        include: { items: true },
       });
+      isProdOrderTable = true;
+      order = { ...poCreated, saleOrderItems: poCreated.items || [], customer: null };
 
-      console.log('[handleProductionRequestOnApprove] Đã tự động tạo Lệnh sản xuất ' + order.code + ' (ID: ' + order.id + ') cho Khối Sản xuất');
+      console.log('[handleProductionRequestOnApprove] Đã tự động tạo Lệnh sản xuất ' + order.code + ' (ID: ' + order.id + ') trong ProductionOrder cho Khối Sản xuất');
+    } else if (isProdOrderTable) {
+      await prisma.productionOrder.update({
+        where: { id: order.id },
+        data: {
+          trangThai: 'in_production',
+        },
+      });
     } else {
       await prisma.saleOrder.update({
         where: { id: order.id },
@@ -16999,6 +17149,7 @@ async function handleProductionRequestOnApprove(approvalReq, approverName, note)
       where: {
         OR: [
           { saleOrderId: order.id },
+          { productionOrderId: order.id },
           { code: ticketCode },
         ],
         type: 'MATERIAL_PICKING',
@@ -17011,7 +17162,7 @@ async function handleProductionRequestOnApprove(approvalReq, approverName, note)
           code: ticketCode,
           type: 'MATERIAL_PICKING',
           status: 'PENDING',
-          saleOrderId: order.id,
+          ...(isProdOrderTable ? { productionOrderId: order.id } : { saleOrderId: order.id }),
           items: {
             create: materialList.map((m) => ({
               inventoryItemId: m.inventoryItemId,
@@ -18423,28 +18574,26 @@ app.post('/api/production/requests', async (req, res) => {
     const totalQuantity = items.reduce((sum, i) => sum + i.quantity, 0);
     const noteFull = notes ? `[Yêu cầu sản xuất: ${items.length} mặt hàng] - ${notes}` : `[Yêu cầu sản xuất: ${items.length} mặt hàng]`;
 
-    const order = await prisma.saleOrder.create({
+    const order = await prisma.productionOrder.create({
       data: {
         code: orderCodeGenerated,
         trangThai: 'pending',
-        keToanDuyet: 'approved',
         ngayDat: startDateTime,
         ngayGiao: dueDateTime,
         ghiChu: noteFull,
         nguoiPhuTrach: userName,
-        saleOrderItems: {
+        items: {
           create: items.map((item) => ({
             inventoryItemId: item.inventoryItemId || null,
             tenHang: item.productName,
             soLuong: item.quantity,
-            donGia: 0,
-            thanhTien: 0,
+            donViTinh: item.unit || 'Bộ',
             dinhMucId: item.dinhMucId || null,
             ghiChu: item.unit ? `ĐVT: ${item.unit}` : null,
           })),
         },
       },
-      include: { saleOrderItems: true },
+      include: { items: true },
     });
 
     const entityTitle =
@@ -27571,6 +27720,18 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
               ngayHoanThanhSanXuat: new Date()
             }
           });
+          await tx.productionOrder.updateMany({
+            where: {
+              OR: [
+                { id: String(workOrderId) },
+                { code: String(workOrderId) }
+              ]
+            },
+            data: {
+              trangThai: 'completed',
+              ngayHoanThanhSanXuat: new Date()
+            }
+          });
         }
         if (salesOrderId) {
           await tx.saleOrder.updateMany({
@@ -27582,6 +27743,10 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
           await tx.saleOrder.updateMany({
             where: { code: { in: Array.from(candidateCodes) } },
             data: { trangThai: 'completed' },
+          });
+          await tx.productionOrder.updateMany({
+            where: { code: { in: Array.from(candidateCodes) } },
+            data: { trangThai: 'completed', ngayHoanThanhSanXuat: new Date() },
           });
         }
       } catch (soSyncErr) {
@@ -32810,7 +32975,7 @@ app.get('/api/plan-finance/purchasing/:id', async (req, res) => {
 app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { trangThai, ghiChu, carrierId, carrierName, shippingFee, shippingDepot, carrierDebt } = req.body || {};
+    const { trangThai, ghiChu, carrierId, carrierName, shippingFee, shippingDepot, carrierDebt, packageCount, weightKg, volumeM3 } = req.body || {};
 
     const oldPo = await prisma.purchaseOrder.findUnique({
       where: { id },
@@ -32831,6 +32996,18 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
     if (carrierDebt !== undefined) {
       const num = typeof carrierDebt === 'number' ? carrierDebt : parseFloat(carrierDebt);
       dataUpdate.carrierDebt = isNaN(num) ? 0 : num;
+    }
+    if (packageCount !== undefined) {
+      const num = typeof packageCount === 'number' ? packageCount : parseInt(packageCount, 10);
+      dataUpdate.packageCount = isNaN(num) ? 0 : Math.max(0, num);
+    }
+    if (weightKg !== undefined) {
+      const num = typeof weightKg === 'number' ? weightKg : parseFloat(weightKg);
+      dataUpdate.weightKg = isNaN(num) ? 0 : Math.max(0, num);
+    }
+    if (volumeM3 !== undefined) {
+      const num = typeof volumeM3 === 'number' ? volumeM3 : parseFloat(volumeM3);
+      dataUpdate.volumeM3 = isNaN(num) ? 0 : Math.max(0, num);
     }
 
     if (carrierId !== undefined || carrierName !== undefined) {
@@ -34947,8 +35124,16 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
         );
         const isSettled = Boolean(details.settled || details.isRefunded || statusLower === 'completed');
         if (isDeductFromSalary && isDisbursed && !isSettled) {
-          const advDate = parseFlexibleDate(details.advanceDueDate || details.deadlineRefund || reqItem.endDate || reqItem.startDate || reqItem.createdAt);
-          if (advDate && advDate.getFullYear() === y && advDate.getMonth() + 1 === m) {
+          let matchSelectedMonth = false;
+          const rawDeductYm = String(details.deductSalaryMonth || '').trim();
+          const ymMatch = rawDeductYm.match(/^(\d{4})-(\d{1,2})$/);
+          if (ymMatch) {
+            matchSelectedMonth = Number(ymMatch[1]) === y && Number(ymMatch[2]) === m;
+          } else {
+            const advDate = parseFlexibleDate(details.advanceDueDate || details.deadlineRefund || reqItem.endDate || reqItem.startDate || reqItem.createdAt);
+            matchSelectedMonth = Boolean(advDate && advDate.getFullYear() === y && advDate.getMonth() + 1 === m);
+          }
+          if (matchSelectedMonth) {
             const deductAmt = Number(
               apRow?.approved_amount || details.approvedAmount || details.advanceAmount || details.amount || apRow?.amount || 0
             );

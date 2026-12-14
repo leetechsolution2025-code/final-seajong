@@ -67,6 +67,7 @@ export interface MyRequestItem {
   advancePurpose?: string;
   advanceDueDate?: string;
   deductFromSalary?: boolean;
+  deductSalaryMonth?: string;
   paymentMethod?: 'bank' | 'cash';
   bankAccount?: string;
   bankName?: string;
@@ -497,10 +498,15 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
     d.setDate(d.getDate() + days);
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   };
+  const defaultCurrentMonthYm = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
   const [advanceAmount, setAdvanceAmount] = useState('5000000');
   const [advancePurpose, setAdvancePurpose] = useState('Tạm ứng công tác phí');
   const [advanceDueDate, setAdvanceDueDate] = useState(() => getPlusDaysDmy(5));
   const [deductFromSalary, setDeductFromSalary] = useState<boolean>(true);
+  const [deductSalaryMonth, setDeductSalaryMonth] = useState<string>(defaultCurrentMonthYm);
   const [advancePaymentMethod, setAdvancePaymentMethod] = useState<'bank' | 'cash'>('bank');
   const [bankAccount, setBankAccount] = useState('19033458992011');
   const [bankName, setBankName] = useState('Techcombank Đà Nẵng');
@@ -950,6 +956,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
     setFormContent(item.content || '');
     setFormNote(item.note || item.content || '');
     setDeductFromSalary(item.deductFromSalary !== undefined ? Boolean(item.deductFromSalary) : true);
+    setDeductSalaryMonth(item.deductSalaryMonth || defaultCurrentMonthYm());
     const defaultApprover = isMoneyRequest(item.type)
       ? 'Trần Thị Linh - Phòng Tài chính – Kế toán'
       : 'Cao Thị Phương - Phòng Nhân sự';
@@ -1105,6 +1112,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
         advancePurpose,
         advanceDueDate,
         deductFromSalary,
+        deductSalaryMonth: deductFromSalary ? deductSalaryMonth : '',
         paymentMethod: advancePaymentMethod,
         bankAccount,
         bankName,
@@ -1232,6 +1240,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
       advancePurpose,
       advanceDueDate,
       deductFromSalary,
+      deductSalaryMonth: deductFromSalary ? deductSalaryMonth : '',
       paymentMethod: advancePaymentMethod,
       bankAccount,
       bankName,
@@ -2082,34 +2091,6 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                         onChange={(e) => setAdvanceAmount(e.target.value.replace(/[^0-9]/g, ''))}
                         style={{ fontWeight: 700, color: '#b91c1c' }}
                       />
-                      <div style={{ marginTop: '8px' }}>
-                        <label
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            cursor: 'pointer',
-                            fontSize: '0.8125rem',
-                            fontWeight: 600,
-                            color: '#1e293b',
-                            userSelect: 'none',
-                          }}
-                          title="Tự động khấu trừ vào thu nhập của người dùng đúng vào tháng hoàn tạm ứng nếu khoản tạm ứng chưa được quyết toán"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={deductFromSalary}
-                            onChange={(e) => setDeductFromSalary(e.target.checked)}
-                            style={{
-                              width: '15px',
-                              height: '15px',
-                              accentColor: '#2563eb',
-                              cursor: 'pointer',
-                            }}
-                          />
-                          <span>Trừ tạm ứng vào lương</span>
-                        </label>
-                      </div>
                     </div>
 
                     <div>
@@ -2122,6 +2103,64 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                         placeholder="DD/MM/YYYY"
                       />
                     </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '12px',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '7px',
+                        cursor: 'pointer',
+                        fontSize: '0.8125rem',
+                        fontWeight: 600,
+                        color: '#1e293b',
+                        userSelect: 'none',
+                      }}
+                      title="Tự động khấu trừ vào thu nhập của người dùng đúng vào tháng đã chọn nếu khoản tạm ứng chưa được quyết toán"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={deductFromSalary}
+                        onChange={(e) => setDeductFromSalary(e.target.checked)}
+                        style={{
+                          width: '15px',
+                          height: '15px',
+                          accentColor: '#2563eb',
+                          cursor: 'pointer',
+                        }}
+                      />
+                      <span>Trừ lương</span>
+                    </label>
+                    {deductFromSalary && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>
+                          Tháng trừ:
+                        </span>
+                        <input
+                          type="month"
+                          aria-label="Tháng trừ lương"
+                          value={deductSalaryMonth}
+                          onChange={(e) => setDeductSalaryMonth(e.target.value)}
+                          style={{
+                            width: '100%',
+                            padding: '6px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '0.8125rem',
+                            color: '#0f172a',
+                            backgroundColor: '#ffffff',
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <Input
@@ -2497,7 +2536,14 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                     • Số tiền: <strong>{formatNumberGroup(viewingRequest.advanceAmount)} đ</strong> • Hạn hoàn ứng: <strong>{viewingRequest.advanceDueDate || '—'}</strong>
                   </div>
                   <div style={{ color: '#334155', marginTop: '2px' }}>
-                    • Trừ tạm ứng vào lương: <strong style={{ color: viewingRequest.deductFromSalary !== false ? '#15803d' : '#b91c1c' }}>{viewingRequest.deductFromSalary !== false ? 'Có (Tự động trừ lương tháng hoàn ứng nếu chưa quyết toán)' : 'Không trừ vào lương'}</strong>
+                    • Trừ tạm ứng vào lương:{' '}
+                    <strong style={{ color: viewingRequest.deductFromSalary !== false ? '#15803d' : '#b91c1c' }}>
+                      {viewingRequest.deductFromSalary !== false
+                        ? viewingRequest.deductSalaryMonth
+                          ? `Có (Trừ vào lương tháng ${viewingRequest.deductSalaryMonth.split('-').reverse().join('/')})`
+                          : 'Có (Tự động trừ lương tháng hoàn ứng nếu chưa quyết toán)'
+                        : 'Không trừ vào lương'}
+                    </strong>
                   </div>
                 </div>
               )}

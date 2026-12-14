@@ -42,6 +42,7 @@ interface ShipmentRecord {
   orderAmount: number;
   packageCount: number;
   weightKg: number;
+  volumeM3?: number;
   status: 'waiting_pickup' | 'in_transit' | 'delivered' | 'returned' | string;
   note: string;
   shippedAt: string | null;
@@ -178,6 +179,7 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
     orderAmount: 0,
     packageCount: 1,
     weightKg: 0,
+    volumeM3: 0,
     status: 'waiting_pickup',
     note: '',
   });
@@ -378,6 +380,7 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
       orderAmount: 0,
       packageCount: 1,
       weightKg: 0,
+      volumeM3: 0,
       status: 'waiting_pickup',
       note: '',
     });
@@ -408,6 +411,7 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
       orderAmount: Number(s.orderAmount || 0),
       packageCount: Number(s.packageCount || 1),
       weightKg: Number(s.weightKg || 0),
+      volumeM3: Number(s.volumeM3 || 0),
       status: s.status || 'waiting_pickup',
       note: s.note || '',
     });
@@ -696,8 +700,8 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
         placeholder="Nhập địa chỉ nhận hàng..."
       />
 
-      {/* Số kiện & Khối lượng */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Số kiện, Khối lượng & Thể tích */}
+      <div className="grid grid-cols-3 gap-2.5">
         <NumberInput
           className="!mb-0"
           label="Số kiện hàng"
@@ -714,6 +718,14 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
           suffix="kg"
           placeholder="0"
           onValueChange={(num) => setFormState((prev) => ({ ...prev, weightKg: num }))}
+        />
+        <NumberInput
+          className="!mb-0"
+          label="Thể tích"
+          value={formState.volumeM3}
+          suffix="m3"
+          placeholder="0"
+          onValueChange={(num) => setFormState((prev) => ({ ...prev, volumeM3: num }))}
         />
       </div>
 
@@ -786,7 +798,7 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
             <span>Chuyển hàng ngoài đơn</span>
           )}
           {' • '}
-          {s.packageCount} kiện{s.weightKg > 0 ? ` (${s.weightKg} kg)` : ''}
+          {s.packageCount} kiện{s.weightKg > 0 ? ` (${s.weightKg} kg)` : ''}{Number(s.volumeM3) > 0 ? ` • ${s.volumeM3} m3` : ''}
         </div>
       </td>
       <td className="hidden sm:table-cell py-2.5 px-3.5">

@@ -286,6 +286,14 @@ export function isPaymentEntry(entry?: any): boolean {
   return false;
 }
 
+// ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI CHỨNG TỪ ĐỐI SOÁT (DS-...) HAY KHÔNG ──────────
+export function isReconciliationEntry(entry?: any): boolean {
+  if (!entry) return false;
+  if (entry.isReconciliation || entry.type === 'reconciliation' || entry.voucherType === 'reconciliation') return true;
+  const c = String(entry.code || entry.receiptCode || entry.paymentCode || '').toUpperCase().trim();
+  return c.startsWith('DS-');
+}
+
 // ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI GIẢM TRỪ CÔNG NỢ / TRẢ LẠI HÀNG HAY KHÔNG ───
 export function isReturnDeductionEntry(entry?: any): boolean {
   if (!entry) return false;
@@ -526,6 +534,11 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
 
   const typeUpper = debt?.type?.toUpperCase() || '';
   const isReceivable = debt ? typeUpper === 'RECEIVABLE' || typeUpper === 'PHAI-THU' || typeUpper === 'PHAI_THU' : true;
+  const isTransporter =
+    !isReceivable &&
+    (debt?.partnerType === 'transporter' ||
+      String(debt?.code || '').toUpperCase().startsWith('CNVC') ||
+      String(debt?.poCode || '').toUpperCase().startsWith('VC-'));
 
   // Initialize values ONLY when modal first opens or when debt ID changes
   const prevOpenRef = useRef(false);
@@ -605,7 +618,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
       entries.forEach((e: any) => {
         if (isOpeningBalanceEntry(e)) {
           openingEntries.push(e);
-        } else if (isPaymentEntry(e) || isReturnDeductionEntry(e)) {
+        } else if (isPaymentEntry(e) || isReturnDeductionEntry(e) || isReconciliationEntry(e)) {
           standalonePaymentEntries.push(e);
         } else {
           regularEntries.push(e);
@@ -642,7 +655,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
           isStageMain: true,
           date: entryIsoDate,
           ref: entry.code || debt.code || `CT-${idx + 1}`,
-          type: isReceivable ? 'Bán hàng' : 'Mua hàng',
+          type: isReceivable ? 'Bán hàng' : isTransporter ? 'Vận chuyển' : 'Mua hàng',
           increase: entryValue,
           decrease: 0,
           note: entry.title || `Hợp đồng đơn hàng đợt ${idx + 1} - ${entry.code || debt.code}`,
@@ -654,34 +667,37 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         stageGroupedList.push(stageMainTx);
       });
 
-      // 4. Thu thập toàn bộ các chứng từ thanh toán thực tế (Phiếu thu / Chi / Giảm trừ)
+      // 4. Thu thập toàn bộ các chứng từ thanh toán thực tế (Phiếu thu / Chi / Giảm trừ / Đối soát)
       const collectPayment = (p: any, pIdx: number, parentEntry?: any, source?: string) => {
         const rawCode = String(p.code || p.receiptCode || p.paymentCode || p.ref || '').trim();
-        const pAmount = Math.abs(Number(p.amount ?? p.contractValue ?? p.totalAmount ?? p.paidAmount ?? 0));
-        if (pAmount <= 0) return;
+        const isRecon = isReconciliationEntry(p);
+        const signedRawAmount = Number(
+          isRecon
+            ? (p.deltaAmount ?? p.paidAmount ?? p.amount ?? p.contractValue ?? p.totalAmount ?? 0)
+            : (p.amount ?? p.contractValue ?? p.totalAmount ?? p.paidAmount ?? 0)
+        );
+        const pAmount = isRecon ? signedRawAmount : Math.abs(signedRawAmount);
+        if (pAmount === 0) return;
 
         const upperCode = rawCode.toUpperCase();
         if (upperCode && recordedPaymentCodes.has(upperCode)) return;
-
-        // Bỏ qua các bút toán đối soát tạm thời (DS-...) hoặc ghi chú "đối soát cân số" nếu đã có phiếu thu/chi chính thức
-        const pNote = String(p.title || p.note || '').toLowerCase();
-        const isReconTest = p.isReconciliation || upperCode.startsWith('DS-') || pNote.includes('đối soát cân số');
-        if (isReconTest && recordedPaymentCodes.size > 0) {
-          return;
-        }
 
         if (upperCode) {
           recordedPaymentCodes.add(upperCode);
         }
 
-        const isSubReturn = isReturnDeductionEntry(p);
+        const isSubReturn = !isRecon && isReturnDeductionEntry(p);
         const pIsoDate = parseToIsoDateTime(
           p.date || p.dateTime || parentEntry?.date,
           p.time || parentEntry?.time || '08:30'
         );
-        const pCode = rawCode || (isSubReturn ? `ERR-${pIdx + 1}` : isReceivable ? `PT-${pIdx + 1}` : `PC-${pIdx + 1}`);
+        const pCode = rawCode || (isRecon ? `DS-${pIdx + 1}` : isSubReturn ? `ERR-${pIdx + 1}` : isReceivable ? `PT-${pIdx + 1}` : `PC-${pIdx + 1}`);
         const parentCode = parentEntry?.code || (source === 'opening' ? 'DK' : debt.code);
         const parentTitle = parentEntry?.title || (source === 'opening' ? 'Dư nợ đầu kỳ' : '');
+
+        // Với đối soát: delta < 0 nghĩa là giảm số đã thanh toán -> làm TĂNG công nợ; delta > 0 -> làm GIẢM công nợ
+        const txIncrease = isRecon && pAmount < 0 ? Math.abs(pAmount) : 0;
+        const txDecrease = isRecon ? (pAmount > 0 ? pAmount : 0) : pAmount;
 
         const payTx = {
           id: `PAY_${source || 'ENTRY'}_${parentEntry?.id || 'root'}_${p.id || pIdx}`,
@@ -689,14 +705,17 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
           stageCode: parentCode,
           isStagePayment: true,
           isReturn: isSubReturn,
+          isReconciliation: isRecon,
           parentStageCode: parentCode,
           parentStageTitle: parentTitle,
           date: pIsoDate,
           ref: pCode,
-          type: isSubReturn ? 'Giảm trừ nợ' : isReceivable ? 'Phiếu thu' : 'Phiếu chi',
-          increase: 0,
-          decrease: pAmount,
-          note: p.title || p.note || (isSubReturn
+          type: isRecon ? 'Đối soát' : isSubReturn ? 'Giảm trừ nợ' : isReceivable ? 'Phiếu thu' : 'Phiếu chi',
+          increase: txIncrease,
+          decrease: txDecrease,
+          note: p.title || p.note || (isRecon
+            ? `Đối soát công nợ chứng từ ${p.refVoucherCode || parentCode}`
+            : isSubReturn
             ? `Giảm trừ công nợ do trả lại hàng theo ${pCode}`
             : isReceivable
               ? `Khách hàng thanh toán qua ${p.method || 'chuyển khoản'}`
@@ -753,7 +772,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
           id: `MAIN_${debt.id || debt.code}`,
           date: rootIsoDate,
           ref: debt.code || debt.referenceId || 'HD-2026',
-          type: isReceivable ? 'Bán hàng' : 'Mua hàng',
+          type: isReceivable ? 'Bán hàng' : isTransporter ? 'Vận chuyển' : 'Mua hàng',
           increase: totalAmount,
           decrease: 0,
           note: debt.projectName || debt.notes || 'Hợp đồng kinh tế cung ứng thiết bị vệ sinh và phụ kiện Seajong',
@@ -934,10 +953,12 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
 
     const codesToFetch: string[] = [];
 
+    if (isTransporter) return;
+
     const scanList = (list: any[]) => {
       list.forEach((item) => {
         const code = item.ref || item.code || item.stageCode;
-        if (code && typeof code === 'string' && (code.startsWith('DBH-') || code.startsWith('ERR-') || code.startsWith('DH-') || code.startsWith('PO-'))) {
+        if (code && typeof code === 'string' && !code.endsWith('-VC') && (code.startsWith('DBH-') || code.startsWith('ERR-') || code.startsWith('DH-') || code.startsWith('PO-'))) {
           if (!orderItemsMap[code] && !initialMap[code] && !codesToFetch.includes(code)) {
             codesToFetch.push(code);
           }
@@ -948,7 +969,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
     scanList(transactions.timelineTransactions);
     if (Array.isArray(debt.entries)) {
       debt.entries.forEach((e: any) => {
-        if (e.code && !orderItemsMap[e.code] && !initialMap[e.code] && !codesToFetch.includes(e.code)) {
+        if (e.code && !String(e.code).endsWith('-VC') && !orderItemsMap[e.code] && !initialMap[e.code] && !codesToFetch.includes(e.code)) {
           codesToFetch.push(e.code);
         }
         if (Array.isArray(e.payments)) {
@@ -998,7 +1019,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
     const isMainOrder =
       !tx.isStagePayment &&
       !isReturn &&
-      (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng'));
+      (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng') || String(tx.type || '').includes('Vận chuyển'));
 
     const rawItems = isMainOrder
       ? (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items : null) ||
@@ -1240,7 +1261,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   letterSpacing: '-0.01em',
                 }}
               >
-                {isReceivable ? 'Đối chiếu công nợ khách hàng' : 'Đối chiếu công nợ nhà cung cấp'}
+                {isReceivable ? 'Đối chiếu công nợ khách hàng' : isTransporter ? 'Đối chiếu công nợ đơn vị vận chuyển' : 'Đối chiếu công nợ nhà cung cấp'}
               </h2>
               <span
                 style={{
@@ -1254,7 +1275,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   textTransform: 'uppercase',
                 }}
               >
-                {isReceivable ? 'Khách hàng phải thu' : 'Phải trả nhà cung cấp'}
+                {isReceivable ? 'Khách hàng phải thu' : isTransporter ? 'Phải trả đơn vị vận chuyển' : 'Phải trả nhà cung cấp'}
               </span>
             </div>
             <div
@@ -1269,7 +1290,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
               }}
             >
               <span>
-                {isReceivable ? 'Khách hàng' : 'Nhà cung cấp'}:{' '}
+                {isReceivable ? 'Khách hàng' : isTransporter ? 'Đơn vị vận chuyển' : 'Nhà cung cấp'}:{' '}
                 <strong style={{ color: 'var(--text-primary, #0f172a)' }}>{partnerDisplayName}</strong>
               </span>
               <span>•</span>
@@ -1763,7 +1784,10 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                       const hasPayments = tx.paymentCount > 0;
                       const isCollapsed = collapsedStages[tx.stageCode];
                       const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                      const itemsCount = (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0;
+                      const itemsCount =
+                        isTransporter || String(tx.ref || '').endsWith('-VC')
+                          ? 0
+                          : (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0;
 
                       return (
                         <tr
@@ -1954,6 +1978,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap', minWidth: 0 }}>
                                 {(() => {
                                   const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                                  const isReconTx = tx.isReconciliation || tx.type === 'Đối soát';
                                   return (
                                     <span
                                       style={{
@@ -1965,9 +1990,9 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         width: 'fit-content',
                                         flexShrink: 0,
                                         whiteSpace: 'nowrap',
-                                        backgroundColor: isReturnDeduction ? '#fef3c7' : '#dcfce7',
-                                        color: isReturnDeduction ? '#b45309' : '#15803d',
-                                        border: `1px solid ${isReturnDeduction ? '#fde68a' : '#86efac'}`,
+                                        backgroundColor: isReconTx ? '#f5f3ff' : isReturnDeduction ? '#fef3c7' : '#dcfce7',
+                                        color: isReconTx ? '#6d28d9' : isReturnDeduction ? '#b45309' : '#15803d',
+                                        border: `1px solid ${isReconTx ? '#ddd6fe' : isReturnDeduction ? '#fde68a' : '#86efac'}`,
                                       }}
                                     >
                                       {stripParentheses(tx.type)}
@@ -2021,14 +2046,17 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   }
 
                   // ── CHẾ ĐỘ 2: THEO TRÌNH TỰ THỜI GIAN (TIMELINE) HOẶC DÒNG ĐẦU KỲ ──
-                  const isMain = tx.type.includes('Bán hàng') || tx.type.includes('Mua hàng');
+                  const isMain = tx.type.includes('Bán hàng') || tx.type.includes('Mua hàng') || tx.type.includes('Vận chuyển');
                   const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
                   const cleanedNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
-                  const itemsCount = isMain
-                    ? ((Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
-                    : isReturnDeduction
-                      ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
-                      : 0;
+                  const itemsCount =
+                    isTransporter || String(tx.ref || '').endsWith('-VC')
+                      ? 0
+                      : isMain
+                        ? ((Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
+                        : isReturnDeduction
+                          ? ((Array.isArray(tx.rawPayment?.items) && tx.rawPayment.items.length > 0 ? tx.rawPayment.items.length : 0) || orderItemsMap[tx.ref]?.length || 0)
+                          : 0;
 
                   return (
                     <tr
@@ -2089,6 +2117,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap', minWidth: 0 }}>
                           {(() => {
                             const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
+                            const isReconTx = tx.isReconciliation || tx.type === 'Đối soát';
                             return (
                               <span
                                 style={{
@@ -2100,9 +2129,9 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                   width: 'fit-content',
                                   flexShrink: 0,
                                   whiteSpace: 'nowrap',
-                                  backgroundColor: isOpening ? '#f1f5f9' : isMain ? '#eff6ff' : isReturnDeduction ? '#fef3c7' : isReceipt ? '#ecfdf5' : '#fef2f2',
-                                  color: isOpening ? '#475569' : isMain ? '#1d4ed8' : isReturnDeduction ? '#b45309' : isReceipt ? '#059669' : '#dc2626',
-                                  border: `1px solid ${isOpening ? '#cbd5e1' : isMain ? '#bfdbfe' : isReturnDeduction ? '#fde68a' : isReceipt ? '#a7f3d0' : '#fecaca'}`,
+                                  backgroundColor: isOpening ? '#f1f5f9' : isMain ? '#eff6ff' : isReconTx ? '#f5f3ff' : isReturnDeduction ? '#fef3c7' : isReceipt ? '#ecfdf5' : '#fef2f2',
+                                  color: isOpening ? '#475569' : isMain ? '#1d4ed8' : isReconTx ? '#6d28d9' : isReturnDeduction ? '#b45309' : isReceipt ? '#059669' : '#dc2626',
+                                  border: `1px solid ${isOpening ? '#cbd5e1' : isMain ? '#bfdbfe' : isReconTx ? '#ddd6fe' : isReturnDeduction ? '#fde68a' : isReceipt ? '#a7f3d0' : '#fecaca'}`,
                                 }}
                               >
                                 {stripParentheses(tx.type)}
@@ -2625,7 +2654,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                       wordBreak: 'break-word',
                     }}
                   >
-                    BÊN B ({isReceivable ? 'KHÁCH HÀNG' : 'NHÀ CUNG CẤP'}): {partnerDisplayName}
+                    BÊN B ({isReceivable ? 'KHÁCH HÀNG' : isTransporter ? 'ĐƠN VỊ VẬN CHUYỂN' : 'NHÀ CUNG CẤP'}): {partnerDisplayName}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', gap: '8px', fontSize: '0.78rem', lineHeight: '1.4' }}>
                     <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
@@ -2706,7 +2735,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                       const displayDate = tx.date ? new Date(tx.date).toLocaleDateString('vi-VN') : '---';
                       const isMainOrder =
                         !tx.isStagePayment &&
-                        (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng'));
+                        (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng') || String(tx.type || '').includes('Vận chuyển'));
                       const isReturnTx =
                         Boolean(tx.isReturn) ||
                         tx.type === 'Giảm trừ nợ' ||
@@ -2890,10 +2919,10 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                               {itQty}
                                             </td>
                                             <td style={{ padding: '5px 10px', textAlign: 'right', color: '#475569' }}>
-                                              {formatCurrency(itPrice)}
+                                              {isTransporter ? '******' : formatCurrency(itPrice)}
                                             </td>
                                             <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087' }}>
-                                              {formatCurrency(itTotal)}
+                                              {isTransporter ? '******' : formatCurrency(itTotal)}
                                             </td>
                                           </tr>
                                         );
@@ -2909,9 +2938,11 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         </td>
                                         <td style={{ padding: '5px 10px' }} />
                                         <td style={{ padding: '5px 12px', textAlign: 'right', color: '#003087', fontSize: '0.75rem' }}>
-                                          {formatCurrency(
-                                            itemsList.reduce((acc: number, item: any) => acc + (Number(item.thanhTien || item.total) || ((Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0))), 0)
-                                          )} đ
+                                          {isTransporter
+                                            ? '******'
+                                            : `${formatCurrency(
+                                                itemsList.reduce((acc: number, item: any) => acc + (Number(item.thanhTien || item.total) || ((Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0))), 0)
+                                              )} đ`}
                                         </td>
                                       </tr>
                                     </tfoot>

@@ -1440,8 +1440,14 @@ router.delete('/api/debts/receipts/:code', async (req, res) => {
             e.payments.forEach((p) => {
               totalReceiptsSum += Number(p.amount ?? p.paidAmount) || 0;
             });
-          } else if (e.type === 'receipt' || String(e.code || '').startsWith('PT-')) {
-            totalReceiptsSum += Number(e.amount ?? e.paidAmount) || 0;
+          } else if (
+            e.type === 'receipt' ||
+            e.type === 'reconciliation' ||
+            e.isReconciliation ||
+            String(e.code || '').startsWith('PT-') ||
+            String(e.code || '').startsWith('DS-')
+          ) {
+            totalReceiptsSum += Number(e.paidAmount ?? e.amount) || 0;
           }
         });
 
@@ -1478,6 +1484,95 @@ router.delete('/api/debts/receipts/:code', async (req, res) => {
           notes: row.notes || '',
           entries,
         };
+      }
+
+      // 1b. Nếu chưa thấy ở debt_receivables (hoặc là công nợ phải trả), kiểm tra và xóa khỏi debt_payables
+      if (!row || req.body?.debtType === 'payable') {
+        const payRow = await new Promise((resolve) => {
+          const pQuery =
+            parentId || parentCode
+              ? `SELECT * FROM debt_payables WHERE (id != '' AND id = ?) OR (code != '' AND code = ?) OR entries_json LIKE ? LIMIT 1`
+              : `SELECT * FROM debt_payables WHERE entries_json LIKE ? LIMIT 1`;
+          const pParams =
+            parentId || parentCode
+              ? [parentId || '', parentCode || '', `%${targetCode}%`]
+              : [`%${targetCode}%`];
+          db.get(pQuery, pParams, (_e, r) => resolve(r || null));
+        });
+
+        if (payRow) {
+          let pEntries = [];
+          try {
+            pEntries = JSON.parse(payRow.entries_json || '[]');
+          } catch {}
+
+          let pFound = false;
+          pEntries = pEntries.filter((e) => {
+            const eCode = String(e.code || e.receiptCode || '').trim();
+            const eId = String(e.id || '').trim();
+            if ((targetCode && eCode === targetCode) || (targetId && eId === targetId)) {
+              removedReceiptAmount += Number(e.paidAmount ?? e.amount ?? e.totalAmount) || 0;
+              pFound = true;
+              return false;
+            }
+            return true;
+          });
+
+          if (pFound) {
+            let billTotal = 0;
+            let paymentTotal = 0;
+            pEntries.forEach((e) => {
+              const isPayOrRecEnt =
+                e.isReconciliation ||
+                e.type === 'reconciliation' ||
+                e.type === 'payment' ||
+                e.voucherType === 'payment' ||
+                e.statusLabel === 'Đã chi tiền' ||
+                e.statusLabel === 'Đã đối soát' ||
+                String(e.code || '').startsWith('DS-') ||
+                String(e.code || '').startsWith('PC-') ||
+                String(e.code || '').startsWith('UNC-') ||
+                String(e.code || '').startsWith('CHI-');
+              if (isPayOrRecEnt) {
+                paymentTotal += Number(e.paidAmount ?? e.totalAmount ?? e.amount) || 0;
+              } else {
+                billTotal += Number(e.totalAmount ?? e.amount) || 0;
+              }
+            });
+
+            const finalTotal = billTotal > 0 ? billTotal : Number(payRow.total_amount) || 0;
+            const finalPaid = Math.max(0, paymentTotal);
+            const finalRemain = Math.max(0, finalTotal - finalPaid);
+            const finalStatus = finalRemain <= 0 ? 'completed' : 'pending';
+            const finalStatusLabel = finalRemain <= 0 ? 'Đã hoàn tất' : 'Chờ thanh toán';
+
+            await new Promise((resolve) => {
+              db.run(
+                `UPDATE debt_payables
+                 SET total_amount = ?, paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP
+                 WHERE id = ?`,
+                [finalTotal, finalPaid, finalRemain, finalStatus, finalStatusLabel, JSON.stringify(pEntries), payRow.id],
+                () => resolve()
+              );
+            });
+
+            updatedParent = {
+              id: payRow.id,
+              code: payRow.code,
+              supplierId: payRow.supplier_id,
+              supplierName: payRow.supplier_name,
+              supplierAddress: payRow.supplier_address || '',
+              poCode: payRow.po_code || '',
+              totalAmount: finalTotal,
+              paidAmount: finalPaid,
+              remainingAmount: finalRemain,
+              dueDate: payRow.due_date || '',
+              status: finalStatus,
+              statusLabel: finalStatusLabel,
+              entries: pEntries,
+            };
+          }
+        }
       }
 
       // 2. Xóa khỏi financial_vouchers
@@ -1678,18 +1773,43 @@ router.post('/api/debts/payables', async (req, res) => {
       const nowEpoch = Date.now();
       const cleanFirstPart = suppName.split('–')[0].split(' - ')[0].trim().toLowerCase();
 
+      const matchedPartner = await new Promise((resolve) => {
+        const tbl = partnerType === 'transporter' ? '"Carrier"' : '"Supplier"';
+        db.get(
+          `SELECT "id" FROM ${tbl} WHERE LOWER(TRIM("name")) = LOWER(?) OR (? != '' AND LOWER(TRIM("name")) = ?) LIMIT 1`,
+          [suppName, cleanFirstPart, cleanFirstPart],
+          (err, row) => resolve(err ? null : row)
+        );
+      });
+      const targetSupplierId = partnerType === 'transporter' ? null : (b.supplierId || matchedPartner?.id || null);
+      const targetCarrierId = partnerType === 'transporter' ? (b.carrierId || matchedPartner?.id || null) : null;
+
       const existingOp = await new Promise((resolve) => {
         db.get(
           `SELECT * FROM "Debt"
            WHERE "type" IN ('PAYABLE', 'phai-tra')
              AND (LOWER(COALESCE("referenceId", '')) LIKE '%dư nợ%' OR LOWER(COALESCE("referenceId", '')) LIKE '%đầu kỳ%')
              AND (
-               LOWER(TRIM(COALESCE("partnerName", ''))) = LOWER(?)
+               (? IS NOT NULL AND "carrierId" = ?)
+               OR (? IS NOT NULL AND "supplierId" = ?)
+               OR LOWER(TRIM(COALESCE("partnerName", ''))) = LOWER(?)
                OR (? != '' AND LOWER(TRIM(COALESCE("partnerName", ''))) = ?)
              )
-           ORDER BY "createdAt" ASC
+           ORDER BY
+             CASE
+               WHEN (? IS NOT NULL AND "carrierId" = ?) THEN 0
+               WHEN (? IS NOT NULL AND "supplierId" = ?) THEN 0
+               ELSE 1
+             END ASC,
+             "createdAt" ASC
            LIMIT 1`,
-          [suppName, cleanFirstPart, cleanFirstPart],
+          [
+            targetCarrierId, targetCarrierId,
+            targetSupplierId, targetSupplierId,
+            suppName, cleanFirstPart, cleanFirstPart,
+            targetCarrierId, targetCarrierId,
+            targetSupplierId, targetSupplierId,
+          ],
           (err, row) => resolve(err ? null : row)
         );
       });
@@ -1706,24 +1826,14 @@ router.post('/api/debts/payables', async (req, res) => {
         await new Promise((resolve, reject) => {
           db.run(
             `UPDATE "Debt"
-             SET "amount" = ?, "description" = ?, "dueDate" = ?, "createdAt" = ?, "status" = ?, "updatedAt" = ?
+             SET "amount" = ?, "carrierId" = ?, "supplierId" = ?, "description" = ?, "dueDate" = ?, "createdAt" = ?, "status" = ?, "updatedAt" = ?
              WHERE "id" = ?`,
-            [openingBal, nextDesc, parsedOpDate.epochMs, parsedOpDate.epochMs, nextStatus, nowEpoch, existingOp.id],
+            [openingBal, targetCarrierId, targetSupplierId, nextDesc, parsedOpDate.epochMs, parsedOpDate.epochMs, nextStatus, nowEpoch, existingOp.id],
             (err) => (err ? reject(err) : resolve())
           );
         });
       } else if (openingBal > 0) {
-        const matchedPartner = await new Promise((resolve) => {
-          const tbl = partnerType === 'transporter' ? '"Carrier"' : '"Supplier"';
-          db.get(
-            `SELECT "id" FROM ${tbl} WHERE LOWER(TRIM("name")) = LOWER(?) LIMIT 1`,
-            [suppName],
-            (err, row) => resolve(err ? null : row)
-          );
-        });
         const newOpId = `debt-pay-op-${Date.now()}`;
-        const supplierIdVal = partnerType === 'transporter' ? null : (matchedPartner?.id || null);
-        const carrierIdVal = partnerType === 'transporter' ? (matchedPartner?.id || null) : null;
         await new Promise((resolve, reject) => {
           db.run(
             `INSERT INTO "Debt" (
@@ -1732,8 +1842,8 @@ router.post('/api/debts/payables', async (req, res) => {
             ) VALUES (?, 'PAYABLE', ?, ?, ?, ?, 0, ?, 'UNPAID', ?, 'Dư nợ đầu kỳ', ?, ?)`,
             [
               newOpId,
-              supplierIdVal,
-              carrierIdVal,
+              targetSupplierId,
+              targetCarrierId,
               suppName || 'Nhà cung cấp',
               openingBal,
               parsedOpDate.epochMs,
@@ -1746,23 +1856,96 @@ router.post('/api/debts/payables', async (req, res) => {
         });
       }
 
-      await syncPrismaFinanceToAccountingTables(db);
-
-      await new Promise((resolve) => {
-        db.run(
-          `UPDATE debt_payables
-           SET supplier_address = COALESCE(NULLIF(?, ''), supplier_address),
-               due_date = COALESCE(NULLIF(?, ''), due_date),
-               notes = ?,
-               partner_type = ?,
-               updated_at = CURRENT_TIMESTAMP
-           WHERE LOWER(TRIM(supplier_name)) = LOWER(?) OR id = ?`,
-          [b.supplierAddress || '', b.dueDate || '', b.notes || '', partnerType, suppName, id],
-          () => resolve()
+      // Cập nhật trực tiếp bản ghi debt_payables để phản hồi ngay lập tức (<50ms), sau đó đồng bộ Sổ cái ở background
+      const currentPayRow = await new Promise((resolve) => {
+        db.get(
+          `SELECT * FROM debt_payables WHERE id = ? OR code = ? LIMIT 1`,
+          [id, code],
+          (_e, row) => resolve(row || null)
         );
       });
 
+      if (currentPayRow) {
+        let curEntries = [];
+        try {
+          curEntries = JSON.parse(currentPayRow.entries_json || '[]');
+        } catch {}
+
+        const opIdx = curEntries.findIndex((e) => {
+          const r = String(e.code || e.referenceId || e.title || '').toLowerCase();
+          return r.includes('dư nợ') || r.includes('đầu kỳ') || e.isOpening || e.type === 'opening_balance';
+        });
+        const oldOpVal = opIdx >= 0 ? Number(curEntries[opIdx]?.totalAmount ?? curEntries[opIdx]?.amount ?? 0) : 0;
+        const newOpEntry = {
+          id: opIdx >= 0 ? curEntries[opIdx].id : `OP-${Date.now()}`,
+          code: 'DK',
+          title: opNoteBase,
+          type: 'opening_balance',
+          isOpening: true,
+          date: parsedOpDate.dateStr,
+          time: '00:00',
+          amount: openingBal,
+          totalAmount: openingBal,
+          paidAmount: opIdx >= 0 ? Number(curEntries[opIdx].paidAmount) || 0 : 0,
+          remainingAmount: Math.max(0, openingBal - (opIdx >= 0 ? Number(curEntries[opIdx].paidAmount) || 0 : 0)),
+        };
+
+        if (opIdx >= 0) {
+          if (openingBal > 0) {
+            curEntries[opIdx] = { ...curEntries[opIdx], ...newOpEntry };
+          } else {
+            curEntries.splice(opIdx, 1);
+          }
+        } else if (openingBal > 0) {
+          curEntries.unshift(newOpEntry);
+        }
+
+        const nextTotalAmount =
+          b.totalAmount !== undefined
+            ? totalVal
+            : Math.max(0, (Number(currentPayRow.total_amount) || 0) + (openingBal - oldOpVal));
+        const curPaidAmount = Number(currentPayRow.paid_amount) || 0;
+        const nextRemainAmount = Math.max(0, nextTotalAmount - curPaidAmount);
+        const nextRowStatus = nextRemainAmount <= 0 ? 'completed' : 'pending';
+        const nextRowStatusLabel = nextRemainAmount <= 0 ? 'Đã hoàn tất' : 'Chờ thanh toán';
+
+        await new Promise((resolve) => {
+          db.run(
+            `UPDATE debt_payables
+             SET supplier_address = COALESCE(NULLIF(?, ''), supplier_address),
+                 due_date = COALESCE(NULLIF(?, ''), due_date),
+                 notes = ?,
+                 partner_type = ?,
+                 total_amount = ?,
+                 remaining_amount = ?,
+                 status = ?,
+                 status_label = ?,
+                 entries_json = ?,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?`,
+            [
+              b.supplierAddress || '',
+              b.dueDate || '',
+              b.notes || '',
+              partnerType,
+              nextTotalAmount,
+              nextRemainAmount,
+              nextRowStatus,
+              nextRowStatusLabel,
+              JSON.stringify(curEntries),
+              currentPayRow.id,
+            ],
+            () => resolve()
+          );
+        });
+      }
+
       res.json({ success: true, id, message: 'Đã cập nhật công nợ phải trả & điều chỉnh dư nợ đầu kỳ thành công' });
+      setImmediate(() => {
+        syncPrismaFinanceToAccountingTables(db).catch((e) =>
+          console.warn('Lỗi background sync sau khi điều chỉnh dư nợ phải trả:', e?.message)
+        );
+      });
       return;
     }
 

@@ -2516,14 +2516,12 @@ export const AttendancePayrollPage: React.FC = () => {
                     -{Math.round(khauTruBH).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
-                {khauTruTamUng > 0 && (
-                  <div className="flex justify-between py-2 border-b border-slate-100">
-                    <span className="text-slate-500">Khấu trừ tạm ứng đã chi tiền</span>
-                    <span className="font-bold text-rose-600">
-                      -{Math.round(khauTruTamUng).toLocaleString('vi-VN')} đ
-                    </span>
-                  </div>
-                )}
+                <div className="flex justify-between py-2 border-b border-slate-100">
+                  <span className="text-slate-500">Trừ tạm ứng</span>
+                  <span className="font-bold text-rose-600">
+                    -{Math.round(khauTruTamUng).toLocaleString('vi-VN')} đ
+                  </span>
+                </div>
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between mt-4">
                   <span className="font-bold text-emerald-900 text-[14px]">THỰC LĨNH</span>
                   <span className="font-bold text-emerald-700 text-[18px]">

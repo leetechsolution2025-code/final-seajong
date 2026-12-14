@@ -496,12 +496,15 @@ export const LogisticsOverviewPage: React.FC = () => {
           );
 
         const isDefectGroup = orderCode.startsWith('ERR-') || orderCode.startsWith('WR-');
+        const isInternalProductionGroup = orderCode.startsWith('LSX-');
         const isSaleOrderGroup = !isDefectGroup && !isGroupImport && !orderCode.startsWith('QC-');
 
         // Nếu đơn bán hàng mới chỉ có lệnh cấp phát vật tư (chưa có lệnh gom hàng/xuất kho thành phẩm hoàn tất)
         // thì trạng thái vẫn là "Đã xuất vật tư" (chưa hoàn tất xuất kho đơn hàng) -> thuộc Bước 1
+        // Ngoại trừ lệnh sản xuất nội bộ (LSX-...) chỉ có lệnh xuất vật tư và không cần gom hàng giao khách
         const hasOnlyMaterialTickets =
           isSaleOrderGroup &&
+          !isInternalProductionGroup &&
           allGroupItems.every(
             (it: any) =>
               it.ticketType === 'MATERIAL_ALLOCATION' ||
@@ -586,7 +589,9 @@ export const LogisticsOverviewPage: React.FC = () => {
                 : 'Đã nhập kho'
               : isDefectGroup
                 ? 'Đã cấp phát linh kiện'
-                : 'Đã xuất kho';
+                : isInternalProductionGroup
+                  ? 'Đã xuất vật tư'
+                  : 'Đã xuất kho';
             groupStatusBadgeClass = 'bg-emerald-600 text-white';
           } else if (isDefectGroup) {
             if (completedCount > 0) {
@@ -2118,6 +2123,31 @@ export const LogisticsOverviewPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-slate-500 font-medium shrink-0">Địa chỉ:</span>
                       <span className="text-slate-600 text-right">{partnerAddress}</span>
+                    </div>
+                  )}
+                  {(selectedOrder.isPurchaseOrder ||
+                    Number(selectedOrder.packageCount) > 0 ||
+                    Number(selectedOrder.weightKg) > 0 ||
+                    Number(selectedOrder.volumeM3) > 0) && (
+                    <div className="pt-2 border-t border-slate-100 grid grid-cols-3 gap-2">
+                      <div>
+                        <div className="text-slate-500 text-[11px]">Số kiện:</div>
+                        <div className="font-bold text-slate-800">
+                          {Number(selectedOrder.packageCount) || 0} kiện
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500 text-[11px]">Khối lượng:</div>
+                        <div className="font-bold text-slate-800">
+                          {Number(selectedOrder.weightKg) || 0} kg
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-500 text-[11px]">Thể tích:</div>
+                        <div className="font-bold text-slate-800">
+                          {Number(selectedOrder.volumeM3) || 0} m3
+                        </div>
+                      </div>
                     </div>
                   )}
                   {importReasonText && (
