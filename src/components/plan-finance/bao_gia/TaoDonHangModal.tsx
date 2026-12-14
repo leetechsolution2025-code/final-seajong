@@ -154,7 +154,7 @@ const SLabel = ({ children }: { children: React.ReactNode }) => (
   </p>
 );
 
-function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info, orderId }: {
+function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info, orderId, previousDebtSnapshot }: {
   open: boolean;
   onClose: () => void;
   customer: CustomerRow | null;
@@ -162,6 +162,7 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
   items: OrderItem[];
   info: any;
   orderId?: string;
+  previousDebtSnapshot?: number | null;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -196,12 +197,16 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
     setLocalVat(Number(info?.thue || 0));
   }, [open, info, customer, custInfo]);
 
-  // Tự động lấy công nợ cũ thực tế của khách hàng (loại trừ đơn hiện tại nếu đã phát sinh công nợ)
+  // Tự động lấy công nợ cũ thực tế của khách hàng tính đến trước thời điểm lập đơn (snapshot hoặc sổ cái)
   React.useEffect(() => {
     if (!open) return;
     const targetCustomerId = custInfo?.id || customer?.id || "";
     if (!targetCustomerId || String(targetCustomerId).startsWith("walkin-")) {
       setLocalCongNoCu(0);
+      return;
+    }
+    if (previousDebtSnapshot !== null && previousDebtSnapshot !== undefined && Number.isFinite(Number(previousDebtSnapshot))) {
+      setLocalCongNoCu(Math.round(Number(previousDebtSnapshot)));
       return;
     }
     const params = new URLSearchParams();
@@ -210,6 +215,10 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
     }
     if (orderId) {
       params.set("excludeOrderId", String(orderId));
+    }
+    const effectiveDate = localNgayLap || info?.ngayLap;
+    if (effectiveDate) {
+      params.set("beforeDate", String(effectiveDate));
     }
     const qs = params.toString();
     fetch(`/api/plan-finance/customers/${encodeURIComponent(targetCustomerId)}${qs ? `?${qs}` : ""}`)
@@ -222,7 +231,7 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
         }
       })
       .catch(() => setLocalCongNoCu(0));
-  }, [open, custInfo?.id, customer?.id, info?.soPhieu, orderId]);
+  }, [open, custInfo?.id, customer?.id, info?.soPhieu, info?.ngayLap, localNgayLap, orderId, previousDebtSnapshot]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -4971,6 +4980,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
         items={items}
         info={info}
         orderId={activeEditOrder?.id}
+        previousDebtSnapshot={activeEditOrder?.previousDebtSnapshot ?? activeEditOrder?.previousDebt ?? null}
       />
     </div>
   );

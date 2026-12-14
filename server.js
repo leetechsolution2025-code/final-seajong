@@ -27,6 +27,7 @@ import {
 } from './server/orderAccountingSync.js';
 import { syncPersonalRequestAdvanceToFinance } from './services/advanceAccountingSyncService.js';
 import { syncTasksAutoCompletion } from './server/taskAutoCompletionService.js';
+import { calculateCustomerPreviousDebt } from './server/customerDebtHelper.js';
 
 dotenv.config();
 
@@ -45,6 +46,7 @@ async function configurePrismaSqlitePragmas(client) {
     await client.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
     await client.$queryRawUnsafe('PRAGMA busy_timeout = 30000;');
     await client.$executeRawUnsafe('PRAGMA synchronous = FULL;');
+    await client.$executeRawUnsafe('ALTER TABLE "SaleOrder" ADD COLUMN "previousDebtSnapshot" REAL;').catch(() => {});
   } catch (e) {
     console.warn('⚠️ Không thể cấu hình SQLite PRAGMA cho Prisma:', e?.message);
   }
@@ -8316,9 +8318,24 @@ app.get('/api/plan-finance/customers/:id', async (req, res) => {
     });
     if (!customer) return res.status(404).json({ error: 'Không tìm thấy khách hàng' });
 
-    const excludeCodes = [req.query.excludeOrderCode, req.query.excludeOrderId]
-      .map((v) => String(v || '').trim())
+    const excludeOrderCode = String(req.query.excludeOrderCode || '').trim();
+    const excludeOrderId = String(req.query.excludeOrderId || '').trim();
+    const beforeDate = req.query.beforeDate ? String(req.query.beforeDate).trim() : null;
+    const excludeCodes = [excludeOrderCode, excludeOrderId]
       .filter((v) => v && !v.includes('Tự động'));
+
+    let orderRecord = null;
+    if (excludeOrderId) {
+      orderRecord = await prisma.saleOrder.findUnique({
+        where: { id: excludeOrderId },
+        select: { id: true, code: true, ngayDat: true, createdAt: true, previousDebtSnapshot: true },
+      });
+    } else if (excludeOrderCode && !excludeOrderCode.includes('Tự động')) {
+      orderRecord = await prisma.saleOrder.findFirst({
+        where: { code: excludeOrderCode },
+        select: { id: true, code: true, ngayDat: true, createdAt: true, previousDebtSnapshot: true },
+      });
+    }
 
     const customerDebts = await prisma.debt.findMany({
       where: {
@@ -8331,12 +8348,17 @@ app.get('/api/plan-finance/customers/:id', async (req, res) => {
       (sum, d) => sum + ((d.amount || 0) - (d.paidAmount || 0)),
       0
     );
-    const previousDebt =
-      excludeCodes.length > 0
-        ? customerDebts
-            .filter((d) => !excludeCodes.includes(String(d.referenceId || '').trim()))
-            .reduce((sum, d) => sum + ((d.amount || 0) - (d.paidAmount || 0)), 0)
-        : calculatedDebt;
+
+    let previousDebt = 0;
+    if (orderRecord && orderRecord.previousDebtSnapshot !== null && orderRecord.previousDebtSnapshot !== undefined) {
+      previousDebt = Math.round(Number(orderRecord.previousDebtSnapshot) || 0);
+    } else {
+      previousDebt = await calculateCustomerPreviousDebt(prisma, id, {
+        excludeCodes,
+        beforeDate,
+        orderRecord,
+      });
+    }
 
     res.json({
       ...customer,
@@ -9714,17 +9736,25 @@ app.post('/api/plan-finance/quotations', async (req, res) => {
       const orderCode = finalCode.startsWith('DBH') || finalCode.startsWith('DH')
         ? finalCode
         : `DBH-${todayStr}-01`;
+      const orderNgayDat = body.ngayBaoGia ? new Date(body.ngayBaoGia) : new Date();
+      const previousDebtSnapshot = customerId
+        ? await calculateCustomerPreviousDebt(prisma, customerId, {
+            excludeCodes: [orderCode],
+            orderRecord: { ngayDat: orderNgayDat, createdAt: new Date() },
+          })
+        : 0;
 
       saleOrder = await prisma.saleOrder.create({
         data: {
           code: orderCode,
           customerId,
-          ngayDat: body.ngayBaoGia ? new Date(body.ngayBaoGia) : new Date(),
+          ngayDat: orderNgayDat,
           ngayGiao: body.ngayGiaoHang ? new Date(body.ngayGiaoHang) : null,
           tongTien: Number(body.thanhTien) || Number(body.tongTien) || 0,
           daThanhToan: Number(body.daThanhToan) || 0,
           discount: Number(body.discount) || 0,
           vat: Number(body.vat) || 0,
+          previousDebtSnapshot,
           trangThai: 'pending',
           keToanDuyet: 'pending',
           trangThaiKho: insufficientItems.length > 0 ? 'out_of_stock' : 'in_stock',
@@ -10228,8 +10258,9 @@ app.get('/api/plan-finance/sales/:id', async (req, res) => {
 
     const guest = parseGuestInfo(order.ghiChu);
 
-    // Outstanding debt
+    // Outstanding debt & previous debt at order cutoff
     let outstandingDebt = 0;
+    let previousDebt = 0;
     if (order.customerId) {
       const debts = await prisma.debt.findMany({
         where: {
@@ -10239,6 +10270,13 @@ app.get('/api/plan-finance/sales/:id', async (req, res) => {
         select: { amount: true, paidAmount: true }
       });
       outstandingDebt = debts.reduce((sum, d) => sum + ((d.amount || 0) - (d.paidAmount || 0)), 0);
+      previousDebt =
+        order.previousDebtSnapshot !== null && order.previousDebtSnapshot !== undefined
+          ? Math.round(Number(order.previousDebtSnapshot) || 0)
+          : await calculateCustomerPreviousDebt(prisma, order.customerId, {
+              excludeCodes: [order.code, order.id],
+              orderRecord: order,
+            });
     }
 
     const logisticsTask = await prisma.task.findFirst({
@@ -10343,6 +10381,7 @@ app.get('/api/plan-finance/sales/:id', async (req, res) => {
     const resolved = {
       ...order,
       isProductionOrder: isLsxOrder,
+      previousDebt,
       editedAt: parseOrderEditedAt(order.ghiChu),
       ghiChu: cleanGhiChu(order.ghiChu),
       nguoiPhuTrachName: order.nguoiPhuTrach || 'Phòng Kinh doanh',

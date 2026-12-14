@@ -30,6 +30,7 @@
 
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
+import { calculateCustomerPreviousDebt } from './customerDebtHelper.js';
 
 const prismaClient = new PrismaClient();
 
@@ -268,16 +269,24 @@ export const SalesEngine = {
 
     // F. Ghi nhận vào bảng SaleOrder và SaleOrderItem
     const hasShortage = shortageItems.length > 0;
+    const orderNgayDat = ngayDat ? new Date(ngayDat) : new Date();
+    const previousDebtSnapshot = finalCustomerId
+      ? await calculateCustomerPreviousDebt(prisma, finalCustomerId, {
+          excludeCodes: [finalCode],
+          orderRecord: { ngayDat: orderNgayDat, createdAt: new Date() },
+        })
+      : 0;
     const saleOrder = await prisma.saleOrder.create({
       data: {
         code: finalCode,
         customerId: finalCustomerId,
-        ngayDat: ngayDat ? new Date(ngayDat) : new Date(),
+        ngayDat: orderNgayDat,
         ngayGiao: ngayGiao ? new Date(ngayGiao) : null,
         tongTien: finalTotal,
         daThanhToan: paidAmount,
         discount: discountAmount,
         vat: vatAmount,
+        previousDebtSnapshot,
         trangThai: 'pending',
         keToanDuyet: 'pending',
         trangThaiKho: hasShortage ? 'out_of_stock' : 'in_stock',

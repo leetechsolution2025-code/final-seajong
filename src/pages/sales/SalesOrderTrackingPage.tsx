@@ -102,6 +102,25 @@ interface SaleOrder {
   saleOrderItems?: any[];
 }
 
+function renderOrderCreatedDate(o: { ngayDat?: string; createdAt?: string }) {
+  const dateSource = o.ngayDat || o.createdAt;
+  if (!dateSource) return '—';
+  const d = new Date(dateSource);
+  if (Number.isNaN(d.getTime())) return '—';
+  const timeSource = o.createdAt || o.ngayDat;
+  const td = timeSource ? new Date(timeSource) : null;
+  const timeStr =
+    td && !Number.isNaN(td.getTime())
+      ? td.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      : null;
+  return (
+    <div>
+      <div>{d.toLocaleDateString('vi-VN')}</div>
+      {timeStr && <div className="text-slate-400 text-[11px] mt-0.5">{timeStr}</div>}
+    </div>
+  );
+}
+
 function formatOrderUpdatedAt(isoStr?: string | null): string | null {
   if (!isoStr) return null;
   const d = new Date(isoStr);
@@ -1692,7 +1711,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                               </div>
                             </td>
                             <td className="hidden sm:table-cell py-2.5 px-3.5 text-slate-600 text-[13px]">
-                              {o.ngayDat ? new Date(o.ngayDat).toLocaleDateString('vi-VN') : (o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : '—')}
+                              {renderOrderCreatedDate(o)}
                             </td>
                             <td className="hidden sm:table-cell py-2.5 px-3.5 text-slate-600 text-[13px]">
                               {o.ngayGiao ? new Date(o.ngayGiao).toLocaleDateString('vi-VN') : '—'}
@@ -1953,7 +1972,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                                   </div>
                                 </td>
                                 <td className="hidden sm:table-cell py-2.5 px-3.5 text-slate-600 text-[13px]">
-                                  {o.ngayDat ? new Date(o.ngayDat).toLocaleDateString('vi-VN') : (o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : '—')}
+                                  {renderOrderCreatedDate(o)}
                                 </td>
                                 <td className="hidden sm:table-cell py-2.5 px-3.5 text-slate-600 text-[13px]">
                                   {o.ngayGiao ? new Date(o.ngayGiao).toLocaleDateString('vi-VN') : '—'}

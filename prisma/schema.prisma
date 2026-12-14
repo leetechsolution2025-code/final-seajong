@@ -667,6 +667,7 @@ model SaleOrder {
   trangThaiKho         String               @default("in_stock") // "in_stock" | "out_of_stock"
   discount             Float                @default(0)
   vat                  Float                @default(0)
+  previousDebtSnapshot Float?
   ghiChu               String?
   nguoiPhuTrach        String?
   nguoiNhan            String?              // Người nhận hàng
