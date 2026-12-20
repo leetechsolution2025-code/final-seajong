@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Lock,
   Unlock,
+  ArrowRightCircle,
 } from 'react-bootstrap-icons';
 import {
   TableToolbar,
   FullWidthTable,
   Pagination,
   ConfirmDialog,
+  Offcanvas,
   Badge,
   Button,
   YearStepper,
@@ -58,7 +60,59 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
   } | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
+  const [rolloverOpen, setRolloverOpen] = useState(false);
+  const [rolloverLoading, setRolloverLoading] = useState(false);
+  const [rolloverPreview, setRolloverPreview] = useState<any>(null);
+
   const userName = (user as any)?.fullName || user?.name || 'Kế toán trưởng';
+
+  const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} đ`;
+
+  const handleOpenRollover = async () => {
+    setRolloverOpen(true);
+    setRolloverLoading(true);
+    try {
+      const res = await fetch(`/api/finance/compliance/year-end-preview?year=${year}`);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setRolloverPreview(data);
+      } else {
+        notify('error', 'Lỗi tính toán chốt năm', data.error || 'Không thể tải dữ liệu chốt năm');
+      }
+    } catch {
+      notify('error', 'Lỗi kết nối', 'Không thể tải dữ liệu chốt năm tài chính');
+    } finally {
+      setRolloverLoading(false);
+    }
+  };
+
+  const handleExecuteRollover = () => {
+    setConfirmState({
+      open: true,
+      variant: 'primary',
+      title: `Chốt năm ${year} & Mở sổ ${year + 1}`,
+      message: `Hệ thống sẽ ghi bút toán kết chuyển KC-NAM-${year}, kết chuyển số dư TK loại 1–4 sang đầu kỳ 01/${year + 1}, khóa kỳ 12/${year} và lưu Snapshot BCTC năm ${year}.`,
+      onConfirm: async () => {
+        const res = await fetch('/api/finance/compliance/year-end-rollover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fromYear: year, userName }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          notify('error', 'Chốt năm thất bại', data.error || 'Không thể thực hiện kết chuyển cuối năm');
+          return;
+        }
+        notify(
+          'success',
+          `Đã chốt năm ${year} & mở sổ ${year + 1}`,
+          `Đã kết chuyển ${data.carriedAccountsCount} tài khoản sang 01/${year + 1} (${data.closingEntryNumber})`
+        );
+        setRolloverOpen(false);
+        await loadData();
+      },
+    });
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -226,12 +280,20 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
           actions={
             <div className="flex items-center gap-2">
               <Button
-                variant={openingLock.isLocked ? 'outline' : 'primary'}
+                variant={openingLock.isLocked ? 'outline' : 'secondary'}
                 size="sm"
                 leftIcon={openingLock.isLocked ? <Unlock size={13} /> : <Lock size={13} />}
                 onClick={handleToggleOpeningLock}
               >
                 {openingLock.isLocked ? `Mở khóa đầu kỳ ${year}` : `Khóa đầu kỳ ${year}`}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<ArrowRightCircle size={13} />}
+                onClick={handleOpenRollover}
+              >
+                Chốt năm {year} → {year + 1}
               </Button>
             </div>
           }
@@ -310,6 +372,121 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
           />
         </div>
       </div>
+
+      <Offcanvas
+        isOpen={rolloverOpen}
+        onClose={() => setRolloverOpen(false)}
+        title={`Chốt năm ${year} → Mở sổ ${year + 1}`}
+        width="400px"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button variant="outline" size="sm" onClick={() => setRolloverOpen(false)}>
+              Đóng
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={rolloverLoading || !rolloverPreview}
+              leftIcon={<ArrowRightCircle size={13} />}
+              onClick={handleExecuteRollover}
+            >
+              {rolloverPreview?.existingRollover ? `Chốt lại ${year} → ${year + 1}` : `Thực hiện chốt năm`}
+            </Button>
+          </div>
+        }
+      >
+        {rolloverLoading || !rolloverPreview ? (
+          <div className="py-12 text-center text-xs text-slate-400">Đang tổng hợp số liệu cuối năm {year}...</div>
+        ) : (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="text-[11px] text-slate-500">Kỳ đã khóa ({year})</div>
+                <div className="font-bold text-slate-900 mt-0.5">{rolloverPreview.lockedMonthsCount} / 12 tháng</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="text-[11px] text-slate-500">Cảnh báo nghiêm trọng</div>
+                <div className={`font-bold mt-0.5 ${rolloverPreview.criticalAnomaliesCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  {rolloverPreview.criticalAnomaliesCount} cảnh báo
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-white">
+              <div className="flex justify-between px-3 py-2">
+                <span className="text-slate-500">Doanh thu thuần {year}</span>
+                <span className="font-mono font-semibold text-slate-900">{fmtVnd(rolloverPreview.revenueVnd)}</span>
+              </div>
+              <div className="flex justify-between px-3 py-2">
+                <span className="text-slate-500">Tổng chi phí {year}</span>
+                <span className="font-mono font-semibold text-slate-900">{fmtVnd(rolloverPreview.expenseVnd)}</span>
+              </div>
+              <div className="flex justify-between px-3 py-2">
+                <span className="text-slate-500">LN trước thuế</span>
+                <span className="font-mono font-bold text-slate-900">{fmtVnd(rolloverPreview.profitBeforeTaxVnd)}</span>
+              </div>
+              <div className="flex justify-between px-3 py-2">
+                <span className="text-slate-500">Thuế TNDN ({rolloverPreview.citRatePct}%)</span>
+                <span className="font-mono font-semibold text-amber-700">{fmtVnd(rolloverPreview.citExpenseVnd)}</span>
+              </div>
+              <div className="flex justify-between px-3 py-2 bg-sky-50/60">
+                <span className="font-semibold text-sky-900">LNST chuyển TK 4211</span>
+                <span className={`font-mono font-bold ${rolloverPreview.netProfitVnd >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {fmtVnd(rolloverPreview.netProfitVnd)}
+                </span>
+              </div>
+              <div className="flex justify-between px-3 py-2">
+                <span className="text-slate-500">Thuế GTGT khấu trừ [43]→[22]</span>
+                <span className="font-mono font-semibold text-sky-700">{fmtVnd(rolloverPreview.vatCarryforwardVnd)}</span>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="font-bold text-slate-700 uppercase text-[11px]">
+                  Số dư chuyển sang 01/{year + 1} ({rolloverPreview.carriedBalances?.length || 0} TK)
+                </span>
+                <Badge variant={rolloverPreview.isBalanced ? 'success' : 'warning'}>
+                  {rolloverPreview.isBalanced ? 'Cân đối Nợ = Có' : 'Cần rà soát'}
+                </Badge>
+              </div>
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-1.5 px-2">TK</th>
+                      <th className="py-1.5 px-2 text-right">Dư Nợ</th>
+                      <th className="py-1.5 px-2 text-right">Dư Có</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(rolloverPreview.carriedBalances || []).map((b: any) => (
+                      <tr key={b.accountCode}>
+                        <td className="py-1.5 px-2 font-mono font-semibold text-slate-800">{b.accountCode}</td>
+                        <td className="py-1.5 px-2 text-right font-mono text-slate-700">
+                          {b.openingDebit > 0 ? Math.round(b.openingDebit).toLocaleString('vi-VN') : '—'}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-mono text-slate-700">
+                          {b.openingCredit > 0 ? Math.round(b.openingCredit).toLocaleString('vi-VN') : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {rolloverPreview.existingRollover && (
+              <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px]">
+                <span>Đã chốt lần gần nhất</span>
+                <span className="font-mono font-semibold">
+                  {String(rolloverPreview.existingRollover.closed_at || '').slice(0, 16)}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </Offcanvas>
 
       <ConfirmDialog
         isOpen={Boolean(confirmState?.open)}

@@ -738,7 +738,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               accCode = '154';
               accName = 'Chi phí sản xuất, kinh doanh dở dang';
             } else if (l.type === 'CREDIT' && accCode === '156') {
-              accCode = '152';
+              accCode = '1521';
               accName = 'Nguyên liệu, vật liệu';
             }
           }
@@ -1651,7 +1651,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
                 ? '1121'
                 : '331'
               : isDeduction
-                ? '152'
+                ? '1521'
                 : payMethod === 'Tiền mặt'
                   ? '1111'
                   : '1121',

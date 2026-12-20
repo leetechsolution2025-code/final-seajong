@@ -333,6 +333,38 @@ const PORTAL_ALLOWED_PREFIXES = [
   '/upload',
 ];
 
+// Kiểm tra trạng thái nhân sự đã nghỉ việc (khóa đăng nhập & thu hồi phiên ngay lập tức)
+function isEmployeeResigned(emp) {
+  if (!emp) return false;
+  const st = String(emp.status || '').trim().toLowerCase();
+  const pst = String(emp.profileStatus || '').trim().toLowerCase();
+  return st === 'resigned' || pst === 'resigned';
+}
+
+const resignedUserIdsCache = new Set();
+let resignedCacheLastRefreshMs = 0;
+async function refreshResignedUserIdsCache(force = false) {
+  const now = Date.now();
+  if (!force && now - resignedCacheLastRefreshMs < 30_000) return;
+  resignedCacheLastRefreshMs = now;
+  try {
+    const resignedEmps = await prisma.employee.findMany({
+      where: {
+        userId: { not: null },
+        OR: [{ status: 'resigned' }, { profileStatus: 'resigned' }],
+      },
+      select: { userId: true },
+    });
+    resignedUserIdsCache.clear();
+    for (const e of resignedEmps) {
+      if (e.userId) resignedUserIdsCache.add(e.userId);
+    }
+  } catch {}
+}
+setTimeout(() => {
+  refreshResignedUserIdsCache(true).catch(() => {});
+}, 2000);
+
 function globalApiAuthAndRbac(req, res, next) {
   if (req.method === 'OPTIONS') return next();
   const p = req.path || '/';
@@ -377,6 +409,16 @@ function globalApiAuthAndRbac(req, res, next) {
     });
   }
   req.user = decoded;
+  if (decoded?.id && resignedUserIdsCache.has(decoded.id)) {
+    res.clearCookie('token');
+    return res.status(403).json({
+      success: false,
+      locked: true,
+      error: 'Tài khoản đã bị khóa',
+      message: 'Tài khoản đã bị khóa do nhân sự đã nghỉ việc. Vui lòng liên hệ Quản trị viên.',
+    });
+  }
+  refreshResignedUserIdsCache(false).catch(() => {});
   const role = String(decoded?.role || '').toUpperCase();
   const isAdmin = role === 'ADMIN' || role === 'SUPERADMIN';
 
@@ -1365,6 +1407,17 @@ app.post('/api/auth/login', async (req, res) => {
       effectiveRole = 'DEALER';
     }
 
+    // Khóa đăng nhập tuyệt đối nếu nhân sự có trạng thái Đã nghỉ việc (resigned)
+    if (isEmployeeResigned(user.employee)) {
+      if (user.id) resignedUserIdsCache.add(user.id);
+      res.clearCookie('token');
+      return res.status(403).json({
+        success: false,
+        locked: true,
+        message: 'Tài khoản đã bị khóa do nhân sự đã nghỉ việc. Vui lòng liên hệ Quản trị viên.',
+      });
+    }
+
     let resolvedPosition = user.employee?.position || '';
     if (user.employee?.position) {
       const posCat = await prisma.category.findFirst({
@@ -1504,6 +1557,16 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
+    }
+
+    if (isEmployeeResigned(user.employee)) {
+      if (user.id) resignedUserIdsCache.add(user.id);
+      res.clearCookie('token');
+      return res.status(403).json({
+        success: false,
+        locked: true,
+        message: 'Tài khoản đã bị khóa do nhân sự đã nghỉ việc. Vui lòng liên hệ Quản trị viên.',
+      });
     }
 
     let resolvedPosition = user.employee?.position || '';
@@ -4283,8 +4346,22 @@ app.put('/api/hr/employees/:id', async (req, res) => {
         bankAccount: bankAccount ? bankAccount.trim() : null,
         bankName: bankName ? bankName.trim() : null,
         status: status || existingEmp.status,
+        ...(status === 'resigned'
+          ? { profileStatus: 'resigned' }
+          : status && existingEmp.profileStatus === 'resigned'
+            ? { profileStatus: status }
+            : {}),
       },
     });
+
+    // Cập nhật ngay cache tài khoản bị khóa khi đổi trạng thái Đã nghỉ việc / Làm việc trở lại
+    if (existingEmp.userId) {
+      if (isEmployeeResigned(updatedEmployee)) {
+        resignedUserIdsCache.add(existingEmp.userId);
+      } else {
+        resignedUserIdsCache.delete(existingEmp.userId);
+      }
+    }
 
     // Update linked user if password or name/email changed
     if (existingEmp.userId) {

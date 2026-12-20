@@ -864,15 +864,21 @@ function _runSyncAllSubledgersToJournal(db) {
                   existingCodes.add(peCode);
 
                   const reconEntryId = `JE-PAY-RECON-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
-                  const debitAcc = rawDelta >= 0 ? '331' : '811';
+                  const refVchUpper = String(pe.refVoucherCode || '').toUpperCase();
+                  const isPoAdjustment = refVchUpper.startsWith('DH-') || refVchUpper.startsWith('PO-');
+                  const debitAcc = rawDelta >= 0 ? '331' : isPoAdjustment ? '1521' : '811';
                   const debitName =
                     rawDelta >= 0
                       ? 'Phải trả cho người bán (Nhà cung cấp)'
-                      : 'Chi phí khác (Điều chỉnh đối soát)';
-                  const creditAcc = rawDelta >= 0 ? '711' : '331';
+                      : isPoAdjustment
+                        ? 'Nguyên liệu, vật liệu (Điều chỉnh đơn mua hàng)'
+                        : 'Chi phí khác (Điều chỉnh đối soát)';
+                  const creditAcc = rawDelta >= 0 ? (isPoAdjustment ? '1521' : '711') : '331';
                   const creditName =
                     rawDelta >= 0
-                      ? 'Thu nhập khác (Điều chỉnh đối soát)'
+                      ? isPoAdjustment
+                        ? 'Nguyên liệu, vật liệu (Điều chỉnh đơn mua hàng)'
+                        : 'Thu nhập khác (Điều chỉnh đối soát)'
                       : 'Phải trả cho người bán (Nhà cung cấp)';
 
                   insertEntryStmt.run(
@@ -2244,8 +2250,8 @@ function _runSyncAllSubledgersToJournal(db) {
                 `${entryId}-L2`,
                 entryId,
                 2,
-                '152',
-                '152',
+                '1521',
+                '1521',
                 'Nguyên liệu, vật liệu',
                 'CREDIT',
                 cost,
@@ -2354,7 +2360,7 @@ function _runSyncAllSubledgersToJournal(db) {
               const createdAtStr = `${entryDate} 15:30:00`;
               const debitAcc = isProdExport ? '154' : '632';
               const debitName = isProdExport ? 'Chi phí sản xuất, kinh doanh dở dang' : 'Giá vốn hàng bán';
-              const creditAcc = isProdExport ? '152' : '156';
+              const creditAcc = isProdExport ? '1521' : '156';
               const creditName = isProdExport ? 'Nguyên liệu, vật liệu' : 'Hàng hóa';
               const partnerLabel = isProdExport ? 'Xưởng sản xuất' : 'Kho thành phẩm';
 

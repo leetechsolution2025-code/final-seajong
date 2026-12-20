@@ -43,6 +43,37 @@ export async function isFiscalPeriodLocked(dateStr) {
   return row?.status === 'locked';
 }
 
+async function getOpeningBalancesForYear(targetYear) {
+  const y = Number(targetYear) || new Date().getFullYear();
+  const yearRows = await dbAll(
+    `SELECT account_code, opening_debit, opening_credit, period FROM accounting_opening_balances WHERE period LIKE ?`,
+    [`${y}-%`]
+  );
+  if (yearRows.length > 0) {
+    return {
+      rows: yearRows,
+      hasExplicitYearOpening: true,
+      yearStartDate: `${y}-01-01`,
+    };
+  }
+  const allRows = await dbAll(
+    `SELECT account_code, opening_debit, opening_credit, period FROM accounting_opening_balances ORDER BY period ASC`
+  );
+  if (allRows.length === 0) {
+    return { rows: [], hasExplicitYearOpening: false, yearStartDate: null };
+  }
+  // Chỉ lấy bộ số dư đầu kỳ của năm sớm nhất trước targetYear để tránh cộng trùng nhiều năm
+  const priorPeriods = allRows
+    .map((r) => String(r.period || '').slice(0, 4))
+    .filter((yr) => /^\d{4}$/.test(yr) && Number(yr) <= y);
+  const chosenYear = priorPeriods.length > 0 ? priorPeriods[priorPeriods.length - 1] : String(allRows[0].period || '').slice(0, 4);
+  return {
+    rows: allRows.filter((r) => String(r.period || '').startsWith(`${chosenYear}-`)),
+    hasExplicitYearOpening: false,
+    yearStartDate: `${chosenYear}-01-01`,
+  };
+}
+
 // ── 1. KỲ KẾ TOÁN & KHÓA SỔ ────────────────────────────────────────────────────
 
 router.get('/api/finance/compliance/periods', async (req, res) => {
@@ -176,7 +207,7 @@ router.post('/api/finance/compliance/periods/unlock', async (req, res) => {
 router.post('/api/finance/compliance/opening-lock', async (req, res) => {
   try {
     const year = parseInt(String(req.body?.year || new Date().getFullYear()), 10);
-    const isLocked = req.body?.isLocked ? 1 : 0;
+    const isLocked = (req.body?.isLocked ?? req.body?.lock) ? 1 : 0;
     const userName = String(req.body?.userName || 'Kế toán trưởng').trim();
     const nowIso = new Date().toISOString();
     const note = String(req.body?.note || (isLocked ? `Khóa số dư đầu kỳ năm ${year}` : `Mở khóa số dư đầu kỳ năm ${year}`)).trim();
@@ -236,12 +267,15 @@ router.get('/api/finance/compliance/ledgers', async (req, res) => {
     const startDate = String(req.query.startDate || yearStart).trim();
     const endDate = String(req.query.endDate || today).trim();
 
-    const [accounts, openingRows, entries, lines] = await Promise.all([
+    const startYear = parseInt(startDate.slice(0, 4), 10) || new Date().getFullYear();
+    const [accounts, openingPack, entries, lines] = await Promise.all([
       dbAll(`SELECT code, name FROM accounting_chart_of_accounts ORDER BY code ASC`),
-      dbAll(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances`),
+      getOpeningBalancesForYear(startYear),
       dbAll(`SELECT id, entry_date, entry_number, source_label, description, created_at FROM accounting_journal_entries ORDER BY entry_date ASC, created_at ASC`),
       dbAll(`SELECT id, entry_id, account_code, type, amount, description FROM accounting_journal_lines`),
     ]);
+    const openingRows = openingPack.rows;
+    const minRollDate = openingPack.hasExplicitYearOpening ? openingPack.yearStartDate : null;
 
     const accInfo = accounts.find((a) => a.code === accountCode);
     const linesByEntry = new Map();
@@ -275,6 +309,9 @@ router.get('/api/finance/compliance/ledgers', async (req, res) => {
       const debitSum = matchingLines.reduce((s, l) => s + (l.type === 'DEBIT' ? Number(l.amount) || 0 : 0), 0);
       const creditSum = matchingLines.reduce((s, l) => s + (l.type === 'CREDIT' ? Number(l.amount) || 0 : 0), 0);
 
+      if (minRollDate && eDate && eDate < minRollDate) {
+        continue;
+      }
       if (eDate && eDate < startDate) {
         openingBalanceVnd += isDebitNormal ? debitSum - creditSum : creditSum - debitSum;
         continue;
@@ -349,13 +386,16 @@ router.get('/api/finance/compliance/reports', async (req, res) => {
     const taxMode = String(req.query.taxMode || 'booked');
     const explicitCitRate = req.query.citRate !== undefined && req.query.citRate !== '' ? Number(req.query.citRate) : null;
 
-    const [accounts, openingRows, entries, lines, anomalyResult] = await Promise.all([
+    const startYear = parseInt(startDate.slice(0, 4), 10) || new Date().getFullYear();
+    const [accounts, openingPack, entries, lines, anomalyResult] = await Promise.all([
       dbAll(`SELECT code, name, level FROM accounting_chart_of_accounts ORDER BY code ASC`),
-      dbAll(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances`),
+      getOpeningBalancesForYear(startYear),
       dbAll(`SELECT id, entry_number, entry_date, description FROM accounting_journal_entries ORDER BY entry_date DESC, created_at DESC`),
       dbAll(`SELECT id, entry_id, account_code, type, amount, description FROM accounting_journal_lines`),
       runFinancialAnomaliesScan(sqliteDb),
     ]);
+    const openingRows = openingPack.rows;
+    const minRollDate = openingPack.hasExplicitYearOpening ? openingPack.yearStartDate : null;
 
     const entryDateMap = new Map(entries.map((e) => [e.id, String(e.entry_date || '').slice(0, 10)]));
     const accMap = new Map();
@@ -409,6 +449,9 @@ router.get('/api/finance/compliance/reports', async (req, res) => {
       const amt = Number(l.amount) || 0;
       const isDebit = l.type === 'DEBIT';
 
+      if (minRollDate && eDate && eDate < minRollDate) {
+        continue;
+      }
       if (eDate && eDate < startDate) {
         if (isDebit) row.openingDebit += amt;
         else row.openingCredit += amt;
@@ -959,6 +1002,393 @@ router.get('/api/finance/compliance/reports', async (req, res) => {
         suggestion: a.suggestion || '',
       })),
       entries: periodEntries,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── CHỐT NĂM TÀI CHÍNH & CHUYỂN SỐ DƯ ĐẦU KỲ SANG NĂM MỚI (TT 99/2025/TT-BTC) ──
+
+async function ensureFiscalYearRolloversTable() {
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS "fiscal_year_rollovers" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "from_year" INTEGER NOT NULL UNIQUE,
+      "to_year" INTEGER NOT NULL,
+      "revenue_vnd" REAL NOT NULL DEFAULT 0,
+      "expense_vnd" REAL NOT NULL DEFAULT 0,
+      "profit_before_tax_vnd" REAL NOT NULL DEFAULT 0,
+      "cit_rate_pct" REAL NOT NULL DEFAULT 20,
+      "cit_expense_vnd" REAL NOT NULL DEFAULT 0,
+      "net_profit_vnd" REAL NOT NULL DEFAULT 0,
+      "vat_carryforward_vnd" REAL NOT NULL DEFAULT 0,
+      "carried_accounts_count" INTEGER NOT NULL DEFAULT 0,
+      "closing_entry_id" TEXT,
+      "snapshot_id" TEXT,
+      "closed_by" TEXT,
+      "closed_at" TEXT,
+      "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).catch(() => {});
+}
+
+async function computeYearEndClosingPreview(fromYear) {
+  await ensureFiscalYearRolloversTable();
+  const toYear = fromYear + 1;
+  const yearStart = `${fromYear}-01-01`;
+  const yearEnd = `${fromYear}-12-31`;
+
+  const [accounts, openingPack, entries, lines, periodRows, anomalyResult, existingRollover] = await Promise.all([
+    dbAll(`SELECT code, name FROM accounting_chart_of_accounts ORDER BY code ASC`),
+    getOpeningBalancesForYear(fromYear),
+    dbAll(
+      `SELECT id, entry_date, source_module FROM accounting_journal_entries WHERE entry_date <= ?`,
+      [yearEnd]
+    ),
+    dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
+    dbAll(`SELECT month, status FROM fiscal_periods WHERE year = ?`, [fromYear]),
+    runFinancialAnomaliesScan(sqliteDb),
+    dbGet(`SELECT * FROM fiscal_year_rollovers WHERE from_year = ? LIMIT 1`, [fromYear]).catch(() => null),
+  ]);
+
+  const accNameMap = new Map(accounts.map((a) => [a.code, a.name]));
+  const minRollDate = openingPack.hasExplicitYearOpening ? openingPack.yearStartDate : null;
+
+  // Map entry_id -> { date, isPriorClosing }
+  const entryMetaMap = new Map();
+  for (const e of entries) {
+    const eDate = String(e.entry_date || '').slice(0, 10);
+    if (minRollDate && eDate && eDate < minRollDate) continue;
+    const isSameYearClosing =
+      e.source_module === 'YEAR_END_CLOSING' && eDate.startsWith(`${fromYear}-`);
+    entryMetaMap.set(e.id, { eDate, isSameYearClosing });
+  }
+
+  // Cộng số dư đầu kỳ + phát sinh trong năm (loại trừ bút toán kết chuyển năm cũ để đảm bảo idempotent)
+  const balMap = new Map();
+  const ensureBal = (code) => {
+    const c = String(code || '').trim();
+    if (!c) return null;
+    if (!balMap.has(c)) {
+      balMap.set(c, { code: c, name: accNameMap.get(c) || `Tài khoản ${c}`, debit: 0, credit: 0 });
+    }
+    return balMap.get(c);
+  };
+
+  for (const ob of openingPack.rows || []) {
+    const b = ensureBal(ob.account_code);
+    if (!b) continue;
+    b.debit += Number(ob.opening_debit) || 0;
+    b.credit += Number(ob.opening_credit) || 0;
+  }
+
+  for (const l of lines) {
+    const meta = entryMetaMap.get(l.entry_id);
+    if (!meta || meta.isSameYearClosing) continue;
+    const b = ensureBal(l.account_code);
+    if (!b) continue;
+    const amt = Number(l.amount) || 0;
+    if (l.type === 'DEBIT') b.debit += amt;
+    else if (l.type === 'CREDIT') b.credit += amt;
+  }
+
+  // Tính Doanh thu, Chi phí, Lợi nhuận trước thuế & Thuế suất TNDN theo Luật 67/2025 & NĐ 320/2025
+  let revenueVnd = 0;
+  let deductionRevVnd = 0;
+  let expenseVnd = 0;
+  const plAccountsToClose = [];
+
+  for (const b of balMap.values()) {
+    const cls = b.code.charAt(0);
+    if (!['5', '6', '7', '8'].includes(cls)) continue;
+    if (b.code.startsWith('821')) continue; // Thuế TNDN sẽ tính mới bên dưới
+    const netCredit = b.credit - b.debit;
+    const netDebit = b.debit - b.credit;
+    if (b.code.startsWith('521')) {
+      if (Math.abs(netDebit) > 0.5) {
+        deductionRevVnd += netDebit;
+        plAccountsToClose.push({ code: b.code, name: b.name, side: 'CREDIT', amount: Math.round(netDebit) });
+      }
+    } else if (cls === '5' || cls === '7') {
+      if (Math.abs(netCredit) > 0.5) {
+        revenueVnd += netCredit;
+        plAccountsToClose.push({ code: b.code, name: b.name, side: 'DEBIT', amount: Math.round(netCredit) });
+      }
+    } else if (cls === '6' || cls === '8') {
+      if (Math.abs(netDebit) > 0.5) {
+        expenseVnd += netDebit;
+        plAccountsToClose.push({ code: b.code, name: b.name, side: 'CREDIT', amount: Math.round(netDebit) });
+      }
+    }
+  }
+
+  const netRevenueVnd = Math.round(revenueVnd - deductionRevVnd);
+  const totalExpenseVnd = Math.round(expenseVnd);
+  const profitBeforeTaxVnd = netRevenueVnd - totalExpenseVnd;
+
+  // Luật Thuế TNDN 67/2025/QH15 & NĐ 320/2025/NĐ-CP: ≤ 3 tỷ (15%), > 3–50 tỷ (17%), > 50 tỷ (20%)
+  const citRatePct = netRevenueVnd <= 3_000_000_000 ? 15 : netRevenueVnd <= 50_000_000_000 ? 17 : 20;
+  const citExpenseVnd = profitBeforeTaxVnd > 0 ? Math.round((profitBeforeTaxVnd * citRatePct) / 100) : 0;
+  const netProfitVnd = profitBeforeTaxVnd - citExpenseVnd;
+
+  // Số dư cuối kỳ (Loại 1, 2, 3, 4) sau kết chuyển để chuyển sang đầu kỳ toYear
+  const carriedMap = new Map();
+  const addCarried = (code, dr, cr) => {
+    const c = String(code || '').trim();
+    if (!c || !['1', '2', '3', '4'].includes(c.charAt(0))) return;
+    const cur = carriedMap.get(c) || { code: c, name: accNameMap.get(c) || `Tài khoản ${c}`, debit: 0, credit: 0 };
+    cur.debit += dr;
+    cur.credit += cr;
+    carriedMap.set(c, cur);
+  };
+
+  for (const b of balMap.values()) {
+    const cls = b.code.charAt(0);
+    if (!['1', '2', '3', '4'].includes(cls)) continue;
+    // Kết chuyển toàn bộ TK 4212 (LNST năm nay) sang TK 4211 (LNST năm trước)
+    if (b.code === '4212') {
+      addCarried('4211', b.debit, b.credit);
+    } else {
+      addCarried(b.code, b.debit, b.credit);
+    }
+  }
+
+  if (citExpenseVnd > 0) {
+    addCarried('3334', 0, citExpenseVnd);
+  }
+  if (netProfitVnd > 0) {
+    addCarried('4211', 0, netProfitVnd);
+  } else if (netProfitVnd < 0) {
+    addCarried('4211', Math.abs(netProfitVnd), 0);
+  }
+
+  const carriedBalances = Array.from(carriedMap.values())
+    .map((item) => {
+      const diff = Math.round(item.debit - item.credit);
+      return {
+        accountCode: item.code,
+        accountName: item.name,
+        openingDebit: diff > 0 ? diff : 0,
+        openingCredit: diff < 0 ? Math.abs(diff) : 0,
+      };
+    })
+    .filter((item) => item.openingDebit > 0 || item.openingCredit > 0)
+    .sort((a, b) => a.accountCode.localeCompare(b.accountCode));
+
+  const vatCarryforwardVnd = carriedBalances
+    .filter((a) => a.accountCode.startsWith('133'))
+    .reduce((s, a) => s + a.openingDebit - a.openingCredit, 0);
+
+  const lockedMonthsCount = periodRows.filter((p) => p.status === 'locked').length;
+  const totalCarriedDebit = carriedBalances.reduce((s, a) => s + a.openingDebit, 0);
+  const totalCarriedCredit = carriedBalances.reduce((s, a) => s + a.openingCredit, 0);
+
+  return {
+    fromYear,
+    toYear,
+    yearStart,
+    yearEnd,
+    lockedMonthsCount,
+    criticalAnomaliesCount: anomalyResult?.criticalCount || 0,
+    warningAnomaliesCount: anomalyResult?.warningCount || 0,
+    revenueVnd: netRevenueVnd,
+    expenseVnd: totalExpenseVnd,
+    profitBeforeTaxVnd,
+    citRatePct,
+    citExpenseVnd,
+    netProfitVnd,
+    vatCarryforwardVnd: Math.max(0, Math.round(vatCarryforwardVnd)),
+    plAccountsToClose,
+    carriedBalances,
+    totalCarriedDebit,
+    totalCarriedCredit,
+    isBalanced: Math.abs(totalCarriedDebit - totalCarriedCredit) < 10,
+    existingRollover: existingRollover || null,
+  };
+}
+
+router.get('/api/finance/compliance/year-end-preview', async (req, res) => {
+  try {
+    await ensureLedgersSynced(false);
+    const fromYear = parseInt(String(req.query.year || new Date().getFullYear()), 10);
+    if (!fromYear || fromYear < 2020 || fromYear > 2100) {
+      return res.status(400).json({ error: 'Năm tài chính không hợp lệ' });
+    }
+    const preview = await computeYearEndClosingPreview(fromYear);
+    res.json({ success: true, ...preview });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/finance/compliance/year-end-rollover', async (req, res) => {
+  try {
+    await ensureLedgersSynced(false);
+    const fromYear = parseInt(String(req.body?.fromYear || req.body?.year || new Date().getFullYear()), 10);
+    if (!fromYear || fromYear < 2020 || fromYear > 2100) {
+      return res.status(400).json({ error: 'Năm tài chính không hợp lệ' });
+    }
+    const toYear = fromYear + 1;
+    const userName = String(req.body?.userName || 'Kế toán trưởng').trim();
+    const nowIso = new Date().toISOString();
+
+    const preview = await computeYearEndClosingPreview(fromYear);
+    const closingDate = `${fromYear}-12-31`;
+    const closingEntryId = `YEAR-CLOSE-${fromYear}`;
+    const closingEntryNumber = `KC-NAM-${fromYear}`;
+
+    // 1. Ghi bút toán kết chuyển cuối năm (idempotent)
+    await dbRun(`DELETE FROM accounting_journal_lines WHERE entry_id = ?`, [closingEntryId]);
+    await dbRun(`DELETE FROM accounting_journal_entries WHERE id = ?`, [closingEntryId]);
+
+    const closingLines = [];
+    let lineNo = 1;
+    for (const pl of preview.plAccountsToClose) {
+      if (pl.amount <= 0) continue;
+      if (pl.side === 'DEBIT') {
+        closingLines.push({ lineNo: lineNo++, code: pl.code, name: pl.name, type: 'DEBIT', amount: pl.amount, desc: `Kết chuyển ${pl.code} sang TK 911 cuối năm ${fromYear}` });
+        closingLines.push({ lineNo: lineNo++, code: '911', name: 'Xác định kết quả kinh doanh', type: 'CREDIT', amount: pl.amount, desc: `Kết chuyển doanh thu ${pl.code} năm ${fromYear}` });
+      } else {
+        closingLines.push({ lineNo: lineNo++, code: '911', name: 'Xác định kết quả kinh doanh', type: 'DEBIT', amount: pl.amount, desc: `Kết chuyển chi phí ${pl.code} năm ${fromYear}` });
+        closingLines.push({ lineNo: lineNo++, code: pl.code, name: pl.name, type: 'CREDIT', amount: pl.amount, desc: `Kết chuyển ${pl.code} sang TK 911 cuối năm ${fromYear}` });
+      }
+    }
+    if (preview.citExpenseVnd > 0) {
+      closingLines.push({ lineNo: lineNo++, code: '8211', name: 'Chi phí thuế TNDN hiện hành', type: 'DEBIT', amount: preview.citExpenseVnd, desc: `Ghi nhận thuế TNDN năm ${fromYear} (${preview.citRatePct}%)` });
+      closingLines.push({ lineNo: lineNo++, code: '3334', name: 'Thuế thu nhập doanh nghiệp', type: 'CREDIT', amount: preview.citExpenseVnd, desc: `Thuế TNDN phải nộp năm ${fromYear}` });
+      closingLines.push({ lineNo: lineNo++, code: '911', name: 'Xác định kết quả kinh doanh', type: 'DEBIT', amount: preview.citExpenseVnd, desc: `Kết chuyển chi phí thuế TNDN năm ${fromYear}` });
+      closingLines.push({ lineNo: lineNo++, code: '8211', name: 'Chi phí thuế TNDN hiện hành', type: 'CREDIT', amount: preview.citExpenseVnd, desc: `Kết chuyển TK 8211 sang TK 911 năm ${fromYear}` });
+    }
+    if (preview.netProfitVnd > 0) {
+      closingLines.push({ lineNo: lineNo++, code: '911', name: 'Xác định kết quả kinh doanh', type: 'DEBIT', amount: preview.netProfitVnd, desc: `Kết chuyển lãi sau thuế năm ${fromYear}` });
+      closingLines.push({ lineNo: lineNo++, code: '4211', name: 'Lợi nhuận sau thuế chưa phân phối năm trước', type: 'CREDIT', amount: preview.netProfitVnd, desc: `Chuyển LNST năm ${fromYear} sang đầu năm ${toYear}` });
+    } else if (preview.netProfitVnd < 0) {
+      const lossAmt = Math.abs(preview.netProfitVnd);
+      closingLines.push({ lineNo: lineNo++, code: '4211', name: 'Lợi nhuận sau thuế chưa phân phối năm trước', type: 'DEBIT', amount: lossAmt, desc: `Chuyển lỗ sau thuế năm ${fromYear} sang đầu năm ${toYear}` });
+      closingLines.push({ lineNo: lineNo++, code: '911', name: 'Xác định kết quả kinh doanh', type: 'CREDIT', amount: lossAmt, desc: `Kết chuyển lỗ sau thuế năm ${fromYear}` });
+    }
+
+    if (closingLines.length > 0) {
+      const totalClosingAmt = closingLines.filter((l) => l.type === 'DEBIT').reduce((s, l) => s + l.amount, 0);
+      await dbRun(
+        `INSERT INTO accounting_journal_entries (
+          id, entry_number, entry_date, document_date, reference_code, source_module, source_label,
+          description, total_amount, status, status_label, created_by, posted_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'YEAR_END_CLOSING', 'Kết chuyển cuối năm', ?, ?, 'posted', 'Đã ghi sổ', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        [
+          closingEntryId,
+          closingEntryNumber,
+          closingDate,
+          closingDate,
+          closingEntryNumber,
+          `Bút toán kết chuyển xác định KQKD và chuyển sổ năm ${fromYear} sang ${toYear} (TT 99/2025)`,
+          totalClosingAmt,
+          userName,
+          userName,
+        ]
+      );
+      for (const l of closingLines) {
+        await dbRun(
+          `INSERT INTO accounting_journal_lines (
+            id, entry_id, line_number, account_id, account_code, account_name, type, amount, description, partner
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nội bộ')`,
+          [`${closingEntryId}-L${l.lineNo}`, closingEntryId, l.lineNo, l.code, l.code, l.name, l.type, l.amount, l.desc]
+        );
+      }
+    }
+
+    // 2. Ghi số dư đầu kỳ năm mới (period = '${toYear}-01') cho các TK Loại 1, 2, 3, 4
+    const targetPeriod = `${toYear}-01`;
+    await dbRun(`DELETE FROM accounting_opening_balances WHERE period = ?`, [targetPeriod]);
+    for (let i = 0; i < preview.carriedBalances.length; i++) {
+      const b = preview.carriedBalances[i];
+      await dbRun(
+        `INSERT INTO accounting_opening_balances (id, period, account_code, opening_debit, opening_credit)
+         VALUES (?, ?, ?, ?, ?)`,
+        [`OB-${toYear}-${b.accountCode}`, targetPeriod, b.accountCode, b.openingDebit, b.openingCredit]
+      );
+    }
+
+    // 3. Khóa kỳ 12/{fromYear} và lưu Snapshot BCTC cả năm {fromYear}
+    const decKey = `${fromYear}-12`;
+    await dbRun(
+      `INSERT INTO fiscal_periods (id, year, month, period_key, status, locked_by, locked_at, note, updated_at)
+       VALUES (?, ?, 12, ?, 'locked', ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(period_key) DO UPDATE SET
+         status = 'locked', locked_by = excluded.locked_by, locked_at = excluded.locked_at, note = excluded.note, updated_at = CURRENT_TIMESTAMP`,
+      [`FP-${decKey}`, fromYear, decKey, userName, nowIso, `Chốt năm tài chính ${fromYear} & chuyển sổ sang ${toYear}`]
+    );
+
+    let snapshotId = null;
+    try {
+      const reportData = await computeFinancialReports(sqliteDb, {
+        startDate: `${fromYear}-01-01`,
+        endDate: `${fromYear}-12-31`,
+        year: fromYear,
+        month: 12,
+      });
+      snapshotId = `SNAP-YEAR-${fromYear}-${Date.now()}`;
+      await dbRun(
+        `INSERT INTO financial_report_snapshots (id, period_key, year, month, report_type, payload_json, created_by)
+         VALUES (?, ?, ?, 12, 'YEAR_END', ?, ?)`,
+        [snapshotId, decKey, fromYear, JSON.stringify(reportData || {}), userName]
+      );
+    } catch {}
+
+    // 4. Lưu nhật ký chốt chuyển năm
+    await dbRun(
+      `INSERT INTO fiscal_year_rollovers (
+        id, from_year, to_year, revenue_vnd, expense_vnd, profit_before_tax_vnd,
+        cit_rate_pct, cit_expense_vnd, net_profit_vnd, vat_carryforward_vnd,
+        carried_accounts_count, closing_entry_id, snapshot_id, closed_by, closed_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(from_year) DO UPDATE SET
+        to_year = excluded.to_year,
+        revenue_vnd = excluded.revenue_vnd,
+        expense_vnd = excluded.expense_vnd,
+        profit_before_tax_vnd = excluded.profit_before_tax_vnd,
+        cit_rate_pct = excluded.cit_rate_pct,
+        cit_expense_vnd = excluded.cit_expense_vnd,
+        net_profit_vnd = excluded.net_profit_vnd,
+        vat_carryforward_vnd = excluded.vat_carryforward_vnd,
+        carried_accounts_count = excluded.carried_accounts_count,
+        closing_entry_id = excluded.closing_entry_id,
+        snapshot_id = excluded.snapshot_id,
+        closed_by = excluded.closed_by,
+        closed_at = excluded.closed_at,
+        updated_at = CURRENT_TIMESTAMP`,
+      [
+        `ROLL-${fromYear}-${toYear}`,
+        fromYear,
+        toYear,
+        preview.revenueVnd,
+        preview.expenseVnd,
+        preview.profitBeforeTaxVnd,
+        preview.citRatePct,
+        preview.citExpenseVnd,
+        preview.netProfitVnd,
+        preview.vatCarryforwardVnd,
+        preview.carriedBalances.length,
+        closingEntryId,
+        snapshotId,
+        userName,
+        nowIso,
+      ]
+    );
+
+    res.json({
+      success: true,
+      fromYear,
+      toYear,
+      closingEntryNumber,
+      carriedAccountsCount: preview.carriedBalances.length,
+      netProfitVnd: preview.netProfitVnd,
+      citRatePct: preview.citRatePct,
+      citExpenseVnd: preview.citExpenseVnd,
+      vatCarryforwardVnd: preview.vatCarryforwardVnd,
+      snapshotId,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
