@@ -79,6 +79,7 @@ function _runSyncAllSubledgersToJournal(db) {
         receiptVoucherRows,
         stockExportDocs,
         approvedExpenses,
+        existing627Rows,
       ] = await Promise.all([
         dbAllAsync('SELECT * FROM debt_receivables'),
         dbAllAsync('SELECT * FROM debt_payables'),
@@ -219,7 +220,20 @@ function _runSyncAllSubledgersToJournal(db) {
                    ELSE COALESCE(sm.donGia, 0) * 0.6
                  END
                )
-             ) as totalVal
+             ) as totalVal,
+             SUM(
+               CASE
+                 WHEN EXISTS (SELECT 1 FROM "DinhMuc" dm WHERE dm.inventoryItemId = ii.id)
+                 THEN COALESCE(sm.soLuong, 0) * (
+                   CASE
+                     WHEN COALESCE(ii.giaVon, 0) > 0 THEN ii.giaVon
+                     WHEN COALESCE(ii.giaNhap, 0) > 0 THEN ii.giaNhap
+                     ELSE COALESCE(sm.donGia, 0) * 0.6
+                   END
+                 )
+                 ELSE 0
+               END
+             ) as manufacturedVal
            FROM "StockMovement" sm
            LEFT JOIN "InventoryItem" ii ON ii.id = sm.inventoryItemId
            WHERE sm.type = 'xuat' AND sm.soChungTu IS NOT NULL AND sm.soChungTu != ''
@@ -229,6 +243,17 @@ function _runSyncAllSubledgersToJournal(db) {
           `SELECT * FROM financial_expenses
            WHERE COALESCE(debit_account, '') NOT IN ('141', '331')
              AND COALESCE(status, 'approved') IN ('approved', 'completed', 'paid')`
+        ),
+        dbAllAsync(
+          `SELECT substr(e.entry_date, 1, 7) AS ym,
+                  SUM(CASE WHEN l.type = 'DEBIT' THEN l.amount ELSE -l.amount END) AS netAmt
+           FROM accounting_journal_lines l
+           JOIN accounting_journal_entries e ON e.id = l.entry_id
+           WHERE l.account_code LIKE '627%'
+             AND e.id NOT LIKE 'JE-KC627-%'
+             AND e.id NOT LIKE 'JE-FIN-EXP-%'
+             AND e.entry_date IS NOT NULL
+           GROUP BY substr(e.entry_date, 1, 7)`
         ),
       ]);
       const recordedReceiptVoucherCodes = new Set(
@@ -2203,8 +2228,16 @@ function _runSyncAllSubledgersToJournal(db) {
             });
 
             // ==========================================
-            // K. ĐỒNG BỘ XUẤT KHO VẬT TƯ CẤP PHÁT CHO SẢN XUẤT (Nợ TK 154 / Có TK 152)
+            // K. ĐỒNG BỘ XUẤT KHO VẬT TƯ CẤP PHÁT CHO SẢN XUẤT (Nợ TK 154 / Có TK 1521)
             // ==========================================
+            const total154DebitByYear = new Map();
+            const add154Debit = (dateStr, amt) => {
+              const yr = String(dateStr || '').slice(0, 4);
+              if (/^\d{4}$/.test(yr) && amt > 0) {
+                total154DebitByYear.set(yr, (total154DebitByYear.get(yr) || 0) + amt);
+              }
+            };
+
             (materialTickets || []).forEach((mt, idx) => {
               const tCode = String(mt.code || '').trim();
               if (!tCode || existingCodes.has(tCode)) return;
@@ -2259,81 +2292,13 @@ function _runSyncAllSubledgersToJournal(db) {
                 'Kho vật tư'
               );
 
+              add154Debit(entryDate, cost);
               existingCodes.add(tCode);
               syncedCount++;
             });
 
             // ==========================================
-            // L. ĐỒNG BỘ NHẬP KHO THÀNH PHẨM SẢN XUẤT ĐẠT CHUẨN QC (Nợ TK 155 / Có TK 154)
-            // ==========================================
-            (qcInspections || []).forEach((qc, idx) => {
-              const qCode = String(qc.code || '').trim();
-              if (!qCode || existingCodes.has(qCode)) return;
-              let val = Math.round(Number(qc.totalValue) || 0);
-              if (val <= 0) {
-                try {
-                  const m = typeof qc.metadata === 'string' ? JSON.parse(qc.metadata) : qc.metadata;
-                  const qty = Number(m?.totalQuantity) || 10;
-                  val = qty * 400000;
-                } catch {
-                  val = 1500000;
-                }
-              }
-              if (val <= 0) return;
-
-              const entryId = `JE-PROD-IN-${qc.id || idx + 1}`;
-              const entryNo = `PKT-NKTP-${qCode}`;
-              const entryDate = normalizeDate(qc.executionTime || qc.createdAt, qCode);
-              const desc = `Nhập kho thành phẩm sản xuất đạt chuẩn QC ${qCode} - ${qc.productName || 'Thành phẩm'}`;
-              const createdAtStr = `${entryDate} 16:30:00`;
-
-              insertEntryStmt.run(
-                entryId,
-                entryNo,
-                entryDate,
-                entryDate,
-                qCode,
-                'LOGISTICS',
-                'Nhập kho thành phẩm',
-                desc,
-                val,
-                'Thủ kho thành phẩm',
-                createdAtStr,
-                createdAtStr
-              );
-
-              insertLineStmt.run(
-                `${entryId}-L1`,
-                entryId,
-                1,
-                '155',
-                '155',
-                'Thành phẩm',
-                'DEBIT',
-                val,
-                desc,
-                'Kho thành phẩm'
-              );
-
-              insertLineStmt.run(
-                `${entryId}-L2`,
-                entryId,
-                2,
-                '154',
-                '154',
-                'Chi phí sản xuất kinh doanh dở dang',
-                'CREDIT',
-                val,
-                desc,
-                'Xưởng sản xuất'
-              );
-
-              existingCodes.add(qCode);
-              syncedCount++;
-            });
-
-            // ==========================================
-            // M. ĐỒNG BỘ XUẤT KHO BÁN HÀNG & SẢN XUẤT THỰC TẾ TỪ StockMovement
+            // M. ĐỒNG BỘ XUẤT KHO BÁN HÀNG (Nợ 632 / Có 155 hoặc 156) & SẢN XUẤT (Nợ 154 / Có 1521)
             // ==========================================
             (stockExportDocs || []).forEach((sm, idx) => {
               const docCode = String(sm.soChungTu || '').trim();
@@ -2360,8 +2325,6 @@ function _runSyncAllSubledgersToJournal(db) {
               const createdAtStr = `${entryDate} 15:30:00`;
               const debitAcc = isProdExport ? '154' : '632';
               const debitName = isProdExport ? 'Chi phí sản xuất, kinh doanh dở dang' : 'Giá vốn hàng bán';
-              const creditAcc = isProdExport ? '1521' : '156';
-              const creditName = isProdExport ? 'Nguyên liệu, vật liệu' : 'Hàng hóa';
               const partnerLabel = isProdExport ? 'Xưởng sản xuất' : 'Kho thành phẩm';
 
               insertEntryStmt.run(
@@ -2392,18 +2355,54 @@ function _runSyncAllSubledgersToJournal(db) {
                 partnerLabel
               );
 
-              insertLineStmt.run(
-                `${entryId}-L2`,
-                entryId,
-                2,
-                creditAcc,
-                creditAcc,
-                creditName,
-                'CREDIT',
-                val,
-                desc,
-                partnerLabel
-              );
+              if (isProdExport) {
+                insertLineStmt.run(
+                  `${entryId}-L2`,
+                  entryId,
+                  2,
+                  '1521',
+                  '1521',
+                  'Nguyên liệu, vật liệu',
+                  'CREDIT',
+                  val,
+                  desc,
+                  partnerLabel
+                );
+                add154Debit(entryDate, val);
+              } else {
+                const mfgVal = Math.min(val, Math.max(0, Math.round(Number(sm.manufacturedVal) || 0)));
+                const tradeVal = val - mfgVal;
+                let lineNo = 2;
+                if (mfgVal > 0) {
+                  insertLineStmt.run(
+                    `${entryId}-L${lineNo}`,
+                    entryId,
+                    lineNo,
+                    '155',
+                    '155',
+                    'Thành phẩm',
+                    'CREDIT',
+                    mfgVal,
+                    desc,
+                    'Kho thành phẩm'
+                  );
+                  lineNo++;
+                }
+                if (tradeVal > 0) {
+                  insertLineStmt.run(
+                    `${entryId}-L${lineNo}`,
+                    entryId,
+                    lineNo,
+                    '156',
+                    '156',
+                    'Hàng hóa',
+                    'CREDIT',
+                    tradeVal,
+                    desc,
+                    'Kho hàng hóa'
+                  );
+                }
+              }
 
               existingCodes.add(docCode);
               syncedCount++;
@@ -2412,6 +2411,14 @@ function _runSyncAllSubledgersToJournal(db) {
             // ==========================================
             // N. ĐỒNG BỘ CHI PHÍ HOẠT ĐỘNG TỪ financial_expenses (TK 641, 642, 627, 635)
             // ==========================================
+            const total627ByMonth = new Map();
+            (existing627Rows || []).forEach((r) => {
+              const ym = String(r.ym || '').trim();
+              const net = Math.round(Number(r.netAmt) || 0);
+              if (/^\d{4}-\d{2}$/.test(ym) && net > 0) {
+                total627ByMonth.set(ym, (total627ByMonth.get(ym) || 0) + net);
+              }
+            });
             (approvedExpenses || []).forEach((exp, idx) => {
               const expCode = String(exp.code || '').trim();
               if (!expCode || existingCodes.has(expCode) || existingCodes.has(`PKT-CP-${expCode}`)) return;
@@ -2485,9 +2492,176 @@ function _runSyncAllSubledgersToJournal(db) {
                 exp.department || 'Nội bộ'
               );
 
+              if (debitAcc === '627') {
+                const ym = String(entryDate || '').slice(0, 7);
+                if (/^\d{4}-\d{2}$/.test(ym)) {
+                  total627ByMonth.set(ym, (total627ByMonth.get(ym) || 0) + amt);
+                }
+              }
+
               existingCodes.add(expCode);
               syncedCount++;
             });
+
+            // ==========================================
+            // N2. TỰ ĐỘNG KẾT CHUYỂN CHI PHÍ SXC CUỐI THÁNG (Nợ TK 154 / Có TK 627 — TT 99/2025/TT-BTC)
+            // ==========================================
+            Array.from(total627ByMonth.entries())
+              .sort(([a], [b]) => a.localeCompare(b))
+              .forEach(([ym, amt627]) => {
+                const amt = Math.round(Number(amt627) || 0);
+                if (amt <= 0) return;
+                const [yStr, mStr] = ym.split('-');
+                const lastDay = new Date(Number(yStr), Number(mStr), 0).getDate();
+                const entryDate = `${ym}-${String(lastDay).padStart(2, '0')}`;
+                const refCode = `KC627-${yStr}${mStr}`;
+                if (existingCodes.has(refCode)) return;
+                const entryId = `JE-KC627-${yStr}${mStr}`;
+                const entryNo = `PKT-${refCode}`;
+                const desc = `Kết chuyển chi phí sản xuất chung tháng ${mStr}/${yStr} vào giá thành sản xuất (TK 154)`;
+                const createdAtStr = `${entryDate} 23:50:00`;
+
+                insertEntryStmt.run(
+                  entryId,
+                  entryNo,
+                  entryDate,
+                  entryDate,
+                  refCode,
+                  'PRODUCTION',
+                  'Kết chuyển giá thành',
+                  desc,
+                  amt,
+                  'Kế toán giá thành',
+                  createdAtStr,
+                  createdAtStr
+                );
+
+                insertLineStmt.run(
+                  `${entryId}-L1`,
+                  entryId,
+                  1,
+                  '154',
+                  '154',
+                  'Chi phí sản xuất kinh doanh dở dang',
+                  'DEBIT',
+                  amt,
+                  desc,
+                  'Xưởng sản xuất'
+                );
+
+                insertLineStmt.run(
+                  `${entryId}-L2`,
+                  entryId,
+                  2,
+                  '627',
+                  '627',
+                  'Chi phí sản xuất chung',
+                  'CREDIT',
+                  amt,
+                  desc,
+                  'Xưởng sản xuất'
+                );
+
+                add154Debit(entryDate, amt);
+                existingCodes.add(refCode);
+                syncedCount++;
+              });
+
+            // ==========================================
+            // L. ĐỒNG BỘ NHẬP KHO THÀNH PHẨM SẢN XUẤT ĐẠT CHUẨN QC (Nợ TK 155 / Có TK 154)
+            //    Phân bổ theo CHI PHÍ THỰC TẾ đã tập hợp bên Nợ TK 154 (không tạo số dư Có âm trên 154)
+            // ==========================================
+            const qcCandidatesByYear = new Map();
+            (qcInspections || []).forEach((qc, idx) => {
+              const qCode = String(qc.code || '').trim();
+              if (!qCode || existingCodes.has(qCode)) return;
+              let weight = Math.round(Number(qc.totalValue) || 0);
+              if (weight <= 0) {
+                try {
+                  const m = typeof qc.metadata === 'string' ? JSON.parse(qc.metadata) : qc.metadata;
+                  const qty = Number(m?.totalQuantity) || 10;
+                  weight = qty * 400000;
+                } catch {
+                  weight = 1500000;
+                }
+              }
+              if (weight <= 0) return;
+              const entryDate = normalizeDate(qc.executionTime || qc.createdAt, qCode);
+              const yr = String(entryDate || '').slice(0, 4);
+              if (!qcCandidatesByYear.has(yr)) qcCandidatesByYear.set(yr, []);
+              qcCandidatesByYear.get(yr).push({ qc, idx, qCode, entryDate, weight });
+            });
+
+            for (const [yr, list] of qcCandidatesByYear.entries()) {
+              const available154 = Math.round(total154DebitByYear.get(yr) || 0);
+              if (available154 <= 0) continue;
+              const sumWeight = list.reduce((s, item) => s + item.weight, 0);
+              const needScale = sumWeight > available154;
+              let allocatedSoFar = 0;
+
+              list.forEach((item, i) => {
+                const { qc, idx, qCode, entryDate, weight } = item;
+                let val;
+                if (!needScale) {
+                  val = weight;
+                } else if (i === list.length - 1) {
+                  val = Math.max(0, available154 - allocatedSoFar);
+                } else {
+                  val = Math.round((weight / sumWeight) * available154);
+                  allocatedSoFar += val;
+                }
+                if (val <= 0) return;
+
+                const entryId = `JE-PROD-IN-${qc.id || idx + 1}`;
+                const entryNo = `PKT-NKTP-${qCode}`;
+                const desc = `Nhập kho thành phẩm sản xuất đạt chuẩn QC ${qCode} - ${qc.productName || 'Thành phẩm'}`;
+                const createdAtStr = `${entryDate} 16:30:00`;
+
+                insertEntryStmt.run(
+                  entryId,
+                  entryNo,
+                  entryDate,
+                  entryDate,
+                  qCode,
+                  'LOGISTICS',
+                  'Nhập kho thành phẩm',
+                  desc,
+                  val,
+                  'Thủ kho thành phẩm',
+                  createdAtStr,
+                  createdAtStr
+                );
+
+                insertLineStmt.run(
+                  `${entryId}-L1`,
+                  entryId,
+                  1,
+                  '155',
+                  '155',
+                  'Thành phẩm',
+                  'DEBIT',
+                  val,
+                  desc,
+                  'Kho thành phẩm'
+                );
+
+                insertLineStmt.run(
+                  `${entryId}-L2`,
+                  entryId,
+                  2,
+                  '154',
+                  '154',
+                  'Chi phí sản xuất kinh doanh dở dang',
+                  'CREDIT',
+                  val,
+                  desc,
+                  'Xưởng sản xuất'
+                );
+
+                existingCodes.add(qCode);
+                syncedCount++;
+              });
+            }
 
             insertEntryStmt.finalize();
             insertLineStmt.finalize((finErr) => {
