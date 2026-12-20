@@ -162,8 +162,17 @@ export const TrainingManagementView: React.FC<TrainingManagementViewProps> = ({ 
 
   useEffect(() => {
     fetchCourses();
-    const interval = setInterval(fetchCourses, 5000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchCourses();
+    }, 20000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') fetchCourses();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [fetchCourses]);
 
   const filteredCourses = useMemo(() => {

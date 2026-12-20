@@ -235,7 +235,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     const timer = setInterval(() => {
       if (document.hidden) return;
       fetchUnreadNotifications();
-    }, 10000);
+    }, 20000);
     const handleFocusRefresh = () => {
       if (!document.hidden) fetchUnreadNotifications();
     };

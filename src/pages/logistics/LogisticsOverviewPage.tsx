@@ -311,7 +311,7 @@ export const LogisticsOverviewPage: React.FC = () => {
       if (document.visibilityState === 'visible') {
         fetchOverviewOrders(true);
       }
-    }, 5000);
+    }, 15000);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') fetchOverviewOrders(true);
     };

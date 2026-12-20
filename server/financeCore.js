@@ -75,6 +75,10 @@ async function runPrismaSyncOnce(targetDb) {
 }
 
 export async function syncPrismaFinanceToAccountingTables(targetDb) {
+  if (_prismaSyncTimer) {
+    clearTimeout(_prismaSyncTimer);
+    _prismaSyncTimer = null;
+  }
   if (_prismaSyncInFlight) {
     _prismaSyncPending = true;
     return _prismaSyncInFlight;
@@ -101,7 +105,8 @@ export async function syncPrismaFinanceToAccountingTables(targetDb) {
   return _prismaSyncInFlight;
 }
 
-export function scheduleBackgroundPrismaSync(targetDb, delayMs = 250) {
+export function scheduleBackgroundPrismaSync(targetDb, delayMs = 1200) {
+  markAccountingLedgersDirty();
   if (_prismaSyncTimer) clearTimeout(_prismaSyncTimer);
   _prismaSyncTimer = setTimeout(() => {
     _prismaSyncTimer = null;
@@ -110,6 +115,8 @@ export function scheduleBackgroundPrismaSync(targetDb, delayMs = 250) {
     });
   }, delayMs);
 }
+
+globalThis.__seajongScheduleAccountingSync = scheduleBackgroundPrismaSync;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

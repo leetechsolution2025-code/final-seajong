@@ -13,6 +13,18 @@ import jwt from 'jsonwebtoken';
 import * as cheerio from 'cheerio';
 import financeAccountingRouter, { db as sqliteDb } from './server/financeAccountingRouter.js';
 import { syncPrismaFinanceToAccountingTables } from './services/prismaFinanceSyncService.js';
+function scheduleAccountingSync(targetDb = sqliteDb) {
+  globalThis.__seajongAccountingLedgersDirty = true;
+  globalThis.__seajongAccountingLedgersDirtyVersion =
+    (globalThis.__seajongAccountingLedgersDirtyVersion || 0) + 1;
+  if (typeof globalThis.__seajongScheduleAccountingSync === 'function') {
+    globalThis.__seajongScheduleAccountingSync(targetDb);
+    return;
+  }
+  syncPrismaFinanceToAccountingTables(targetDb).catch((err) => {
+    console.warn('⚠️ [scheduleAccountingSync]', err?.message || err);
+  });
+}
 import {
   computeSalesOverviewStats,
   computeBomOverviewStats,
@@ -10820,7 +10832,7 @@ app.delete('/api/plan-finance/sales/:id', async (req, res) => {
     // 2e. Đồng bộ lại bảng công nợ kế toán nếu có xoá Debt
     if (deletedDebtCount > 0) {
       try {
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ công nợ sau khi xoá đơn hàng:', syncErr.message);
       }
@@ -11073,7 +11085,7 @@ const handleUpdateSaleOrder = async (req, res) => {
         }
         if ((delDebt.count || 0) > 0) {
           try {
-            await syncPrismaFinanceToAccountingTables(sqliteDb);
+            scheduleAccountingSync(sqliteDb);
           } catch (syncErr) {
             console.warn('⚠️ Lỗi đồng bộ công nợ sau khi huỷ đơn hàng:', syncErr.message);
           }
@@ -14905,7 +14917,7 @@ async function syncLogisticsShipmentCarrierDebt({
       }
     }
 
-    await syncPrismaFinanceToAccountingTables(sqliteDb);
+    scheduleAccountingSync(sqliteDb);
   } catch (err) {
     console.warn('[syncLogisticsShipmentCarrierDebt error]:', err?.message);
   }
@@ -17114,7 +17126,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
     }
 
     // 5. Đồng bộ hệ thống Tài chính – Kế toán
-    await syncPrismaFinanceToAccountingTables(sqliteDb);
+    scheduleAccountingSync(sqliteDb);
 
     // 6. Gửi thông báo cho Phòng Mua hàng & Phòng Kế toán
     await sendCrossDeptNotification({
@@ -19264,9 +19276,7 @@ app.patch('/api/finance/payment-notifications/:id', async (req, res) => {
           console.warn('Lỗi syncOrderToAccountingAndDebt sau khi xác nhận báo có:', e.message)
         );
       } else {
-        await syncPrismaFinanceToAccountingTables(sqliteDb).catch((e) =>
-          console.warn('Lỗi syncPrismaFinanceToAccountingTables sau khi xác nhận báo có:', e.message)
-        );
+        scheduleAccountingSync(sqliteDb);
       }
     }
 
@@ -20199,7 +20209,7 @@ app.post('/api/production/defects', async (req, res) => {
 
       // Đồng bộ ngay lập tức vào bảng công nợ kế toán (debt_receivables) và Sổ cái
       try {
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi cấn trừ hàng trả lại:', syncErr.message);
       }
@@ -20247,7 +20257,7 @@ app.delete('/api/production/defects', async (req, res) => {
       }
 
       try {
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi xóa hồ sơ hàng trả lại:', syncErr.message);
       }
@@ -20532,7 +20542,7 @@ app.delete('/api/production/defects/:id', async (req, res) => {
     }
 
     try {
-      await syncPrismaFinanceToAccountingTables(sqliteDb);
+      scheduleAccountingSync(sqliteDb);
     } catch (syncErr) {
       console.warn('⚠️ Lỗi đồng bộ kế toán công nợ sau khi xóa hồ sơ hàng trả lại:', syncErr.message);
     }
@@ -32432,7 +32442,7 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
       });
 
       try {
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi đồng bộ cấn trừ công nợ NCC:', syncErr.message);
       }
@@ -32656,7 +32666,7 @@ app.post('/api/purchase/defective-goods/:id/reopen', async (req, res) => {
         where: { referenceId: refId },
       });
       try {
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (syncErr) {
         console.warn('⚠️ Lỗi hoàn tác cấn trừ công nợ NCC:', syncErr.message);
       }
@@ -33711,7 +33721,7 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
         });
 
         // Đồng bộ tức thời sang hệ thống bảng Kế toán & Công nợ SQLite (debt_payables)
-        await syncPrismaFinanceToAccountingTables(sqliteDb);
+        scheduleAccountingSync(sqliteDb);
       } catch (carrierDebtErr) {
         console.error('Failed to auto-record carrier debt on received PO:', carrierDebtErr);
       }
@@ -36260,7 +36270,7 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
     }
 
     if (typeof sqliteDb !== 'undefined' && sqliteDb) {
-      await syncPrismaFinanceToAccountingTables(sqliteDb);
+      scheduleAccountingSync(sqliteDb);
     }
   } catch (syncErr) {
     console.warn('⚠️ [Payroll -> Accounting Sync] Cảnh báo:', syncErr.message);
@@ -36551,7 +36561,7 @@ async function approvePayrollAndCreatePaymentOrder(month, year, approverName, no
     }
   }
 
-  await syncPrismaFinanceToAccountingTables(sqliteDb).catch(() => null);
+  scheduleAccountingSync(sqliteDb);
 
   if (createdOrderCode) {
     await sendCrossDeptNotification({
@@ -38172,7 +38182,7 @@ app.delete('/api/board/data/debt/:id', async (req, res) => {
     }
     await prisma.debt.delete({ where: { id } });
     try {
-      await syncPrismaFinanceToAccountingTables(sqliteDb);
+      scheduleAccountingSync(sqliteDb);
     } catch (syncErr) {
       console.warn('[Data Debt DELETE] sync warning:', syncErr?.message || syncErr);
     }

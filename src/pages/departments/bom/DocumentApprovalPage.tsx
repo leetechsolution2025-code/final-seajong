@@ -220,14 +220,21 @@ export const DocumentApprovalPage: React.FC<DocumentApprovalPageProps> = ({ onSh
     };
 
     loadRequests();
-    const interval = setInterval(loadRequests, 3500);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadRequests();
+    }, 15000);
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') loadRequests();
+    };
     const handleUpdate = () => loadRequests();
+    document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('decodoor_approval_documents_updated', handleUpdate);
     window.addEventListener('seajong_approval_documents_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
       isSubscribed = false;
       clearInterval(interval);
       window.removeEventListener('decodoor_approval_documents_updated', handleUpdate);

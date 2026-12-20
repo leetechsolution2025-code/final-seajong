@@ -1597,12 +1597,8 @@ router.delete('/api/debts/receipts/:code', async (req, res) => {
         );
       });
 
-      // 5. Chuẩn hóa & cân đối lại toàn bộ Sổ cái kế toán (syncPrismaFinanceToAccountingTables đã tự gọi syncAllSubledgersToJournal)
-      try {
-        await syncPrismaFinanceToAccountingTables(db);
-      } catch (syncErr) {
-        console.warn('[Delete Receipt] Lỗi đồng bộ sổ cái kế toán:', syncErr.message);
-      }
+      // 5. Chuẩn hóa & cân đối lại toàn bộ Sổ cái kế toán chạy nền (không chặn phản hồi người dùng)
+      scheduleBackgroundPrismaSync(db);
 
       return res.json({
         success: true,
@@ -1916,11 +1912,7 @@ router.post('/api/debts/payables', async (req, res) => {
       }
 
       res.json({ success: true, id, message: 'Đã cập nhật công nợ phải trả & điều chỉnh dư nợ đầu kỳ thành công' });
-      setImmediate(() => {
-        syncPrismaFinanceToAccountingTables(db).catch((e) =>
-          console.warn('Lỗi background sync sau khi điều chỉnh dư nợ phải trả:', e?.message)
-        );
-      });
+      scheduleBackgroundPrismaSync(db);
       return;
     }
 

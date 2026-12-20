@@ -32,11 +32,18 @@ if [ "${INTEGRITY}" != "ok" ]; then
   exit 1
 fi
 
+# Nén gzip để giảm ~8x dung lượng lưu trữ trên ổ đĩa
+FINAL_FILE="${BACKUP_FILE}"
+if command -v gzip >/dev/null 2>&1; then
+  gzip -f "${BACKUP_FILE}"
+  FINAL_FILE="${BACKUP_FILE}.gz"
+fi
+
 # Dọn các bản backup cũ hơn KEEP_DAYS ngày và chỉ giữ tối đa KEEP_MAX_FILES bản mới nhất để tránh đầy ổ đĩa
-find "${BACKUP_DIR}" -name "dev_*.db" -type f -mtime +"${KEEP_DAYS}" -delete
-ls -1t "${BACKUP_DIR}"/dev_*.db 2>/dev/null | tail -n +$((KEEP_MAX_FILES + 1)) | while IFS= read -r old_backup; do
+find "${BACKUP_DIR}" \( -name "dev_*.db" -o -name "dev_*.db.gz" \) -type f -mtime +"${KEEP_DAYS}" -delete
+ls -1t "${BACKUP_DIR}"/dev_*.db "${BACKUP_DIR}"/dev_*.db.gz 2>/dev/null | tail -n +$((KEEP_MAX_FILES + 1)) | while IFS= read -r old_backup; do
   [ -n "${old_backup}" ] && rm -f "${old_backup}"
 done
 
-SIZE="$(du -h "${BACKUP_FILE}" | awk '{print $1}')"
-echo "[OK] Sao lưu thành công: ${BACKUP_FILE} (${SIZE}) | integrity_check: ok"
+SIZE="$(du -h "${FINAL_FILE}" | awk '{print $1}')"
+echo "[OK] Sao lưu thành công: ${FINAL_FILE} (${SIZE}) | integrity_check: ok"
