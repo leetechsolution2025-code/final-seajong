@@ -533,7 +533,7 @@ export const HrOverviewPage: React.FC = () => {
         text: `Đã tham gia BHXH cho <strong>${insuredEmployeesCount}/${totalEmployeesCount} nhân sự</strong> (${Math.round((insuredEmployeesCount / (totalEmployeesCount || 1)) * 100)}% định biên) • Chưa tham gia: <strong>${uninsuredEmployeesCount} nhân sự</strong>`,
       },
       {
-        badge: 'TUYỂN DỤNG & ĐÀO TẠO',
+        badge: 'TUYỂN DỤNG VÀ ĐÀO TẠO',
         badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 font-bold',
         text: `Đang triển khai <strong>${recruitmentStats.requests} yêu cầu tuyển dụng</strong> với <strong>${recruitmentStats.candidates} hồ sơ ứng viên</strong> • <strong>${recruitmentStats.interviews} lịch phỏng vấn</strong> và <strong>${recruitmentStats.courses} khóa đào tạo nội bộ</strong>`,
       },
@@ -1480,7 +1480,7 @@ export const HrOverviewPage: React.FC = () => {
           <Offcanvas
             isOpen={!!selectedRequest}
             onClose={() => setSelectedRequest(null)}
-            title="Chi tiết yêu cầu & Phê duyệt"
+            title="Chi tiết yêu cầu và phê duyệt"
             description={selectedRequest ? `Mã phiếu: ${selectedRequest.code}` : ''}
             icon={<ClockHistory size={18} />}
             width="400px"
@@ -1514,7 +1514,7 @@ export const HrOverviewPage: React.FC = () => {
                         leftIcon={<CheckCircle size={14} />}
                         className="rounded-xl px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white border-0"
                       >
-                        Phê duyệt ngay
+                        Phê duyệt
                       </Button>
                     </div>
                   )}

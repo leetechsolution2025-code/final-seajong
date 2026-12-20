@@ -22,6 +22,7 @@ import { TableToolbar } from '../../../components/common/TableToolbar';
 import { notifyFinanceUpdated, useFinanceRealtimeSync } from '../../../services/financeSyncService';
 import { getDefaultPeriod, getReportingPeriods, formatPeriodLabel, isDateInPeriod } from '../../../utils/periodUtils';
 import { JournalEntryDetailOffcanvas } from './JournalEntryDetailOffcanvas';
+import type { TickerItem } from '../../../components/layout/DynamicTicker';
 
 export interface JournalLine {
   id: string;
@@ -58,11 +59,11 @@ export const CHART_OF_ACCOUNTS = [
   { code: '131', name: 'Phải thu của khách hàng' },
   { code: '1331', name: 'Thuế GTGT đầu vào được khấu trừ' },
   { code: '141', name: 'Tạm ứng nhân viên' },
-  { code: '1521', name: 'Nguyên vật liệu, linh kiện sen vòi & thiết bị vệ sinh' },
+  { code: '1521', name: 'Nguyên vật liệu, linh kiện sen vòi và thiết bị vệ sinh' },
   { code: '1522', name: 'Vật liệu phụ, phụ kiện lắp đặt' },
   { code: '154', name: 'Chi phí sản xuất kinh doanh dở dang' },
-  { code: '155', name: 'Thành phẩm thiết bị phòng tắm & nhà bếp Seajong' },
-  { code: '156', name: 'Hàng hóa thiết bị phòng tắm & nhà bếp Seajong' },
+  { code: '155', name: 'Thành phẩm thiết bị phòng tắm và nhà bếp Seajong' },
+  { code: '156', name: 'Hàng hóa thiết bị phòng tắm và nhà bếp Seajong' },
   { code: '211', name: 'Tài sản cố định hữu hình' },
   { code: '2141', name: 'Hao mòn tài sản cố định hữu hình' },
   { code: '331', name: 'Phải trả cho người bán (Nhà cung cấp)' },
@@ -85,6 +86,7 @@ const INITIAL_ENTRIES: JournalEntry[] = [];
 
 export interface GeneralJournalViewProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
+  onTickerNewsChange?: (items: TickerItem[]) => void;
 }
 
 const formatCurrency = (val: number) => {
@@ -109,7 +111,7 @@ const formatEntryTime = (entry: JournalEntry) => {
   return '08:30';
 };
 
-export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowToast }) => {
+export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowToast, onTickerNewsChange }) => {
   const [entries, setEntries] = useState<JournalEntry[]>(INITIAL_ENTRIES);
   const [chartOfAccounts, setChartOfAccounts] = useState(CHART_OF_ACCOUNTS);
   const [, setIsLoading] = useState(false);
@@ -288,6 +290,36 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
     };
   }, [filteredEntries]);
 
+  useEffect(() => {
+    if (!onTickerNewsChange) return;
+    onTickerNewsChange([
+      {
+        badge: 'TỔNG CHỨNG TỪ',
+        badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        text: `${kpiStats.count} bút toán phát sinh`,
+      },
+      {
+        badge: 'TỔNG PHÁT SINH NỢ',
+        badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        text: formatCurrency(kpiStats.totalDebit),
+      },
+      {
+        badge: 'TỔNG PHÁT SINH CÓ',
+        badgeColor: 'bg-sky-50 text-sky-700 border-sky-200',
+        text: formatCurrency(kpiStats.totalCredit),
+      },
+      {
+        badge: 'CÂN ĐỐI ĐỊNH KHOẢN',
+        badgeColor: kpiStats.isBalanced
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-rose-50 text-rose-700 border-rose-200',
+        text: kpiStats.isBalanced
+          ? '✓ Tổng Nợ = Tổng Có'
+          : `Lệch: ${formatCurrency(kpiStats.diff)}`,
+      },
+    ]);
+  }, [kpiStats, onTickerNewsChange]);
+
   // Form helpers
   const handleAddLine = () => {
     setFormLines((prev) => [
@@ -355,7 +387,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
       PRODUCTION: 'Sản xuất',
       CASH: 'Quỹ và Ngân hàng',
       ADVANCE: 'Tạm ứng',
-      HR: 'Tiền lương & BHXH',
+      HR: 'Tiền lương và BHXH',
       ASSETS: 'Tài sản cố định',
       MANUAL: 'Thủ công',
     };
@@ -497,7 +529,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
       case 'HR':
         return (
           <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(236, 72, 153, 0.12)', color: '#db2777', border: '1px solid rgba(236, 72, 153, 0.25)' }}>
-            Lương & BHXH
+            Lương và BHXH
           </span>
         );
       case 'ASSETS':
@@ -528,167 +560,6 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
         backgroundColor: 'var(--bg-surface-1)',
       }}
     >
-      {/* 1. RIBBON THÔNG TIN TỔNG QUAN VÀ CÂN ĐỐI PHÁT SINH */}
-      <div
-        className="finance-journal-kpi-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '12px',
-          padding: '12px 16px',
-          backgroundColor: 'var(--bg-surface-2)',
-          borderBottom: '1px solid var(--border-default)',
-        }}
-      >
-        {/* Card 1: Số bút toán */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            backgroundColor: 'var(--bg-surface-1)',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(99, 102, 241, 0.12)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <JournalText size={18} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Tổng chứng từ
-            </div>
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-              {kpiStats.count} <span style={{ fontSize: '0.71875rem', fontWeight: 500, color: 'var(--text-secondary)' }}>bút toán</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Tổng phát sinh Nợ */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            backgroundColor: 'var(--bg-surface-1)',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(16, 185, 129, 0.12)',
-              color: '#10b981',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <ArrowDownLeft size={18} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Tổng phát sinh Nợ
-            </div>
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatCurrency(kpiStats.totalDebit)}
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Tổng phát sinh Có */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            backgroundColor: 'var(--bg-surface-1)',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(14, 165, 233, 0.12)',
-              color: '#0284c7',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <ArrowUpRight size={18} />
-          </div>
-          <div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Tổng phát sinh Có
-            </div>
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatCurrency(kpiStats.totalCredit)}
-            </div>
-          </div>
-        </div>
-
-        {/* Card 4: Kiểm tra cân đối kép */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            backgroundColor: 'var(--bg-surface-1)',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              backgroundColor: kpiStats.isBalanced ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-              color: kpiStats.isBalanced ? '#10b981' : '#ef4444',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            {kpiStats.isBalanced ? <Check2Circle size={20} /> : <ExclamationCircle size={20} />}
-          </div>
-          <div>
-            <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
-              Cân đối định khoản
-            </div>
-            <div style={{ fontSize: '0.875rem', fontWeight: 700, color: kpiStats.isBalanced ? '#10b981' : '#ef4444' }}>
-              {kpiStats.isBalanced ? '✓ Tổng Nợ = Tổng Có' : `Lệch: ${formatCurrency(kpiStats.diff)}`}
-            </div>
-          </div>
-        </div>
-      </div>
-
       {isSyncing && (
         <div
           style={{
@@ -748,7 +619,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
               { value: 'CASH', label: 'Quỹ và Ngân hàng' },
               { value: 'LOGISTICS', label: 'Kho vận' },
               { value: 'ADVANCE', label: 'Tạm ứng' },
-              { value: 'HR', label: 'Tiền lương & BHXH' },
+              { value: 'HR', label: 'Tiền lương và BHXH' },
               { value: 'ASSETS', label: 'Tài sản cố định' },
               { value: 'MANUAL', label: 'Thủ công' },
             ],
@@ -773,7 +644,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
               { value: '331', label: 'TK 331 - Phải trả NCC' },
               { value: '334', label: 'TK 334 - Phải trả NLĐ (Lương)' },
               { value: '338', label: 'TK 338 - Bảo hiểm (BHXH, BHYT)' },
-              { value: '341', label: 'TK 341 - Vay & nợ thuê TC' },
+              { value: '341', label: 'TK 341 - Vay và nợ thuê TC' },
               { value: '511', label: 'TK 511 - Doanh thu' },
               { value: '632', label: 'TK 632 - Giá vốn hàng bán' },
               { value: '641', label: 'TK 641 - CP bán hàng' },
@@ -1119,27 +990,12 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
       </div>
 
       {/* 4. PHÂN TRANG */}
-      <div
-        className="pagination-container"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '8px 16px',
-          borderTop: '1px solid var(--border-default)',
-          backgroundColor: 'var(--bg-surface-1)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-          Hiển thị <strong>{filteredEntries.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> -{' '}
-          <strong>{Math.min(currentPage * pageSize, filteredEntries.length)}</strong> trong tổng số{' '}
-          <strong>{filteredEntries.length}</strong> bút toán
-        </div>
+      <div className="flex-shrink-0 border-t border-slate-200 bg-white">
         <Pagination
           currentPage={currentPage}
           totalItems={filteredEntries.length}
           pageSize={pageSize}
+          itemName="bút toán"
           onPageChange={setCurrentPage}
           onPageSizeChange={(sz) => {
             setPageSize(sz);

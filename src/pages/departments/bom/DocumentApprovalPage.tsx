@@ -15,16 +15,16 @@ const normalizeDepartmentName = (rawDept?: string, entityType = '', entityCode =
   const code = String(entityCode || '').toUpperCase();
 
   if (d.includes('kho') || d.includes('vận') || d.includes('logistics')) {
-    return 'Phòng Kho vận & Logistics';
+    return 'Phòng Kho vận và logistics';
   }
   if (d.includes('sản xuất') || d.includes('production')) {
     return 'Phòng Sản xuất';
   }
   if (d.includes('kỹ thuật') || d.includes('r&d')) {
-    return 'Phòng Kỹ thuật & R&D';
+    return 'Phòng Kỹ thuật và R&D';
   }
   if (d.includes('mua') || d.includes('cung ứng') || d.includes('vật tư') || d.includes('purchase')) {
-    return 'Phòng Mua hàng & Cung ứng';
+    return 'Phòng Mua hàng và cung ứng';
   }
   if (d.includes('kế toán') || d.includes('tài chính') || d.includes('finance') || d.includes('thu chi')) {
     return 'Phòng Tài chính – Kế toán';
@@ -46,7 +46,7 @@ const normalizeDepartmentName = (rawDept?: string, entityType = '', entityCode =
   }
 
   if (ent.includes('purchase') || code.startsWith('DH-') || code.startsWith('PO-') || code.startsWith('YCMH-')) {
-    return 'Phòng Mua hàng & Cung ứng';
+    return 'Phòng Mua hàng và cung ứng';
   }
   if (ent.includes('production') || code.startsWith('LSX-')) {
     return 'Phòng Sản xuất';

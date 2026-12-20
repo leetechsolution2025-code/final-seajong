@@ -185,7 +185,7 @@ export const ReplenishmentProposalOffcanvas: React.FC<ReplenishmentProposalOffca
       onClose={onClose}
       width="400px"
       icon={isLsx ? <GearWideConnected size={20} className="text-blue-600" /> : <CartCheck size={20} className="text-emerald-600" />}
-      title={isLsx ? 'Lập Lệnh Sản Xuất & Lắp Ráp' : 'Lập Yêu Cầu Mua Hàng'}
+      title={isLsx ? 'Lập Lệnh Sản Xuất và lắp Ráp' : 'Lập Yêu Cầu Mua Hàng'}
       description="Trình Giám đốc phê duyệt bổ sung tồn kho"
       footer={
         <div className="w-full space-y-2.5">

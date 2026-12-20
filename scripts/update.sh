@@ -156,7 +156,79 @@ if [ -x "scripts/backup_db.sh" ] && [ -f "prisma/dev.db" ]; then
     bash scripts/backup_db.sh || echo "⚠️ Bỏ qua bước backup tự động trước khi khởi động."
 fi
 
-echo "-> Kiểm tra cấu hình Nginx cho tên miền ${DOMAIN} (Port nội bộ: ${PORT})..."
+if [ -f "prisma/dev.db" ] && command -v sqlite3 > /dev/null 2>&1; then
+    PAGE_CNT=\$(sqlite3 prisma/dev.db "PRAGMA page_count;" 2>/dev/null || echo 0)
+    FREE_CNT=\$(sqlite3 prisma/dev.db "PRAGMA freelist_count;" 2>/dev/null || echo 0)
+    if [ "\${PAGE_CNT:-0}" -gt 1000 ] && [ \$(( \${FREE_CNT:-0} * 100 / \${PAGE_CNT:-1} )) -ge 25 ]; then
+        echo "-> Phát hiện prisma/dev.db phân mảnh (\${FREE_CNT}/\${PAGE_CNT} trang trống) -> Đang tối ưu VACUUM an toàn (đã backup)..."
+        sqlite3 prisma/dev.db "PRAGMA busy_timeout=30000; VACUUM;" || echo "⚠️ Bỏ qua VACUUM, tiếp tục khởi động."
+    fi
+fi
+
+echo "-> Kiểm tra và cập nhật cấu hình tối ưu Nginx (Gzip + Static Cache) cho ${DOMAIN}..."
+NGINX_PERF_SNIPPET="/etc/nginx/snippets/${APP_NAME}-perf.conf"
+if [ -d "/etc/nginx" ]; then
+    mkdir -p /etc/nginx/snippets
+    cat > "\${NGINX_PERF_SNIPPET}" <<'PERF_EOF'
+# Tối ưu hiệu năng Seajong: Nén Gzip (JSON/JS/CSS) & Phục vụ file tĩnh trực tiếp từ Nginx
+gzip on;
+gzip_vary on;
+gzip_proxied any;
+gzip_comp_level 5;
+gzip_min_length 1024;
+gzip_types
+    text/plain
+    text/css
+    text/xml
+    text/javascript
+    application/json
+    application/javascript
+    application/x-javascript
+    application/xml
+    application/xml+rss
+    image/svg+xml
+    font/woff
+    font/woff2;
+
+# Phục vụ trực tiếp bundle đã gắn hash từ Vite (cache 1 năm, immutable)
+location /assets/ {
+    alias ${SSH_DIR}/dist/assets/;
+    access_log off;
+    expires 1y;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files \$uri =404;
+}
+
+# Các file có nguy cơ XSS trong /uploads/ vẫn đi qua Express để giữ CSP sandbox + attachment
+location ~* ^/uploads/.*\.(html?|svg|m?js|xhtml)$ {
+    proxy_pass http://127.0.0.1:${PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+}
+
+# Phục vụ trực tiếp ảnh/tài liệu trong /uploads/ từ Nginx (fallback sang Express cho thư mục uploads cũ)
+location /uploads/ {
+    alias ${SSH_DIR}/public/uploads/;
+    expires 7d;
+    add_header Cache-Control "public, max-age=604800" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    try_files \$uri @legacy_uploads;
+}
+
+location @legacy_uploads {
+    proxy_pass http://127.0.0.1:${PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+}
+PERF_EOF
+fi
+
 if [ ! -f "${NGINX_CONF}" ]; then
     echo "-> Tạo mới cấu hình Nginx tại ${NGINX_CONF}..."
     cat > "${NGINX_CONF}" <<'NGINX_EOF'
@@ -169,6 +241,8 @@ server {
     client_header_timeout 600s;
     keepalive_timeout 600s;
     send_timeout 600s;
+
+    include /etc/nginx/snippets/${APP_NAME}-perf.conf;
 
     location / {
         proxy_pass http://127.0.0.1:${PORT};
@@ -192,6 +266,25 @@ NGINX_EOF
     if command -v certbot > /dev/null 2>&1; then
         echo "-> Đang kiểm tra và kích hoạt chứng chỉ SSL (HTTPS) cho ${DOMAIN}..."
         certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos --redirect --register-unsafely-without-email || echo "⚠️ Chưa thể cấp SSL tự động (có thể DNS chưa trỏ hoàn tất), hệ thống vẫn hoạt động bình thường qua HTTP."
+    fi
+elif ! grep -q "${APP_NAME}-perf.conf" "${NGINX_CONF}"; then
+    echo "-> Tích hợp an toàn snippet tối ưu (Gzip + Static Cache) vào ${NGINX_CONF}..."
+    NGINX_BAK="${NGINX_CONF}.bak.\$(date +%Y%m%d%H%M%S)"
+    cp -f "${NGINX_CONF}" "\${NGINX_BAK}"
+    node -e '
+      const fs = require("fs");
+      const confPath = process.argv[1];
+      const snippetPath = process.argv[2];
+      const snippetLine = "    include " + snippetPath + ";\n\n";
+      const content = fs.readFileSync(confPath, "utf8");
+      const updated = content.replace(/([ \t]*location[ \t]+\/[ \t]*\{)/, (m) => snippetLine + m);
+      if (updated !== content) fs.writeFileSync(confPath, updated, "utf8");
+    ' "${NGINX_CONF}" "\${NGINX_PERF_SNIPPET}"
+    if nginx -t; then
+        echo "-> Đã kích hoạt Gzip & Static Cache cho Nginx thành công!"
+    else
+        echo "⚠️ Cấu hình Nginx kiểm tra không đạt, khôi phục tự động từ bản sao lưu..."
+        cp -f "\${NGINX_BAK}" "${NGINX_CONF}"
     fi
 fi
 

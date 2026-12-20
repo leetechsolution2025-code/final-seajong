@@ -37,7 +37,7 @@ export const BRAND_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'HỆ THỐNG TYPOGRAPHY',
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    text: 'Tiêu đề & Tên thương hiệu sử dụng phông chữ Montserrat (Bold / ExtraBold) • Nội dung sử dụng Inter / Open Sans',
+    text: 'Tiêu đề và tên thương hiệu sử dụng phông chữ Montserrat (Bold / ExtraBold) • Nội dung sử dụng Inter / Open Sans',
   },
   {
     badge: 'VÙNG AN TOÀN LOGO',
@@ -71,7 +71,7 @@ export const PRODUCTS_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'HỆ THỐNG DANH MỤC',
     badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    text: 'Phân loại 32 danh mục: Sen cây nhiệt độ, Vòi lavabo mạ PVD, Bồn cầu thông minh Nano, Tủ chậu PVC Foam & Phụ kiện phòng tắm',
+    text: 'Phân loại 32 danh mục: Sen cây nhiệt độ, Vòi lavabo mạ PVD, Bồn cầu thông minh Nano, Tủ chậu PVC Foam và phụ kiện phòng tắm',
   },
   {
     badge: 'BẢO HÀNH CHÍNH HÃNG',
@@ -120,7 +120,7 @@ export const MARKETING_PLAN_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'QUY TRÌNH 4 BƯỚC',
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    text: 'Quy trình chuẩn hóa: 1. Mục tiêu năm → 2. Kế hoạch năm & Kênh chạy → 3. Kế hoạch tháng → 4. Phân bổ ngân sách',
+    text: 'Quy trình chuẩn hóa: 1. Mục tiêu năm → 2. Kế hoạch năm và kênh chạy → 3. Kế hoạch tháng → 4. Phân bổ ngân sách',
   },
   {
     badge: 'HẠNG MỤC ƯU TIÊN',
@@ -128,7 +128,7 @@ export const MARKETING_PLAN_TICKER_ITEMS: TickerItem[] = [
     text: 'Trọng tâm ngân sách: Marketing điểm bán (POSM), Quảng cáo bảng hiệu đại lý, Facebook Ads và Ra mắt BST Sen vòi 2026',
   },
   {
-    badge: 'PHÊ DUYỆT & KÝ SỐ',
+    badge: 'PHÊ DUYỆT VÀ KÝ SỐ',
     badgeColor: 'bg-teal-50 text-teal-800 border-teal-200',
     text: 'Kế hoạch marketing được số hóa 100%, hỗ trợ ký số điện tử trực tiếp và xuất file báo cáo đề cương chi tiết A4',
   },
@@ -262,7 +262,7 @@ export const EMPLOYEES_TICKER_ITEMS: TickerItem[] = [
     text: 'Theo dõi thời hạn Hợp đồng lao động xác định thời hạn, không xác định thời hạn, thử việc và hồ sơ tham gia BHXH',
   },
   {
-    badge: 'TUYỂN DỤNG & ĐÀO TẠO',
+    badge: 'TUYỂN DỤNG VÀ ĐÀO TẠO',
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 font-bold',
     text: 'Đồng bộ quy trình Yêu cầu tuyển dụng → Sàng lọc ứng viên → Lịch phỏng vấn → Theo dõi thử việc và Kế hoạch đào tạo nội bộ',
   },
@@ -283,7 +283,7 @@ export const RECRUITMENT_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'LỊCH PHỎNG VẤN',
     badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-    text: 'Lịch phỏng vấn chuyên môn định kỳ thứ Ba và thứ Năm hàng tuần cùng Trưởng bộ phận & Ban Giám đốc',
+    text: 'Lịch phỏng vấn chuyên môn định kỳ thứ Ba và thứ Năm hàng tuần cùng Trưởng bộ phận và Ban Giám đốc',
   },
   {
     badge: 'KHUNG NĂNG LỰC ASK',
@@ -321,7 +321,7 @@ export const ATTENDANCE_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'ĐỒNG BỘ ĐIỂM DANH',
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-    text: 'Tự động ghi nhận giờ vào ca từ máy quét vân tay & AI nhận diện khuôn mặt tại 3 cổng ra vào nhà máy Seajong',
+    text: 'Tự động ghi nhận giờ vào ca từ máy quét vân tay và AI nhận diện khuôn mặt tại 3 cổng ra vào nhà máy Seajong',
   },
   {
     badge: 'KỲ TÍNH CÔNG',
@@ -379,7 +379,7 @@ export const INVENTORY_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'LỆNH XUẤT TRONG NGÀY',
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    text: 'Điều phối 12 chuyến xe giao hàng cho các tổng đại lý và công trình dự án khu vực Miền Bắc & Miền Trung',
+    text: 'Điều phối 12 chuyến xe giao hàng cho các tổng đại lý và công trình dự án khu vực Miền Bắc và Miền Trung',
   },
   {
     badge: 'KIỂM KÊ KHO BÃI',
@@ -406,7 +406,7 @@ export const LOGISTICS_TICKER_ITEMS: TickerItem[] = [
     text: 'Cấp phát linh kiện lõi sen, gioăng cao su chịu nhiệt EPDM và phụ kiện lắp đặt theo đúng định mức BOM',
   },
   {
-    badge: 'GOM HÀNG & DÁN NHÃN',
+    badge: 'GOM HÀNG VÀ DÁN NHÃN',
     badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
     text: 'Áp dụng mã vạch QR code và tem nhãn phụ chính hãng Seajong trên 100% kiện hàng xuất xưởng',
   },
@@ -636,7 +636,7 @@ export const TASKS_TICKER_ITEMS: TickerItem[] = [
     text: 'Tập trung xử lý dứt điểm các nhiệm vụ quan trọng mức P1 trước 17:00 chiều hôm nay',
   },
   {
-    badge: 'GIAO TIẾP & BÀN GIAO',
+    badge: 'GIAO TIẾP VÀ BÀN GIAO',
     badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
     text: 'Cập nhật tiến độ thực hiện và đính kèm báo cáo nghiệm thu trực tiếp trên phần mềm điều hành Seajong',
   },
@@ -751,7 +751,7 @@ export const BOARD_TICKER_ITEMS: TickerItem[] = [
     text: 'Sen cây phím đàn hiển thị số dẫn đầu thị phần (chiếm <strong>38%</strong> doanh thu, lũy kế 4.56 tỷ đồng, tăng trưởng +18.4%)',
   },
   {
-    badge: 'VẬN HÀNH & KCS',
+    badge: 'VẬN HÀNH VÀ KCS',
     badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
     text: 'Tỷ lệ bàn giao đúng hạn OTDR đạt <strong>98.5%</strong> • Chất lượng KCS xuất xưởng đạt <strong>99.4%</strong> • Hệ số thanh toán hiện hành: <strong>208.64 lần</strong>',
   },
@@ -790,7 +790,7 @@ export const CUSTOMER_PORTAL_TICKER_ITEMS: TickerItem[] = [
     text: '100% sản phẩm chính hãng <strong>Seajong công nghệ Hàn Quốc</strong> • Đầy đủ tem QR chống hàng giả, chứng nhận xuất xưởng CO/CQ &amp; hóa đơn VAT',
   },
   {
-    badge: 'LINH KIỆN & LẮP ĐẶT',
+    badge: 'LINH KIỆN VÀ LẮP ĐẶT',
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200 font-bold',
     text: 'Hỗ trợ tư vấn kỹ thuật lắp đặt tận nơi tại 63 tỉnh thành • Cung cấp linh kiện thay thế chính hãng trọn đời trợ giá <strong>30%</strong> cho khách hàng Seajong',
   },
@@ -1084,7 +1084,7 @@ export const DynamicTicker: React.FC<DynamicTickerProps> = ({
             text: `Đã ký kết <strong>${signed}/${total} hợp đồng lao động</strong> — Cần rà soát / bổ sung hợp đồng: <strong>${unsigned} nhân sự</strong>`,
           },
           {
-            badge: 'TUYỂN DỤNG & ĐÀO TẠO',
+            badge: 'TUYỂN DỤNG VÀ ĐÀO TẠO',
             badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 font-bold',
             text: `Đang triển khai <strong>${recReqs.length} yêu cầu tuyển dụng</strong> và tiếp nhận <strong>${recCands.length} hồ sơ ứng viên</strong> trên hệ thống`,
           },
@@ -1127,7 +1127,7 @@ export const DynamicTicker: React.FC<DynamicTickerProps> = ({
             text: `Quản lý <strong>${activePos.length} đơn mua hàng</strong> với tổng giá trị <strong>${totalPoValue.toLocaleString('vi-VN')} ₫</strong> — Đã nhận hàng / hoàn tất: <strong>${completedPos} đơn</strong>`,
           },
           {
-            badge: 'CHUỖI CUNG ỨNG & VẬN TẢI',
+            badge: 'CHUỖI CUNG ỨNG VÀ VẬN TẢI',
             badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-bold',
             text: `Hệ thống đối tác chiến lược: <strong>${activeSups}/${sups.length} nhà cung cấp</strong> đang hợp tác • <strong>${activeCars}/${cars.length} đơn vị vận chuyển</strong> hoạt động ổn định`,
           },
@@ -1233,7 +1233,7 @@ export const DynamicTicker: React.FC<DynamicTickerProps> = ({
               text: 'Sen cây phím đàn hiển thị số chiếm <strong>38%</strong> doanh thu (Lũy kế 4.56 tỷ đồng, tăng trưởng +18.4%)',
             },
             {
-              badge: 'VẬN HÀNH & KCS',
+              badge: 'VẬN HÀNH VÀ KCS',
               badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
               text: `Giao hàng đúng hạn OTDR: <strong>${p.otdrRate || '98.5'}%</strong> • KCS chất lượng xuất xưởng: <strong>${p.firstPassYield || '99.4%'}</strong> • Hệ số thanh toán: <strong>2.33 lần</strong>`,
             },

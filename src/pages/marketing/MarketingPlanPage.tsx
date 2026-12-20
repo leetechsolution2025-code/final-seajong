@@ -52,15 +52,15 @@ import { VIETNAM_PROVINCES, HOLIDAYS_LIST_BY_MONTH } from './constants';
 export const BUDGET_CATEGORIES = [
   { id: 'agencyPOSBudget', label: 'Marketing tại điểm bán (POSM)', group: 'agency', icon: 'bi-shop', color: '#2563eb' },
   { id: 'agencyAdsBudget', label: 'Quảng cáo bảng hiệu đại lý', group: 'agency', icon: 'bi-signpost-2', color: '#0284c7' },
-  { id: 'agencyGiftBudget', label: 'Quà tặng khai trương & sự kiện', group: 'agency', icon: 'bi-gift', color: '#059669' },
+  { id: 'agencyGiftBudget', label: 'Quà tặng khai trương và sự kiện', group: 'agency', icon: 'bi-gift', color: '#059669' },
   { id: 'advFbAds', label: 'Quảng cáo Facebook Ads', group: 'adv', icon: 'bi-facebook', color: '#1877f2' },
-  { id: 'advGoogleAds', label: 'Quảng cáo Google Search & GDN', group: 'adv', icon: 'bi-google', color: '#ea4335' },
+  { id: 'advGoogleAds', label: 'Quảng cáo Google Search và GDN', group: 'adv', icon: 'bi-google', color: '#ea4335' },
   { id: 'advYoutubeAds', label: 'Quảng cáo Youtube Video', group: 'adv', icon: 'bi-youtube', color: '#ff0000' },
   { id: 'advTiktokAds', label: 'Quảng cáo TikTok Ads Video', group: 'adv', icon: 'bi-tiktok', color: '#000000' },
-  { id: 'advSeoPr', label: 'SEO website & Bài PR báo chí', group: 'adv', icon: 'bi-newspaper', color: '#7c3aed' },
-  { id: 'advPrintOutsource', label: 'In ấn Catalogue & Thiết kế ngoài', group: 'adv', icon: 'bi-printer', color: '#d97706' },
+  { id: 'advSeoPr', label: 'SEO website và bài PR báo chí', group: 'adv', icon: 'bi-newspaper', color: '#7c3aed' },
+  { id: 'advPrintOutsource', label: 'In ấn Catalogue và thiết kế ngoài', group: 'adv', icon: 'bi-printer', color: '#d97706' },
   { id: 'advMediaModelDecor', label: 'Media, Quay chụp, Decor mẫu', group: 'adv', icon: 'bi-camera-video', color: '#db2777' },
-  { id: 'advWebDesign', label: 'Thiết kế & Nâng cấp website', group: 'adv', icon: 'bi-globe', color: '#0891b2' },
+  { id: 'advWebDesign', label: 'Thiết kế và nâng cấp website', group: 'adv', icon: 'bi-globe', color: '#0891b2' },
   { id: 'advOther', label: 'Các chi phí phát sinh khác', group: 'adv', icon: 'bi-three-dots', color: '#64748b' },
   { id: 'advReserve', label: 'Dự phòng ngân sách', group: 'adv', icon: 'bi-shield-check', color: '#10b981' },
 ];
@@ -965,9 +965,9 @@ export const MarketingPlanPage: React.FC = () => {
   // Base Staff Positions
   const baseStaffConfigs = [
     { id: 'mkt_s1', label: 'Trưởng phòng Marketing', defaultBasic: 30000000, defaultPerf: 5000000, defaultAllowance: 1000000, defaultQty: 0 },
-    { id: 'mkt_s2', label: 'Chuyên viên SEO & Content', defaultBasic: 15000000, defaultPerf: 3000000, defaultAllowance: 800000, defaultQty: 0 },
+    { id: 'mkt_s2', label: 'Chuyên viên SEO và content', defaultBasic: 15000000, defaultPerf: 3000000, defaultAllowance: 800000, defaultQty: 0 },
     { id: 'mkt_s3', label: 'Chuyên viên Thiết kế (Design/POSM)', defaultBasic: 16000000, defaultPerf: 2000000, defaultAllowance: 800000, defaultQty: 0 },
-    { id: 'mkt_s4', label: 'Chuyên viên Chạy Ads & Media', defaultBasic: 18000000, defaultPerf: 4000000, defaultAllowance: 800000, defaultQty: 0 },
+    { id: 'mkt_s4', label: 'Chuyên viên Chạy Ads và media', defaultBasic: 18000000, defaultPerf: 4000000, defaultAllowance: 800000, defaultQty: 0 },
     { id: 'mkt_s5', label: 'Chuyên viên Video Editor', defaultBasic: 14000000, defaultPerf: 2000000, defaultAllowance: 800000, defaultQty: 0 },
   ];
 
@@ -1028,7 +1028,7 @@ export const MarketingPlanPage: React.FC = () => {
     { id: 'dt_4', stt: '1.4', name: 'Doanh thu thương mại điện tử', value: valEcommerce, ratio: getRatio(valEcommerce) },
     { id: 'cp', name: 'Định mức chi phí', value: 0, ratio: 0, isFullWidth: true, fullWidthContent: `Định mức chi phí (Ngân sách được phân bổ: ${valMarketingCost.toLocaleString('vi-VN')} đồng)` },
     { id: 'cp_sum', stt: '2', name: 'Tổng chi phí', value: totalCostMarketing, ratio: getRatio(totalCostMarketing), isTotal: true },
-    { id: 'cp_1', stt: '2.1', name: 'Chi phí Branding & Quảng cáo', value: valBranding, ratio: getRatio(valBranding) },
+    { id: 'cp_1', stt: '2.1', name: 'Chi phí Branding và quảng cáo', value: valBranding, ratio: getRatio(valBranding) },
     { id: 'cp_2', stt: '2.2', name: 'Lương và thưởng', value: valSalaryBonus, ratio: getRatio(valSalaryBonus) },
     { id: 'cp_3', stt: '2.3', name: 'Công tác phí', value: valTravel, ratio: getRatio(valTravel) },
   ];
@@ -1316,7 +1316,7 @@ export const MarketingPlanPage: React.FC = () => {
       },
     },
     {
-      header: 'Mục tiêu & Vai trò',
+      header: 'Mục tiêu và vai trò',
       align: 'left',
       render: (row) => {
         if (row.isTotal || row.isChildRow) return null;
@@ -1833,7 +1833,7 @@ export const MarketingPlanPage: React.FC = () => {
             <div className="flex items-center gap-2 py-0.5">
               <i className="bi bi-box-seam text-indigo-600 text-xs shrink-0" />
               <span className="font-semibold text-slate-700 text-xs">
-                Sản phẩm & thiết bị trọng tâm đẩy mạnh theo tuần
+                Sản phẩm và thiết bị trọng tâm đẩy mạnh theo tuần
               </span>
             </div>
           );
@@ -2200,7 +2200,7 @@ export const MarketingPlanPage: React.FC = () => {
       });
       if (res.ok) {
         setPlanStatus('pending_approval');
-        toast.info('Trình duyệt thành công', 'Kế hoạch đã được trình duyệt tới Ban Giám đốc & Phòng Tài chính.');
+        toast.info('Trình duyệt thành công', 'Kế hoạch đã được trình duyệt tới Ban Giám đốc và phòng Tài chính.');
       } else {
         toast.error('Lỗi', 'Không thể gửi trình duyệt kế hoạch.');
       }
@@ -2237,8 +2237,8 @@ export const MarketingPlanPage: React.FC = () => {
 
   // Stepper definition
   const steps: ModernStepItem[] = [
-    { num: 1, id: 'step1', title: 'Mục tiêu năm', desc: 'Xác định mục tiêu & đối tượng', icon: <CalendarCheck size={14} /> },
-    { num: 2, id: 'step2', title: 'Kế hoạch năm', desc: 'Tính toán chi phí & kênh chạy', icon: <CashCoin size={14} /> },
+    { num: 1, id: 'step1', title: 'Mục tiêu năm', desc: 'Xác định mục tiêu và đối tượng', icon: <CalendarCheck size={14} /> },
+    { num: 2, id: 'step2', title: 'Kế hoạch năm', desc: 'Tính toán chi phí và kênh chạy', icon: <CashCoin size={14} /> },
     { num: 3, id: 'step3', title: 'Kế hoạch tháng', desc: 'Chi tiết kế hoạch từng tháng', icon: <Calendar3 size={14} /> },
     { num: 4, id: 'step4', title: 'Ngân sách tháng', desc: 'Phân bổ ngân sách theo tháng', icon: <Shop size={14} /> },
   ];
@@ -2557,7 +2557,7 @@ export const MarketingPlanPage: React.FC = () => {
         )}
 
         {/* ══════════════════════════════════════════════════════════════════
-            BƯỚC 2: KẾ HOẠCH NĂM (STEP 2: CONTENT PILLARS & ADS)
+            BƯỚC 2: KẾ HOẠCH NĂM (STEP 2: CONTENT PILLARS VÀ ADS)
            ══════════════════════════════════════════════════════════════════ */}
         {currentStep === 2 && (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden w-full h-full">
@@ -2901,7 +2901,7 @@ export const MarketingPlanPage: React.FC = () => {
                     <div className="flex flex-col gap-1 bg-white p-2 rounded-xl border border-slate-200/70 shadow-2xs overflow-y-auto custom-scrollbar">
                       <BudgetInputRow label="Marketing tại điểm bán" value={agencyPOSBudget} onChange={setAgencyPOSBudget} valBranding={valBranding} />
                       <BudgetInputRow label="Quảng cáo bảng hiệu" value={agencyAdsBudget} onChange={setAgencyAdsBudget} valBranding={valBranding} />
-                      <BudgetInputRow label="Quà tặng khai trương & sự kiện" value={agencyGiftBudget} onChange={setAgencyGiftBudget} valBranding={valBranding} />
+                      <BudgetInputRow label="Quà tặng khai trương và sự kiện" value={agencyGiftBudget} onChange={setAgencyGiftBudget} valBranding={valBranding} />
                     </div>
                   </div>
                 )}
@@ -2935,9 +2935,9 @@ export const MarketingPlanPage: React.FC = () => {
                       <BudgetInputRow label="Youtube Ads" value={advYoutubeAds} onChange={setAdvYoutubeAds} valBranding={valBranding} />
                       <BudgetInputRow label="TikTok Ads" value={advTiktokAds} onChange={setAdvTiktokAds} valBranding={valBranding} />
                       <BudgetInputRow label="SEO + PR báo chí" value={advSeoPr} onChange={setAdvSeoPr} valBranding={valBranding} />
-                      <BudgetInputRow label="In ấn & Thiết kế ngoài" value={advPrintOutsource} onChange={setAdvPrintOutsource} valBranding={valBranding} />
+                      <BudgetInputRow label="In ấn và thiết kế ngoài" value={advPrintOutsource} onChange={setAdvPrintOutsource} valBranding={valBranding} />
                       <BudgetInputRow label="Media, Mẫu, Decor" value={advMediaModelDecor} onChange={setAdvMediaModelDecor} valBranding={valBranding} />
-                      <BudgetInputRow label="Website & Công nghệ" value={advWebDesign} onChange={setAdvWebDesign} valBranding={valBranding} />
+                      <BudgetInputRow label="Website và công nghệ" value={advWebDesign} onChange={setAdvWebDesign} valBranding={valBranding} />
                       <BudgetInputRow label="Chi phí khác" value={advOther} onChange={setAdvOther} valBranding={valBranding} />
                       <BudgetInputRow label="Dự phòng ngân sách" value={advReserve} onChange={setAdvReserve} valBranding={valBranding} />
                     </div>
@@ -3077,7 +3077,7 @@ export const MarketingPlanPage: React.FC = () => {
                       {/* Section: Advertising */}
                       <tr className="bg-blue-50/70 font-extrabold text-blue-900 border-b border-blue-100">
                         <td colSpan={3} className="py-2 px-3.5 text-[11.5px] uppercase tracking-wide">
-                          2. Chi phí cho quảng cáo & tiếp thị
+                          2. Chi phí cho quảng cáo và tiếp thị
                         </td>
                       </tr>
                       {BUDGET_CATEGORIES.slice(3).map((cat) => {
@@ -3477,7 +3477,7 @@ export const MarketingPlanPage: React.FC = () => {
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border border-slate-200">
             <div className="p-3 border-b flex justify-between items-center bg-slate-50">
               <h5 className="font-bold text-sm text-slate-800 uppercase mb-0">
-                Chủ đề & Thông điệp tháng {selectedMonth}
+                Chủ đề và thông điệp tháng {selectedMonth}
               </h5>
               <button className="text-slate-400 hover:text-slate-700 cursor-pointer" onClick={() => setShowThemeModal(false)}>
                 <X size={20} />

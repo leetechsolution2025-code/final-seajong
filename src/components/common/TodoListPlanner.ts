@@ -50,19 +50,19 @@ export interface TodoListCategoryConfig {
 // ── CẤU HÌNH MẶC ĐỊNH CHO DANH MỤC PLANNER ──────────────────────────────────
 export const DEFAULT_PLANNER_CATEGORIES: Record<string, TodoListCategoryConfig> = {
   crm: {
-    label: 'CRM & Khách hàng',
+    label: 'CRM và khách hàng',
     color: '#4f46e5',
     bg: 'rgba(79, 70, 229, 0.08)',
     border: 'rgba(79, 70, 229, 0.25)',
   },
   meeting: {
-    label: 'Cuộc họp & Hội thảo',
+    label: 'Cuộc họp và hội thảo',
     color: '#0284c7',
     bg: 'rgba(2, 132, 199, 0.08)',
     border: 'rgba(2, 132, 199, 0.25)',
   },
   marketing: {
-    label: 'Marketing & Sự kiện',
+    label: 'Marketing và sự kiện',
     color: '#e11d48',
     bg: 'rgba(225, 29, 72, 0.08)',
     border: 'rgba(225, 29, 72, 0.25)',

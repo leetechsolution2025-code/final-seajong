@@ -1,0 +1,940 @@
+import express from 'express';
+import { dbAll, dbGet, dbRun } from '../dbHelpers.js';
+import {
+  encryptEmailPassword,
+  decryptEmailPassword,
+  testImapConnection,
+  syncInvoiceEmailConfig,
+} from '../invoiceEmailSyncService.js';
+
+const router = express.Router();
+
+/**
+ * Biểu thuế TNCN 5 bậc mới áp dụng từ 2026 (Luật TNCN 109/2025/QH15 & NQ 110/2025/UBTVQH15)
+ * - Giảm trừ bản thân: 15.500.000 đ/tháng
+ * - Giảm trừ người phụ thuộc: 6.200.000 đ/người/tháng
+ */
+export function calculatePit2026(grossIncome, insDeduction = 0, dependentsCount = 0) {
+  const gross = Math.max(0, Number(grossIncome) || 0);
+  const ins = Math.max(0, Number(insDeduction) || 0);
+  const personalDeduction = 15_500_000;
+  const dependentDeduction = Math.max(0, Number(dependentsCount) || 0) * 6_200_000;
+  const taxableIncome = Math.max(0, gross - ins - personalDeduction - dependentDeduction);
+
+  let tax = 0;
+  if (taxableIncome <= 0) {
+    tax = 0;
+  } else if (taxableIncome <= 10_000_000) {
+    tax = taxableIncome * 0.05;
+  } else if (taxableIncome <= 30_000_000) {
+    tax = taxableIncome * 0.10 - 500_000;
+  } else if (taxableIncome <= 60_000_000) {
+    tax = taxableIncome * 0.20 - 3_500_000;
+  } else if (taxableIncome <= 100_000_000) {
+    tax = taxableIncome * 0.30 - 9_500_000;
+  } else {
+    tax = taxableIncome * 0.35 - 14_500_000;
+  }
+
+  return {
+    grossIncome: Math.round(gross),
+    insuranceDeduction: Math.round(ins),
+    personalDeduction,
+    dependentDeduction,
+    totalDeduction: Math.round(ins + personalDeduction + dependentDeduction),
+    taxableIncome: Math.round(taxableIncome),
+    pitTax: Math.max(0, Math.round(tax)),
+  };
+}
+
+// ── 2. HÓA ĐƠN ĐIỆN TỬ & THUẾ 2026 (NĐ 181/2025, NĐ 320/2025, LUẬT 109/2025) ──
+
+router.get('/api/finance/tax/invoices', async (req, res) => {
+  try {
+    const type = String(req.query.type || '').trim();
+    const rows = type
+      ? await dbAll(`SELECT * FROM invoices WHERE invoice_type = ? ORDER BY issue_date DESC, created_at DESC`, [type])
+      : await dbAll(`SELECT * FROM invoices ORDER BY issue_date DESC, created_at DESC`);
+    res.json({ success: true, items: rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/finance/tax/invoices', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const invoiceNumber = String(b.invoiceNumber || '').trim();
+    const partnerName = String(b.partnerName || '').trim();
+    if (!invoiceNumber || !partnerName) {
+      return res.status(400).json({ error: 'Thiếu số hóa đơn hoặc tên đối tác' });
+    }
+    const invoiceType = b.invoiceType === 'output' ? 'output' : 'input';
+    const issueDate = String(b.issueDate || new Date().toISOString().slice(0, 10)).trim();
+    const subtotal = Math.max(0, Math.round(Number(b.subtotal) || 0));
+    const vatRate = Math.max(0, Number(b.vatRate ?? 8));
+    const vatAmount = b.vatAmount !== undefined ? Math.max(0, Math.round(Number(b.vatAmount) || 0)) : Math.round((subtotal * vatRate) / 100);
+    const totalAmount = b.totalAmount !== undefined ? Math.max(0, Math.round(Number(b.totalAmount) || 0)) : subtotal + vatAmount;
+    const paymentMethod = b.paymentMethod === 'cash' ? 'cash' : 'transfer';
+
+    // Điều 26 NĐ 181/2025/NĐ-CP (từ 01/07/2025): >= 5.000.000 đ bắt buộc thanh toán không dùng tiền mặt
+    const violatesNonCash5M = invoiceType === 'input' && totalAmount >= 5_000_000 && paymentMethod === 'cash';
+    const isVatDeductible = violatesNonCash5M ? 0 : 1;
+    const isCitDeductible = violatesNonCash5M ? 0 : 1;
+    const deductibleNote = violatesNonCash5M
+      ? 'Không đủ ĐK khấu trừ GTGT & chi phí được trừ TNDN (≥ 5 triệu thanh toán tiền mặt theo NĐ 181/2025)'
+      : 'Đủ điều kiện khấu trừ theo quy định';
+
+    const id = b.id || `INV-${Date.now()}`;
+    await dbRun(
+      `INSERT INTO invoices (
+        id, invoice_number, invoice_series, invoice_type, issue_date,
+        partner_name, partner_tax_code, subtotal, vat_rate, vat_amount, total_amount,
+        payment_method, is_vat_deductible, is_cit_deductible, deductible_note, status, linked_order_code, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        invoice_number = excluded.invoice_number,
+        invoice_series = excluded.invoice_series,
+        invoice_type = excluded.invoice_type,
+        issue_date = excluded.issue_date,
+        partner_name = excluded.partner_name,
+        partner_tax_code = excluded.partner_tax_code,
+        subtotal = excluded.subtotal,
+        vat_rate = excluded.vat_rate,
+        vat_amount = excluded.vat_amount,
+        total_amount = excluded.total_amount,
+        payment_method = excluded.payment_method,
+        is_vat_deductible = excluded.is_vat_deductible,
+        is_cit_deductible = excluded.is_cit_deductible,
+        deductible_note = excluded.deductible_note,
+        linked_order_code = excluded.linked_order_code,
+        updated_at = CURRENT_TIMESTAMP`,
+      [
+        id,
+        invoiceNumber,
+        String(b.invoiceSeries || '').trim(),
+        invoiceType,
+        issueDate,
+        partnerName,
+        String(b.partnerTaxCode || '').trim(),
+        subtotal,
+        vatRate,
+        vatAmount,
+        totalAmount,
+        paymentMethod,
+        isVatDeductible,
+        isCitDeductible,
+        deductibleNote,
+        String(b.status || 'recorded'),
+        String(b.linkedOrderCode || '').trim(),
+      ]
+    );
+
+    res.json({ success: true, id, isVatDeductible: Boolean(isVatDeductible), isCitDeductible: Boolean(isCitDeductible), deductibleNote });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/finance/tax/invoices/:id', async (req, res) => {
+  try {
+    await dbRun(`DELETE FROM invoices WHERE id = ?`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Parse & Import XML Hóa đơn điện tử chuẩn NĐ 70/2025 & TT 32/2025/TT-BTC
+router.post('/api/finance/tax/invoices/import-xml', async (req, res) => {
+  try {
+    const xml = String(req.body?.xmlContent || '').trim();
+    const direction = req.body?.invoiceType === 'output' ? 'output' : 'input';
+    const paymentMethod = req.body?.paymentMethod === 'cash' ? 'cash' : 'transfer';
+    if (!xml) {
+      return res.status(400).json({ error: 'Thiếu nội dung file XML hóa đơn điện tử' });
+    }
+    const extractTag = (src, tag) => {
+      const m = src.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+      return m ? m[1].trim() : '';
+    };
+    const invoiceNumber = extractTag(xml, 'SHDon') || `HD-${Date.now().toString().slice(-6)}`;
+    const invoiceSeries = extractTag(xml, 'KHDon') || extractTag(xml, 'KHHDon') || '1C26TYY';
+    const issueDateRaw = extractTag(xml, 'NLap');
+    const issueDate = /^\d{4}-\d{2}-\d{2}/.test(issueDateRaw) ? issueDateRaw.slice(0, 10) : new Date().toISOString().slice(0, 10);
+
+    const partnerBlock = direction === 'input' ? extractTag(xml, 'NBan') : extractTag(xml, 'NMua');
+    const partnerName = extractTag(partnerBlock || xml, 'Ten') || 'Đối tác hóa đơn XML';
+    const partnerTaxCode = extractTag(partnerBlock || xml, 'MST') || '';
+
+    const subtotal = Math.round(Number(extractTag(xml, 'TgTCThue') || extractTag(xml, 'TgTien') || 0) || 0);
+    const vatAmount = Math.round(Number(extractTag(xml, 'TgTThue') || 0) || 0);
+    const totalAmount = Math.round(Number(extractTag(xml, 'TgTTToan') || (subtotal + vatAmount)) || 0);
+    const vatRate = subtotal > 0 ? Math.round((vatAmount / subtotal) * 100) : 8;
+
+    const violatesNonCash5M = direction === 'input' && totalAmount >= 5_000_000 && paymentMethod === 'cash';
+    const isVatDeductible = violatesNonCash5M ? 0 : 1;
+    const isCitDeductible = violatesNonCash5M ? 0 : 1;
+    const deductibleNote = violatesNonCash5M
+      ? 'Không đủ ĐK khấu trừ GTGT & chi phí được trừ TNDN (≥ 5 triệu thanh toán tiền mặt theo NĐ 181/2025)'
+      : 'Import từ XML chuẩn TT 32/2025 — Đủ ĐK khấu trừ';
+
+    const id = `INV-XML-${Date.now()}`;
+    await dbRun(
+      `INSERT INTO invoices (
+        id, invoice_number, invoice_series, invoice_type, issue_date,
+        partner_name, partner_tax_code, subtotal, vat_rate, vat_amount, total_amount,
+        payment_method, is_vat_deductible, is_cit_deductible, deductible_note, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded')`,
+      [
+        id, invoiceNumber, invoiceSeries, direction, issueDate,
+        partnerName, partnerTaxCode, subtotal, vatRate, vatAmount, totalAmount,
+        paymentMethod, isVatDeductible, isCitDeductible, deductibleNote,
+      ]
+    );
+
+    res.json({ success: true, id, invoiceNumber, partnerName, totalAmount, vatAmount });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Ghi sổ kép hóa đơn vào Sổ nhật ký chung (kiểm tra khóa kỳ kế toán trước khi ghi)
+router.post('/api/finance/tax/invoices/:id/post-ledger', async (req, res) => {
+  try {
+    const inv = await dbGet(`SELECT * FROM invoices WHERE id = ?`, [req.params.id]);
+    if (!inv) return res.status(404).json({ error: 'Không tìm thấy hóa đơn' });
+    if (inv.journal_entry_id) {
+      return res.status(400).json({ error: 'Hóa đơn này đã được ghi sổ nhật ký chung trước đó' });
+    }
+
+    const periodKey = String(inv.issue_date || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(periodKey)) {
+      const fp = await dbGet(`SELECT status FROM fiscal_periods WHERE period_key = ?`, [periodKey]);
+      if (fp?.status === 'locked') {
+        return res.status(400).json({ error: `Kỳ kế toán ${periodKey} đã khóa sổ, không thể ghi bút toán mới vào kỳ này` });
+      }
+    }
+
+    const targetAccount = String(req.body?.accountCode || (inv.invoice_type === 'output' ? '511' : '642')).trim();
+    const settlementAcc = inv.payment_method === 'cash' ? '1111' : inv.invoice_type === 'output' ? '131' : '331';
+    const jeId = `JE-INV-${Date.now()}`;
+    const voucherCode = `HD-${inv.invoice_number}`;
+    const desc = `${inv.invoice_type === 'output' ? 'HĐ bán ra' : 'HĐ mua vào'} ${inv.invoice_number} - ${inv.partner_name}`;
+
+    const accRows = await dbAll(`SELECT code, name FROM accounting_chart_of_accounts`);
+    const accNameMap = new Map(accRows.map((a) => [a.code, a.name]));
+    const getAccName = (c) => accNameMap.get(c) || `Tài khoản ${c}`;
+
+    await dbRun(
+      `INSERT INTO accounting_journal_entries (id, entry_number, entry_date, source_module, source_label, description, total_amount, created_by)
+       VALUES (?, ?, ?, 'MANUAL', 'Hóa đơn GTGT', ?, ?, ?)`,
+      [jeId, voucherCode, inv.issue_date, desc, inv.total_amount, String(req.body?.userName || 'Kế toán thuế')]
+    );
+
+    const insertLine = async (lineNum, accCode, lineType, amt, lineDesc) => {
+      await dbRun(
+        `INSERT INTO accounting_journal_lines (id, entry_id, line_number, account_id, account_code, account_name, type, amount, description)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [`JL-${Date.now()}-${lineNum}`, jeId, lineNum, accCode, accCode, getAccName(accCode), lineType, Math.round(Number(amt) || 0), lineDesc]
+      );
+    };
+
+    if (inv.invoice_type === 'output') {
+      await insertLine(1, settlementAcc, 'DEBIT', inv.total_amount, desc);
+      await insertLine(2, targetAccount, 'CREDIT', inv.subtotal, desc);
+      if (Number(inv.vat_amount) > 0) {
+        await insertLine(3, '3331', 'CREDIT', inv.vat_amount, `Thuế GTGT đầu ra ${inv.invoice_number}`);
+      }
+    } else {
+      await insertLine(1, targetAccount, 'DEBIT', inv.subtotal, desc);
+      let nextLine = 2;
+      if (Number(inv.vat_amount) > 0) {
+        const vatAcc = Number(inv.is_vat_deductible) === 1 ? '1331' : targetAccount;
+        await insertLine(nextLine++, vatAcc, 'DEBIT', inv.vat_amount, `Thuế GTGT đầu vào ${inv.invoice_number}`);
+      }
+      await insertLine(nextLine, settlementAcc, 'CREDIT', inv.total_amount, desc);
+    }
+
+    await dbRun(`UPDATE invoices SET journal_entry_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [jeId, inv.id]);
+    res.json({ success: true, journalEntryId: jeId, voucherCode });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/finance/tax/obligations', async (req, res) => {
+  try {
+    const year = parseInt(String(req.query.year || new Date().getFullYear()), 10);
+    const rows = await dbAll(
+      `SELECT * FROM tax_obligations WHERE year = ? ORDER BY period_key DESC, tax_type ASC`,
+      [year]
+    );
+    res.json({ success: true, year, items: rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/finance/tax/obligations', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const taxType = String(b.taxType || 'VAT').toUpperCase();
+    const year = parseInt(String(b.year || new Date().getFullYear()), 10);
+    if (taxType === 'LPMB' && year >= 2026) {
+      return res.status(400).json({ error: 'Theo NQ 198/2025/QH15, chấm dứt lệ phí môn bài từ 01/01/2026' });
+    }
+    const defaultSubItem = taxType === 'VAT' ? '1701' : taxType === 'CIT' ? '1052' : '1001';
+    const defaultForm = taxType === 'VAT' ? '01/GTGT' : taxType === 'CIT' ? '03/TNDN' : '05/KK-TNCN';
+    const id = b.id || `TAX-${Date.now()}`;
+    const taxableAmount = Math.max(0, Math.round(Number(b.taxableAmount) || 0));
+    const taxAmount = Math.max(0, Math.round(Number(b.taxAmount) || 0));
+    const deductibleAmount = Math.max(0, Math.round(Number(b.deductibleAmount) || 0));
+    const payableAmount = b.payableAmount !== undefined ? Math.max(0, Math.round(Number(b.payableAmount) || 0)) : Math.max(0, taxAmount - deductibleAmount);
+    const paidAmount = Math.max(0, Math.round(Number(b.paidAmount) || 0));
+    const status = paidAmount >= payableAmount && payableAmount > 0 ? 'paid' : String(b.status || 'pending');
+
+    await dbRun(
+      `INSERT INTO tax_obligations (
+        id, tax_type, form_code, sub_item_code, period_type, period_key, year, month, quarter,
+        due_date, taxable_amount, tax_amount, deductible_amount, payable_amount, paid_amount, status, note, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        tax_type = excluded.tax_type,
+        form_code = excluded.form_code,
+        sub_item_code = excluded.sub_item_code,
+        period_key = excluded.period_key,
+        due_date = excluded.due_date,
+        taxable_amount = excluded.taxable_amount,
+        tax_amount = excluded.tax_amount,
+        deductible_amount = excluded.deductible_amount,
+        payable_amount = excluded.payable_amount,
+        paid_amount = excluded.paid_amount,
+        status = excluded.status,
+        note = excluded.note,
+        updated_at = CURRENT_TIMESTAMP`,
+      [
+        id,
+        taxType,
+        String(b.formCode || defaultForm),
+        String(b.subItemCode || defaultSubItem),
+        String(b.periodType || 'quarter'),
+        String(b.periodKey || `Q4/${year}`),
+        year,
+        b.month ? Number(b.month) : null,
+        b.quarter ? Number(b.quarter) : null,
+        String(b.dueDate || ''),
+        taxableAmount,
+        taxAmount,
+        deductibleAmount,
+        payableAmount,
+        paidAmount,
+        status,
+        String(b.note || ''),
+      ]
+    );
+
+    let journalEntryId = null;
+    if (status === 'paid' && paidAmount > 0) {
+      const paidDate = String(b.paidDate || new Date().toISOString().slice(0, 10));
+      const paidPeriodKey = paidDate.slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(paidPeriodKey)) {
+        const fp = await dbGet(`SELECT status FROM fiscal_periods WHERE period_key = ?`, [paidPeriodKey]);
+        if (fp?.status === 'locked') {
+          return res.status(400).json({ error: `Kỳ kế toán ${paidPeriodKey} đã khóa sổ, không thể hạch toán nộp thuế vào kỳ này` });
+        }
+      }
+
+      const entryNumber = `NSNN-${id}`;
+      const existingJe = await dbGet(
+        `SELECT id FROM accounting_journal_entries WHERE entry_number = ? LIMIT 1`,
+        [entryNumber]
+      );
+      if (!existingJe) {
+        const taxAcc = taxType === 'VAT' ? '3331' : taxType === 'CIT' ? '3334' : '3335';
+        const cashAcc = b.paymentMethod === 'cash' ? '1111' : '1121';
+        const accRows = await dbAll(`SELECT code, name FROM accounting_chart_of_accounts`);
+        const accNameMap = new Map(accRows.map((a) => [a.code, a.name]));
+        const getAccName = (c) => accNameMap.get(c) || `Tài khoản ${c}`;
+
+        journalEntryId = `JE-NSNN-${Date.now()}`;
+        const formLabel = String(b.formCode || defaultForm);
+        const periodLbl = String(b.periodKey || `Q4/${year}`);
+        const desc = `Nộp thuế NSNN ${formLabel} (Tiểu mục ${String(b.subItemCode || defaultSubItem)}) kỳ ${periodLbl}`;
+
+        await dbRun(
+          `INSERT INTO accounting_journal_entries (id, entry_number, entry_date, source_module, source_label, description, total_amount, created_by)
+           VALUES (?, ?, ?, 'MANUAL', 'Nộp thuế NSNN', ?, ?, ?)`,
+          [journalEntryId, entryNumber, paidDate, desc, paidAmount, String(b.userName || 'Kế toán thuế')]
+        );
+        await dbRun(
+          `INSERT INTO accounting_journal_lines (id, entry_id, line_number, account_id, account_code, account_name, type, amount, description)
+           VALUES (?, ?, 1, ?, ?, ?, 'DEBIT', ?, ?)`,
+          [`JL-NSNN-${Date.now()}-1`, journalEntryId, taxAcc, taxAcc, getAccName(taxAcc), paidAmount, desc]
+        );
+        await dbRun(
+          `INSERT INTO accounting_journal_lines (id, entry_id, line_number, account_id, account_code, account_name, type, amount, description)
+           VALUES (?, ?, 2, ?, ?, ?, 'CREDIT', ?, ?)`,
+          [`JL-NSNN-${Date.now()}-2`, journalEntryId, cashAcc, cashAcc, getAccName(cashAcc), paidAmount, desc]
+        );
+
+        await dbRun(
+          `INSERT OR IGNORE INTO financial_vouchers (
+            id, voucher_code, voucher_type, date, partner_type, partner_name,
+            amount, reason, payment_method, debit_account, credit_account, reference_code, status, creator
+          ) VALUES (?, ?, 'expense', ?, 'other', 'Kho bạc Nhà nước', ?, ?, ?, ?, ?, ?, 'completed', ?)`,
+          [
+            `FV-NSNN-${id}`,
+            `PC-NSNN-${id.slice(-8)}`,
+            paidDate,
+            paidAmount,
+            desc,
+            b.paymentMethod === 'cash' ? 'Tiền mặt' : 'Chuyển khoản',
+            taxAcc,
+            cashAcc,
+            entryNumber,
+            String(b.userName || 'Kế toán thuế'),
+          ]
+        );
+      } else {
+        journalEntryId = existingJe.id;
+      }
+    }
+
+    res.json({ success: true, id, formCode: String(b.formCode || defaultForm), journalEntryId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/finance/tax/obligations/:id', async (req, res) => {
+  try {
+    await dbRun(`DELETE FROM tax_obligations WHERE id = ?`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/finance/tax/pit-dependents', async (_req, res) => {
+  try {
+    const rows = await dbAll(`SELECT * FROM tax_pit_dependents ORDER BY employee_name ASC, created_at DESC`);
+    res.json({ success: true, items: rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/finance/tax/pit-dependents', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const employeeName = String(b.employeeName || '').trim();
+    const dependentName = String(b.dependentName || '').trim();
+    if (!employeeName || !dependentName) {
+      return res.status(400).json({ error: 'Thiếu tên nhân viên hoặc tên người phụ thuộc' });
+    }
+    const id = b.id || `DEP-${Date.now()}`;
+    await dbRun(
+      `INSERT INTO tax_pit_dependents (
+        id, employee_id, employee_name, dependent_name, relationship, id_number, tax_code,
+        birth_date, deduction_from, deduction_to, is_active, note, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        employee_id = excluded.employee_id,
+        employee_name = excluded.employee_name,
+        dependent_name = excluded.dependent_name,
+        relationship = excluded.relationship,
+        id_number = excluded.id_number,
+        tax_code = excluded.tax_code,
+        birth_date = excluded.birth_date,
+        deduction_from = excluded.deduction_from,
+        deduction_to = excluded.deduction_to,
+        is_active = excluded.is_active,
+        note = excluded.note,
+        updated_at = CURRENT_TIMESTAMP`,
+      [
+        id,
+        b.employeeId || null,
+        employeeName,
+        dependentName,
+        String(b.relationship || 'Con'),
+        String(b.idNumber || ''),
+        String(b.taxCode || ''),
+        String(b.birthDate || ''),
+        String(b.deductionFrom || '01/2026'),
+        String(b.deductionTo || ''),
+        b.isActive === false ? 0 : 1,
+        String(b.note || ''),
+      ]
+    );
+    res.json({ success: true, id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/finance/tax/pit-dependents/:id', async (req, res) => {
+  try {
+    await dbRun(`DELETE FROM tax_pit_dependents WHERE id = ?`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/finance/tax/summary', async (req, res) => {
+  try {
+    const year = parseInt(String(req.query.year || new Date().getFullYear()), 10);
+    const rawMonth = req.query.month ? parseInt(String(req.query.month), 10) : 0;
+    const month = rawMonth >= 1 && rawMonth <= 12 ? rawMonth : 0;
+    const pitBasis = String(req.query.pitBasis || 'paid') === 'accrued' ? 'accrued' : 'paid';
+    const quarter = month
+      ? Math.ceil(month / 3)
+      : parseInt(String(req.query.quarter || Math.ceil((new Date().getMonth() + 1) / 3)), 10);
+    const qStartMonth = month || (quarter - 1) * 3 + 1;
+    const qEndMonth = month || quarter * 3;
+    const startIso = `${year}-${String(qStartMonth).padStart(2, '0')}-01`;
+    const endDay = new Date(year, qEndMonth, 0).getDate();
+    const endIso = `${year}-${String(qEndMonth).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
+    const periodLabel = month
+      ? `Tháng ${String(month).padStart(2, '0')}/${year}`
+      : `Quý ${quarter}/${year}`;
+
+    const [allYearInvs, employees, dependents, openingRows, jeRows, jeLines, payrollRows] = await Promise.all([
+      dbAll(
+        `SELECT * FROM invoices WHERE status != 'cancelled' AND issue_date >= ? AND issue_date <= ?`,
+        [`${year}-01-01`, `${year}-12-31`]
+      ),
+      dbAll(`SELECT id, code, fullName, departmentName, position, baseSalary, insuranceSalary, mealAllowance, phoneAllowance, isInsuranceEnrolled, dependents, status FROM Employee WHERE status = 'active' ORDER BY fullName ASC`),
+      dbAll(`SELECT * FROM tax_pit_dependents WHERE is_active = 1`),
+      dbAll(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances`),
+      dbAll(`SELECT id, entry_date FROM accounting_journal_entries WHERE entry_date >= ? AND entry_date <= ?`, [startIso, endIso]),
+      dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
+      month
+        ? pitBasis === 'paid'
+          ? dbAll(
+              `SELECT employeeId, luongCoBan, phuCap, thuong, luongLamThem, khauTruBH, thueTNCN, trangThai, ngayTra
+               FROM Payroll
+               WHERE (ngayTra IS NOT NULL AND strftime('%Y-%m', ngayTra) = ?)
+                  OR (ngayTra IS NULL AND trangThai IN ('da-tra', 'da_chi_tra', 'Đã trả', 'Đã chi trả', 'Hoàn thành') AND nam = ? AND thang = ?)`,
+              [`${year}-${String(month).padStart(2, '0')}`, year, month]
+            )
+          : dbAll(
+              `SELECT employeeId, luongCoBan, phuCap, thuong, luongLamThem, khauTruBH, thueTNCN, trangThai, ngayTra
+               FROM Payroll
+               WHERE nam = ? AND thang = ?`,
+              [year, month]
+            )
+        : Promise.resolve([]),
+    ]);
+
+    // Chỉ tiêu [22]: Thuế GTGT còn được khấu trừ kỳ trước chuyển sang (TK 133 đầu năm + lũy kế kỳ trước)
+    let c22 = openingRows
+      .filter((o) => String(o.account_code || '').startsWith('133'))
+      .reduce((s, o) => s + (Number(o.opening_debit) || 0) - (Number(o.opening_credit) || 0), 0);
+    for (const prevInv of allYearInvs) {
+      if (prevInv.issue_date >= `${year}-01-01` && prevInv.issue_date < startIso) {
+        if (prevInv.invoice_type === 'output') {
+          c22 -= Number(prevInv.vat_amount) || 0;
+        } else if (Number(prevInv.is_vat_deductible) === 1) {
+          c22 += Number(prevInv.vat_amount) || 0;
+        }
+      }
+    }
+    c22 = Math.max(0, Math.round(c22));
+
+    const invs = allYearInvs.filter((i) => i.issue_date >= startIso && i.issue_date <= endIso);
+
+    // Tờ khai 01/GTGT (NĐ 181/2025/NĐ-CP)
+    let c23 = 0;
+    let c24 = 0;
+    let c25 = 0;
+    let c34 = 0;
+    let c35 = 0;
+    let nonDeductibleCitInvoices = 0;
+
+    for (const inv of invs) {
+      if (inv.invoice_type === 'input') {
+        c23 += Number(inv.subtotal) || 0;
+        c24 += Number(inv.vat_amount) || 0;
+        if (Number(inv.is_vat_deductible) === 1) {
+          c25 += Number(inv.vat_amount) || 0;
+        }
+        if (Number(inv.is_cit_deductible) === 0) {
+          nonDeductibleCitInvoices += Number(inv.subtotal) || 0;
+        }
+      } else {
+        c34 += Number(inv.subtotal) || 0;
+        c35 += Number(inv.vat_amount) || 0;
+      }
+    }
+
+    const c40 = Math.max(0, c35 - c22 - c25);
+    const c43 = Math.max(0, c22 + c25 - c35);
+
+    // Tờ khai 03/TNDN (Luật 67/2025/QH15 & NĐ 320/2025/NĐ-CP: 15% / 17% / 20%)
+    const periodEntryIds = new Set(jeRows.map((e) => e.id));
+    let glRevenue = 0;
+    let glExpense = 0;
+    for (const l of jeLines) {
+      if (!periodEntryIds.has(l.entry_id)) continue;
+      const ac = String(l.account_code || '');
+      const amt = Number(l.amount) || 0;
+      const d = l.type === 'DEBIT' ? amt : 0;
+      const c = l.type === 'CREDIT' ? amt : 0;
+      if (ac.startsWith('511') || ac.startsWith('515') || ac.startsWith('711')) {
+        glRevenue += c - d;
+      } else if (ac.startsWith('62') || ac.startsWith('63') || ac.startsWith('64') || ac.startsWith('811')) {
+        glExpense += d - c;
+      }
+    }
+    const effectiveRevenue = Math.max(0, Math.round(glRevenue || c34));
+    const effectiveExpense = Math.max(0, Math.round(glExpense));
+    const recommendedCitRate = effectiveRevenue <= 3_000_000_000 ? 15 : effectiveRevenue <= 50_000_000_000 ? 17 : 20;
+    const taxableProfit = Math.max(0, effectiveRevenue - effectiveExpense + Math.round(nonDeductibleCitInvoices));
+    const estimatedCit = Math.round((taxableProfit * recommendedCitRate) / 100);
+
+    // Tính nhanh thuế TNCN dự kiến theo Luật 109/2025 & NQ 110/2025
+    const depCountByEmp = new Map();
+    for (const d of dependents) {
+      const k = d.employee_id || String(d.employee_name || '').toLowerCase().trim();
+      depCountByEmp.set(k, (depCountByEmp.get(k) || 0) + 1);
+    }
+
+const POSITION_LABEL_MAP = {
+  'vtr-20260401-8730-eauc': 'Giám đốc',
+  'vtr-20260401-1547-pvnx': 'Trợ lý giám đốc',
+  'vtr-20260401-1964-sbmg': 'Trưởng phòng',
+  'vtr-20260401-5965-bpwb': 'Thủ kho',
+  'vtr-20260506-8426-tbrm': 'Phụ kho',
+  'vtr-20260423-1936-rhsc': 'Media',
+  'vtr-20260423-7487-kbld': 'Design',
+  'vtr-20260423-8087-dhzp': 'Content',
+  'vtr-20260423-9537-ppxf': 'SEO',
+  'vtr-20260423-5271-tfgm': 'Quản đốc xưởng sản xuất',
+  'vtr-20260506-4479-xema': 'Kế toán',
+  'vtr-20260506-5443-ydsz': 'Kế toán nội bộ',
+  'vtr-20260506-4026-xhba': 'Kế toán tổng hợp',
+  'vtr-20260506-1576-bahy': 'Lắp ráp',
+  'vtr-20260506-4259-uwpn': 'Giao hàng',
+  'vtr-20260506-6329-ltts': 'Mua hàng',
+  'vtr-20260506-0090-kkjp': 'Lái xe',
+  'vtr-20260506-6657-nwnu': 'Tạp vụ',
+  'vtr-20260506-0437-ktqb': 'Cộng tác viên',
+  'vtr-20260508-5167-ugnx': 'Bán hàng',
+  'vtr-20260603-9393-rvwb': 'Giao hàng',
+  'vtr-20260603-2034-jjbl': 'Trưởng bộ phận',
+};
+
+function resolvePositionLabel(pos) {
+  const key = String(pos || '').trim();
+  if (!key) return '-';
+  return POSITION_LABEL_MAP[key] || key;
+}
+
+    const payrollByEmp = new Map();
+    for (const p of payrollRows || []) {
+      if (p.employeeId) payrollByEmp.set(String(p.employeeId), p);
+    }
+    const targetMonth = month || (new Date().getMonth() + 1);
+    const hasMonthPayroll = payrollByEmp.size > 0;
+
+    // Nếu chọn tháng (hoặc mặc định không có dữ liệu bảng lương tháng đó), KHÔNG fallback sang lương HĐ để tránh sai lệch kỳ
+    const pitPreview = hasMonthPayroll
+      ? employees
+          .filter((emp) => payrollByEmp.has(String(emp.id)))
+          .map((emp) => {
+            const regDepCnt =
+              depCountByEmp.get(emp.id) ||
+              depCountByEmp.get(String(emp.fullName || '').toLowerCase().trim()) ||
+              0;
+            const depCnt = regDepCnt > 0 ? regDepCnt : Math.max(0, Number(emp.dependents) || 0);
+            const pr = payrollByEmp.get(String(emp.id));
+            const isPaidRow = Boolean(
+              pr?.ngayTra ||
+                ['da-tra', 'da_chi_tra', 'Đã trả', 'Đã chi trả', 'Hoàn thành'].includes(String(pr?.trangThai || ''))
+            );
+            const totalIncome =
+              (Number(pr.luongCoBan) || 0) +
+              (Number(pr.phuCap) || 0) +
+              (Number(pr.thuong) || 0) +
+              (Number(pr.luongLamThem) || 0);
+            // Phụ cấp miễn thuế theo TT 111/2013: ăn trưa tối đa 730.000đ + phụ cấp ĐT theo định mức
+            const mealExempt = Math.min(730_000, Math.max(0, Number(emp.mealAllowance) || 0));
+            const phoneExempt = Math.max(0, Number(emp.phoneAllowance) || 0);
+            const taxExemptAllowance = Math.min(Math.max(0, Number(pr.phuCap) || 0), mealExempt + phoneExempt);
+            const grossIncome = Math.max(0, totalIncome - taxExemptAllowance);
+            const ins = Math.max(0, Math.round(Number(pr.khauTruBH) || 0));
+            const calc = calculatePit2026(grossIncome, ins, depCnt);
+            return {
+              employeeId: emp.id,
+              employeeCode: emp.code || '',
+              employeeName: emp.fullName || '',
+              fullName: emp.fullName || '',
+              departmentName: emp.departmentName || '-',
+              position: resolvePositionLabel(emp.position),
+              dependentsCount: depCnt,
+              incomeSource: 'payroll',
+              isPaid: isPaidRow,
+              payrollStatus: pr.trangThai || '',
+              payrollPeriod: `T${String(targetMonth).padStart(2, '0')}/${year}`,
+              totalIncome: Math.round(totalIncome),
+              taxExemptAllowance: Math.round(taxExemptAllowance),
+              ...calc,
+            };
+          })
+      : [];
+
+    res.json({
+      success: true,
+      year,
+      quarter,
+      month: month || null,
+      periodLabel,
+      vat01Gtgt: {
+        subItemCode: '1701',
+        c22,
+        c23: Math.round(c23),
+        c24: Math.round(c24),
+        c25: Math.round(c25),
+        c34: Math.round(c34),
+        c35: Math.round(c35),
+        c40: Math.round(c40),
+        c43: Math.round(c43),
+      },
+      citSummary: {
+        subItemCode: '1052',
+        revenue: effectiveRevenue,
+        expense: effectiveExpense,
+        nonDeductibleAmount: Math.round(nonDeductibleCitInvoices),
+        taxableProfit,
+        recommendedCitRate,
+        estimatedCit,
+      },
+      pitSummary: {
+        subItemCode: '1001',
+        personalDeduction: 15_500_000,
+        dependentDeduction: 6_200_000,
+        totalMonthlyPit: pitPreview.reduce((s, p) => s + p.pitTax, 0),
+        hasPayrollData: hasMonthPayroll,
+        pitBasis,
+        incomeSource: hasMonthPayroll ? 'payroll' : 'none',
+        payrollMonthLabel: hasMonthPayroll
+          ? pitBasis === 'paid'
+            ? `Đã chi lương T${String(targetMonth).padStart(2, '0')}/${year}`
+            : `Bảng lương T${String(targetMonth).padStart(2, '0')}/${year}`
+          : month
+            ? pitBasis === 'paid'
+              ? `Chưa chi trả lương T${String(month).padStart(2, '0')}/${year}`
+              : `Chưa có bảng lương T${String(month).padStart(2, '0')}/${year}`
+            : 'Chưa chọn tháng bảng lương',
+        employees: pitPreview,
+      },
+      businessLicenseFee: {
+        abolishedFrom: '2026-01-01',
+        legalRef: 'Nghị quyết 198/2025/QH15 (Khoản 7 Điều 10)',
+        required: year < 2026,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// CẤU HÌNH EMAIL TỰ ĐỘNG CÀO HÓA ĐƠN (IMAP)
+// ============================================================
+
+const emailDbAdapter = {
+  $queryRawUnsafe: (sql, ...params) => dbAll(sql, params),
+  $executeRawUnsafe: (sql, ...params) => dbRun(sql, params),
+};
+
+function mapEmailConfigRow(r) {
+  return {
+    id: r.id,
+    label: r.label,
+    providerType: r.provider_type || 'GMAIL',
+    imapHost: r.imap_host,
+    imapPort: Number(r.imap_port) || 993,
+    useTls: Number(r.use_tls) !== 0,
+    rejectUnauthorized: Number(r.reject_unauthorized) !== 0,
+    emailAddress: r.email_address,
+    username: r.username || r.email_address,
+    hasPassword: Boolean(r.encrypted_password),
+    mailboxFolder: r.mailbox_folder || 'INBOX',
+    syncIntervalMinutes: Number(r.sync_interval_minutes) || 15,
+    lookbackDays: Number(r.lookback_days) || 7,
+    autoSyncEnabled: Number(r.auto_sync_enabled) !== 0,
+    markAsSeen: Number(r.mark_as_seen) === 1,
+    lastSyncedAt: r.last_synced_at || null,
+    lastSyncStatus: r.last_sync_status || 'IDLE',
+    lastSyncMessage: r.last_sync_message || '',
+    totalImportedCount: Number(r.total_imported_count) || 0,
+    isActive: Number(r.is_active) !== 0,
+  };
+}
+
+router.get('/api/system/invoice-email-configs', async (_req, res) => {
+  try {
+    const rows = await dbAll(`SELECT * FROM invoice_email_configs ORDER BY created_at DESC`);
+    res.json({ success: true, items: rows.map(mapEmailConfigRow) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/system/invoice-email-configs', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const emailAddress = String(b.emailAddress || '').trim();
+    const imapHost = String(b.imapHost || '').trim();
+    const password = String(b.password || '');
+    if (!emailAddress || !imapHost || !password) {
+      return res.status(400).json({ error: 'Vui lòng nhập Email, máy chủ IMAP và Mật khẩu ứng dụng' });
+    }
+    const id = `IEC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const encrypted = encryptEmailPassword(password);
+    await dbRun(
+      `INSERT INTO invoice_email_configs (
+        id, label, provider_type, imap_host, imap_port, use_tls, reject_unauthorized,
+        email_address, username, encrypted_password, mailbox_folder,
+        sync_interval_minutes, lookback_days, auto_sync_enabled, mark_as_seen, is_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        String(b.label || emailAddress).trim(),
+        String(b.providerType || 'GMAIL'),
+        imapHost,
+        Number(b.imapPort) || 993,
+        b.useTls === false ? 0 : 1,
+        b.rejectUnauthorized === false ? 0 : 1,
+        emailAddress,
+        String(b.username || emailAddress).trim(),
+        encrypted,
+        String(b.mailboxFolder || 'INBOX').trim() || 'INBOX',
+        Number(b.syncIntervalMinutes) || 15,
+        Number(b.lookbackDays) || 7,
+        b.autoSyncEnabled === false ? 0 : 1,
+        b.markAsSeen ? 1 : 0,
+        b.isActive === false ? 0 : 1,
+      ]
+    );
+    const created = await dbGet(`SELECT * FROM invoice_email_configs WHERE id = ?`, [id]);
+    res.json({ success: true, item: mapEmailConfigRow(created) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/api/system/invoice-email-configs/:id', async (req, res) => {
+  try {
+    const existing = await dbGet(`SELECT * FROM invoice_email_configs WHERE id = ?`, [req.params.id]);
+    if (!existing) return res.status(404).json({ error: 'Không tìm thấy cấu hình hộp thư' });
+
+    const b = req.body || {};
+    const encrypted = b.password
+      ? encryptEmailPassword(String(b.password))
+      : existing.encrypted_password;
+
+    await dbRun(
+      `UPDATE invoice_email_configs SET
+        label = ?, provider_type = ?, imap_host = ?, imap_port = ?,
+        use_tls = ?, reject_unauthorized = ?, email_address = ?, username = ?,
+        encrypted_password = ?, mailbox_folder = ?, sync_interval_minutes = ?,
+        lookback_days = ?, auto_sync_enabled = ?, mark_as_seen = ?, is_active = ?,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [
+        String(b.label || existing.label).trim(),
+        String(b.providerType || existing.provider_type),
+        String(b.imapHost || existing.imap_host).trim(),
+        Number(b.imapPort) || existing.imap_port,
+        b.useTls === undefined ? existing.use_tls : b.useTls ? 1 : 0,
+        b.rejectUnauthorized === undefined ? existing.reject_unauthorized : b.rejectUnauthorized ? 1 : 0,
+        String(b.emailAddress || existing.email_address).trim(),
+        String(b.username || existing.username || existing.email_address).trim(),
+        encrypted,
+        String(b.mailboxFolder || existing.mailbox_folder || 'INBOX').trim(),
+        Number(b.syncIntervalMinutes) || existing.sync_interval_minutes,
+        Number(b.lookbackDays) || existing.lookback_days,
+        b.autoSyncEnabled === undefined ? existing.auto_sync_enabled : b.autoSyncEnabled ? 1 : 0,
+        b.markAsSeen === undefined ? existing.mark_as_seen : b.markAsSeen ? 1 : 0,
+        b.isActive === undefined ? existing.is_active : b.isActive ? 1 : 0,
+        req.params.id,
+      ]
+    );
+    const updated = await dbGet(`SELECT * FROM invoice_email_configs WHERE id = ?`, [req.params.id]);
+    res.json({ success: true, item: mapEmailConfigRow(updated) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/system/invoice-email-configs/:id', async (req, res) => {
+  try {
+    await dbRun(`DELETE FROM invoice_email_configs WHERE id = ?`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/system/invoice-email-configs/test', async (req, res) => {
+  try {
+    const b = req.body || {};
+    let password = String(b.password || '');
+    if (!password && b.configId) {
+      const existing = await dbGet(`SELECT encrypted_password FROM invoice_email_configs WHERE id = ?`, [b.configId]);
+      if (existing?.encrypted_password) password = decryptEmailPassword(existing.encrypted_password);
+    }
+    if (!b.imapHost || !b.emailAddress || !password) {
+      return res.status(400).json({ ok: false, message: 'Vui lòng nhập đầy đủ Máy chủ IMAP, Email và Mật khẩu' });
+    }
+    const result = await testImapConnection({
+      imapHost: b.imapHost,
+      imapPort: b.imapPort,
+      useTls: b.useTls,
+      rejectUnauthorized: b.rejectUnauthorized,
+      emailAddress: b.emailAddress,
+      username: b.username,
+      password,
+      mailboxFolder: b.mailboxFolder,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+router.post('/api/system/invoice-email-configs/sync-all', async (_req, res) => {
+  try {
+    const active = await dbAll(`SELECT id FROM invoice_email_configs WHERE is_active = 1`);
+    let totalImported = 0;
+    const results = [];
+    for (const row of active) {
+      const r = await syncInvoiceEmailConfig(emailDbAdapter, row.id);
+      totalImported += r.importedCount || 0;
+      results.push({ id: row.id, ...r });
+    }
+    res.json({ success: true, totalImported, results });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/system/invoice-email-configs/:id/sync', async (req, res) => {
+  try {
+    const result = await syncInvoiceEmailConfig(emailDbAdapter, req.params.id);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ============================================================
+// HỆ THỐNG BÁO CÁO TÀI CHÍNH CHUẨN TT 99/2025/TT-BTC (B01, B02, B03, CĐPS)
+// ============================================================
+
+
+export default router;

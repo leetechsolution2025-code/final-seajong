@@ -126,7 +126,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
   const [supplierFilter, setSupplierFilter] = useState<string>('all');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 20;
+  const [pageSize, setPageSize] = useState(20);
 
   // Offcanvas xử lý với NCC
   const [selectedRecord, setSelectedRecord] = useState<DefectiveGoodsRecord | null>(null);
@@ -387,7 +387,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
       id: 'pending',
       num: 1,
       title: 'Danh sách hàng lỗi',
-      desc: 'Chờ làm việc & thỏa thuận với nhà cung cấp',
+      desc: 'Chờ làm việc và thỏa thuận với nhà cung cấp',
       badge: `${pendingCount} biên bản`,
       badgeVariant: 'warning',
     },
@@ -494,7 +494,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
               <table className="w-full text-left border-collapse" style={{ minWidth: '850px' }}>
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11.5px] font-bold uppercase tracking-wider sticky top-0 z-10 select-none shadow-sm">
                   <tr>
-                    <th style={{ padding: '9px 12px', width: '36%' }}>Nhà cung cấp & Đơn mua hàng</th>
+                    <th style={{ padding: '9px 12px', width: '36%' }}>Nhà cung cấp và đơn mua hàng</th>
                     <th style={{ padding: '9px 12px', width: '26%' }}>Biên bản QC</th>
                     <th style={{ padding: '9px 12px', width: '18%', textAlign: 'center' }}>Trạng thái</th>
                     <th style={{ padding: '9px 12px', width: '20%', textAlign: 'right' }}>Tổng thiệt hại</th>
@@ -596,7 +596,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
                                 key={rec.id}
                                 onClick={() => handleOpenResolve(rec)}
                                 className="hover:bg-amber-50/50 cursor-pointer transition-colors bg-white border-b border-slate-100 group select-none"
-                                title="Nhấn vào dòng để mở chi tiết & Xử lý hàng lỗi với NCC"
+                                title="Nhấn vào dòng để mở chi tiết và xử lý hàng lỗi với NCC"
                               >
                                 {/* Cột 1: Thông tin Đơn mua hàng đưa vào cột 1, bên trong tên nhà cung cấp */}
                                 <td style={{ padding: '9px 12px', paddingLeft: '32px', verticalAlign: 'top' }}>
@@ -687,6 +687,11 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
             totalItems={filteredRecords.length}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+            itemName="phiếu"
           />
         </div>
       </StepPage>
@@ -700,7 +705,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
         title="Xử lý hàng lỗi với NCC"
         width="400px"
         icon={<ExclamationTriangle size={18} className="text-amber-600" />}
-        confirmText="Xác nhận & Cập nhật"
+        confirmText="Xác nhận và cập nhật"
         cancelText="Đóng"
         confirmVariant="primary"
         isSubmitting={isSubmitting}
@@ -742,7 +747,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
             {/* Danh sách mặt hàng lỗi chi tiết */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="font-bold text-slate-800 text-xs">Mặt hàng & Quy cách lỗi chi tiết:</label>
+                <label className="font-bold text-slate-800 text-xs">Mặt hàng và quy cách lỗi chi tiết:</label>
                 <span className="text-[11px] text-slate-500 font-medium">
                   {selectedRecord.defectiveItems.length} mặt hàng
                 </span>
@@ -873,7 +878,7 @@ export const PurchaseDefectiveGoodsPage: React.FC = () => {
 
             {/* Ghi chú thỏa thuận với NCC */}
             <div className="space-y-1">
-              <label className="font-bold text-slate-700">Nội dung thỏa thuận & biên bản làm việc:</label>
+              <label className="font-bold text-slate-700">Nội dung thỏa thuận và biên bản làm việc:</label>
               <textarea
                 value={resolveNote}
                 onChange={(e) => setResolveNote(e.target.value)}

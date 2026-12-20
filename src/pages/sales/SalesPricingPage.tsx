@@ -104,7 +104,7 @@ const softSkillsGuide = [
       'Bình tĩnh đón nhận lời từ chối (chê đắt, chưa nghe tên thương hiệu, cần hỏi ý kiến gia đình...). Quy trình chuẩn: Lắng nghe -> Đồng cảm -> Cô lập vấn đề -> Giải quyết bằng giá trị thực tế (So sánh độ bền, chính sách bảo hành 1 đổi 1, dịch vụ hậu mãi tận tâm của Seajong so với chi phí bỏ ra mỗi ngày).',
   },
   {
-    title: '6. Kỹ năng chốt Sale & Chăm sóc sau bán hàng',
+    title: '6. Kỹ năng chốt Sale và chăm sóc sau bán hàng',
     icon: 'bi-award',
     description:
       'Nhận diện tín hiệu mua hàng (hỏi kỹ về lắp đặt, bảo hành, chiết khấu). Đưa ra lời đề nghị chốt sale tự nhiên (lựa chọn A hoặc B, ưu đãi có giới hạn). Sau khi giao hàng, chủ động hỏi thăm quá trình lắp đặt và sử dụng để biến khách hàng cũ thành người giới thiệu khách hàng mới.',
@@ -930,7 +930,7 @@ export const SalesPricingPage: React.FC = () => {
                               }
                             }}
                             className={row.pdfUrl ? 'text-slate-600' : 'text-slate-300 opacity-50'}
-                            title={row.pdfUrl ? 'Xem chi tiết & PDF' : 'Không có tệp PDF'}
+                            title={row.pdfUrl ? 'Xem chi tiết và PDF' : 'Không có tệp PDF'}
                           >
                             <Eye size={16} />
                           </Button>
@@ -1136,7 +1136,7 @@ export const SalesPricingPage: React.FC = () => {
                               }
                             }}
                             className={row.pdfUrl ? 'text-slate-600' : 'text-slate-300 opacity-50'}
-                            title={row.pdfUrl ? 'Xem chi tiết & PDF' : 'Không có tệp PDF'}
+                            title={row.pdfUrl ? 'Xem chi tiết và PDF' : 'Không có tệp PDF'}
                           >
                             <Eye size={16} />
                           </Button>
@@ -1184,7 +1184,7 @@ export const SalesPricingPage: React.FC = () => {
                     ? 'bg-blue-50/80 border-blue-300'
                     : 'bg-slate-50 border-slate-200'
                 }`}
-                title="Chuyển đổi giữa hàng thương mại và sản phẩm OEM có định mức trong kho sản xuất & lắp ráp"
+                title="Chuyển đổi giữa hàng thương mại và sản phẩm OEM có định mức trong kho sản xuất và lắp ráp"
               >
                 <Toggle
                   checked={pricingSource === 'oem'}
@@ -1899,7 +1899,7 @@ export const SalesPricingPage: React.FC = () => {
       </Modal>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          MODAL 5: XEM TRƯỚC VĂN BẢN PDF & TÓM TẮT (FULLSCREEN MODAL)
+          MODAL 5: XEM TRƯỚC VĂN BẢN PDF VÀ TÓM TẮT (FULLSCREEN MODAL)
       ═══════════════════════════════════════════════════════════════════════ */}
       <Modal
         isOpen={Boolean(previewPdfItem)}
@@ -2006,7 +2006,7 @@ export const SalesPricingPage: React.FC = () => {
       ═══════════════════════════════════════════════════════════════════════ */}
       {showPrintModal && (
         <PrintPreviewModal
-          title="Xem trước & In Bảng Báo Giá"
+          title="Xem trước và in Bảng Báo Giá"
           subtitle={`Đã chọn ${productsToPrint.length} sản phẩm`}
           documentId="quotation-print-doc"
           printOrientation="portrait"
@@ -2026,7 +2026,7 @@ export const SalesPricingPage: React.FC = () => {
           sidebar={
             <div className="space-y-3 text-xs">
               <h6 className="font-bold text-slate-800 text-xs uppercase tracking-wider border-b border-slate-200 pb-2">
-                Thông tin Khách hàng & Báo giá
+                Thông tin Khách hàng và báo giá
               </h6>
 
               <div className="grid grid-cols-2 gap-2">
@@ -2090,7 +2090,7 @@ export const SalesPricingPage: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Điều khoản & Ghi chú
+                  Điều khoản và ghi chú
                 </label>
                 <textarea
                   rows={5}
@@ -2427,7 +2427,7 @@ export const SalesPricingPage: React.FC = () => {
                           color: '#003087',
                         }}
                       >
-                        Ghi chú & Điều khoản:
+                        Ghi chú và điều khoản:
                       </div>
                       <div style={{ whiteSpace: 'pre-line', lineHeight: 1.5, color: '#334155' }}>
                         {printNotes}
@@ -2446,7 +2446,7 @@ export const SalesPricingPage: React.FC = () => {
                     ĐẠI DIỆN CÔNG TY
                   </div>
                   <div style={{ fontSize: '11px', color: '#64748b', fontStyle: 'italic' }}>
-                    (Ký, ghi rõ họ tên & đóng dấu)
+                    (Ký, ghi rõ họ tên và đóng dấu)
                   </div>
                   {printShowStamp && (
                     <img
@@ -2472,7 +2472,7 @@ export const SalesPricingPage: React.FC = () => {
       ═══════════════════════════════════════════════════════════════════════ */}
       {showSingleProductPrint && selectedProduct && (
         <PrintPreviewModal
-          title="Xem trước & In Thông Tin Sản Phẩm"
+          title="Xem trước và in Thông Tin Sản Phẩm"
           subtitle={selectedProduct.name}
           documentId="product-detail-print-doc"
           printOrientation="portrait"

@@ -64,7 +64,7 @@ const DEFAULT_PLAN_ROWS: PlanItemRow[] = [
   { isFullWidth: true, fullWidthContent: "II. Định mức chi phí" },
   { stt: "2", item: "Tổng chi phí", target: 2750000000, ratio: 21.2, note: "Tính tổng tự động từ các mục con", isTotal: true },
   { stt: "2.1", item: "Chi phí mở đại lý", target: 1050000000, ratio: 8.1, note: "Tổng chi phí mở mới đại lý" },
-  { stt: "2.1.1", item: "Chi phí quầy kệ", target: 500000000, ratio: 3.8, note: "Đóng mới & nâng cấp quầy kệ trưng bày" },
+  { stt: "2.1.1", item: "Chi phí quầy kệ", target: 500000000, ratio: 3.8, note: "Đóng mới và nâng cấp quầy kệ trưng bày" },
   { stt: "2.1.2", item: "Chi phí hoa hồng", target: 400000000, ratio: 3.1, note: "Chiết khấu thương mại và hoa hồng đại lý" },
   { stt: "2.1.3", item: "POSM mở đại lý", target: 100000000, ratio: 0.8, note: "Tài liệu bán hàng, quà tặng khai trương" },
   { stt: "2.1.4", item: "Hỗ trợ giám sát lắp đặt", target: 50000000, ratio: 0.4, note: "Chi phí hỗ trợ kỹ thuật tại quầy kệ" },
@@ -2889,7 +2889,7 @@ export function SeajongPlanTab({ currentStep }: { currentStep: number }) {
                     <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#f8fafc" }}>
                       <h4 style={{ margin: "0 0 8px 0", fontSize: "13px", fontWeight: 700, color: "#003087", display: "flex", alignItems: "center", gap: "8px" }}>
                         <span style={{ width: "20px", height: "20px", background: "#003087", color: "white", borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "10px" }}>2</span>
-                        Kênh Dự án & Công trình (B2B Project) - Tỷ trọng 30%
+                        Kênh Dự án và công trình (B2B Project) - Tỷ trọng 30%
                       </h4>
                       <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "4px" }}>
                         <li><strong>Quy trình Spec-in thiết kế sớm:</strong> Tiếp cận chủ đầu tư và ban quản lý dự án ngay từ giai đoạn lên bản vẽ thiết kế kỹ thuật để chỉ định mã hàng thương hiệu SEAJONG/VORIGER vào danh mục vật liệu mời thầu.</li>
@@ -3006,7 +3006,7 @@ export function SeajongPlanTab({ currentStep }: { currentStep: number }) {
                     </tbody>
                   </table>
 
-                  <h3 style={customPrintStyles.secHead}><i className="bi bi-shield-fill-exclamation" /> VIII. QUẢN TRỊ RỦI RO & PHÊ DUYỆT BÁO CÁO</h3>
+                  <h3 style={customPrintStyles.secHead}><i className="bi bi-shield-fill-exclamation" /> VIII. QUẢN TRỊ RỦI RO VÀ PHÊ DUYỆT BÁO CÁO</h3>
                   <div style={{ fontSize: "11px", lineHeight: "1.5", color: "#475569", marginBottom: "20px" }}>
                     <p style={{ margin: "0 0 4px 0" }}>• <strong>Rủi ro công nợ xấu:</strong> Tuyệt đối không bàn giao đơn hàng mới cho đại lý có công nợ quá hạn vượt 30 ngày. Giới hạn dư nợ tối đa cho đại lý mới lập dưới 50 triệu đồng.</p>
                     <p style={{ margin: 0 }}>• <strong>Đảm bảo KPI doanh số:</strong> Nhân sự kinh doanh không đạt tối thiểu 70% chỉ tiêu KPI doanh số trong 2 tháng liên tục sẽ được chuyển sang diện đào tạo, cải thiện hiệu suất bắt buộc.</p>

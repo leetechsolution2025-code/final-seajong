@@ -195,7 +195,7 @@ export function DefectSummaryOffcanvas({
                     <div className="bg-sky-600 text-white px-3.5 py-2 flex items-center justify-between">
                       <span className="text-xs font-bold flex items-center gap-1.5">
                         <i className="bi bi-person"></i>
-                        Khách hàng & Đơn hàng gốc
+                        Khách hàng và đơn hàng gốc
                       </span>
                       {defect.orderNumber && (
                         <span className="px-2 py-0.5 rounded-md bg-white text-sky-700 font-bold text-[10.5px]">
@@ -287,7 +287,7 @@ export function DefectSummaryOffcanvas({
                   return (
                     <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs flex flex-col gap-2.5 text-xs">
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Thông tin tiếp nhận & Kết quả
+                        Thông tin tiếp nhận và kết quả
                       </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         {defect.reporterName && (

@@ -2254,7 +2254,7 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
 
               {/* 5. Nhận xét và kết luận của ban kiểm kê */}
               <div style={{ marginTop: "14px", fontSize: "0.75rem", lineHeight: "1.5" }}>
-                <div style={{ fontWeight: 700, marginBottom: "3px" }}>Ý kiến nhận xét & kiến nghị của Ban kiểm kê:</div>
+                <div style={{ fontWeight: 700, marginBottom: "3px" }}>Ý kiến nhận xét và kiến nghị của Ban kiểm kê:</div>
                 <div style={{ fontStyle: "italic", color: "#334155", paddingLeft: "8px" }}>
                   - Biên bản kiểm kê lập xong hồi 17 giờ 30 cùng ngày, đã được các thành viên trong ban kiểm kê thông qua và nhất trí ký tên.<br />
                   - Toàn bộ số liệu thực tế được lập thành 03 bản có giá trị pháp lý như nhau (lưu Ban Giám đốc, Kế toán và Thủ kho).<br />

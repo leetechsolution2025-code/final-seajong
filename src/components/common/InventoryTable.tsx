@@ -254,7 +254,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
       <table className="w-full text-left border-collapse logistics-overview-compact-table" style={{ fontSize: '13px' }}>
         <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
           <tr className="text-slate-500 text-[11px] sm:text-[11.5px] uppercase tracking-[0.06em] font-bold">
-            <th className="py-2.5 px-2.5 sm:px-3.5 md:min-w-[320px]">Hàng hoá & Quy cách</th>
+            <th className="py-2.5 px-2.5 sm:px-3.5 md:min-w-[320px]">Hàng hoá và quy cách</th>
             <th className="py-2.5 px-2 sm:px-3.5 w-14 sm:w-20 text-center whitespace-nowrap">ĐVT</th>
             <th className="hidden md:table-cell py-2.5 px-3.5 w-28 text-right">Tồn hệ thống</th>
             <th className="hidden md:table-cell py-2.5 px-3.5 w-24 text-right">Đã giữ</th>
@@ -801,7 +801,7 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                     <LockFill size={13} className="text-amber-600" />
-                    <span>Cam kết & Giữ chỗ kho</span>
+                    <span>Cam kết và giữ chỗ kho</span>
                   </div>
                   <div className="text-xs text-amber-800 mt-1">
                     Tổng đang giữ:{' '}
@@ -1196,7 +1196,7 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
                       Có {currentHoldQty.toLocaleString('vi-VN')} {item.donVi || 'cái'} đang được giữ chỗ
                     </div>
                     <div className="text-[11px] text-amber-700">
-                      Bấm để xem danh sách đơn hàng & bỏ giữ chỗ
+                      Bấm để xem danh sách đơn hàng và bỏ giữ chỗ
                     </div>
                   </div>
                 </div>
@@ -1207,7 +1207,7 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
             {/* Thông tin quy cách & Phân loại */}
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Quy cách & Phân loại
+                Quy cách và phân loại
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -1255,7 +1255,7 @@ export const InventoryDetailOffcanvas: React.FC<InventoryDetailOffcanvasProps> =
             {item.stocks && item.stocks.length > 0 && (
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Vị trí kệ & Kho lưu trữ
+                  Vị trí kệ và kho lưu trữ
                 </div>
                 {item.stocks.map((stk) => (
                   <div

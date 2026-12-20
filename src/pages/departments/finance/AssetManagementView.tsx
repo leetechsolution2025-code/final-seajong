@@ -114,6 +114,8 @@ const FixedAssetsManagementView: React.FC<{ onShowToast?: (type: 'success' | 'er
 
   // Modal in báo cáo quản lý tài sản toàn diện
   const [isReportPrintOpen, setIsReportPrintOpen] = useState(false);
+  const [depreciateConfirmOpen, setDepreciateConfirmOpen] = useState(false);
+  const [depreciating, setDepreciating] = useState(false);
 
   // Form State cho Them moi va Chinh sua
   const [formData, setFormData] = useState<{
@@ -620,6 +622,13 @@ const FixedAssetsManagementView: React.FC<{ onShowToast?: (type: 'success' | 'er
         onPrint={() => setIsReportPrintOpen(true)}
         onExportExcel={handleExportExcel}
         onRefresh={loadAssets}
+        extraMenuItems={[
+          {
+            id: 'depreciate-period',
+            label: `Trích khấu hao TSCĐ kỳ ${new Date().toISOString().slice(0, 7)}`,
+            onClick: () => setDepreciateConfirmOpen(true),
+          },
+        ]}
         rightActions={
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Button
@@ -1239,6 +1248,44 @@ const FixedAssetsManagementView: React.FC<{ onShowToast?: (type: 'success' | 'er
         isOpen={isReportPrintOpen}
         onClose={() => setIsReportPrintOpen(false)}
         fixedAssets={assets}
+      />
+
+      {/* ── 11. CONFIRM DIALOG TRÍCH KHẤU HAO TSCĐ CUỐI KỲ ── */}
+      <ConfirmDialog
+        isOpen={depreciateConfirmOpen}
+        title="Trích khấu hao TSCĐ tự động (TK 214)"
+        message={`Thực hiện trích khấu hao tháng ${new Date().toISOString().slice(0, 7)} cho toàn bộ TSCĐ đang hoạt động và tự động ghi bút toán Nợ TK 6424 / Có TK 2141 vào Sổ cái?`}
+        confirmText="Trích khấu hao"
+        cancelText="Hủy bỏ"
+        isLoading={depreciating}
+        onConfirm={async () => {
+          setDepreciating(true);
+          try {
+            const period = new Date().toISOString().slice(0, 7);
+            const res = await fetch('/api/finance/assets/depreciate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ period }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+              onShowToast?.('error', 'Không thể trích khấu hao', data.error || 'Lỗi khi trích khấu hao');
+              return;
+            }
+            onShowToast?.(
+              'success',
+              'Trích khấu hao thành công',
+              `Kỳ ${period}: đã trích ${Number(data.totalDepreciation || 0).toLocaleString('vi-VN')} đ (${data.assetCount} tài sản) vào Sổ cái`
+            );
+            setDepreciateConfirmOpen(false);
+            await loadAssets();
+          } catch {
+            onShowToast?.('error', 'Lỗi kết nối', 'Không thể trích khấu hao TSCĐ');
+          } finally {
+            setDepreciating(false);
+          }
+        }}
+        onClose={() => setDepreciateConfirmOpen(false)}
       />
     </div>
   );

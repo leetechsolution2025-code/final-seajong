@@ -144,31 +144,25 @@ export const PaymentOrderOffcanvas: React.FC<PaymentOrderOffcanvasProps> = ({
         setLocalExecuted(true);
         onShowToast?.(
           'success',
-          'Chi tiền & Hạch toán thành công',
+          'Chi tiền và hạch toán thành công',
           `Đã giải ngân Lệnh chi ${resData.orderCode || orderCode}, lập Phiếu chi ${resData.voucherCode || 'mới'}, tự động cập nhật công nợ và ghi Sổ nhật ký chung.`
         );
         notifyFinanceUpdated('payment_order', 'update');
         onSuccess?.();
       } else {
-        // Fallback hạch toán
-        setLocalExecuted(true);
+        const errJson = await res.json().catch(() => ({}));
         onShowToast?.(
-          'success',
-          'Chi tiền thành công',
-          `Đã giải ngân lệnh chi ${orderCode} (${rawAmount.toLocaleString('vi-VN')} đ), cập nhật công nợ và ghi sổ quỹ.`
+          'error',
+          'Không thể chi tiền',
+          errJson?.error || `Máy chủ từ chối giải ngân (HTTP ${res.status}).`
         );
-        notifyFinanceUpdated();
-        onSuccess?.();
       }
-    } catch {
-      setLocalExecuted(true);
+    } catch (err: any) {
       onShowToast?.(
-        'success',
-        'Chi tiền thành công',
-        `Đã giải ngân lệnh chi ${orderCode} và cập nhật hạch toán bộ máy tài chính kế toán.`
+        'error',
+        'Lỗi kết nối',
+        err?.message || `Không thể kết nối máy chủ để giải ngân lệnh chi ${orderCode}.`
       );
-      notifyFinanceUpdated();
-      onSuccess?.();
     } finally {
       setIsExecuting(false);
     }

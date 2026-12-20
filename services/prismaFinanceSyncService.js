@@ -5,6 +5,95 @@
 
 import { syncAllSubledgersToJournal as syncAllSubledgersToJournalStatic } from './journalSyncService.js';
 
+/**
+ * Ghi song song chi tiết phát sinh và thanh toán công nợ vào bảng chuẩn hóa debt_transactions
+ * (không làm gián đoạn luồng đồng bộ hiện tại nếu bảng chưa tồn tại hoặc có lỗi phụ).
+ */
+async function syncDebtTransactionsForGroup(db, {
+  debtKind,
+  debtId,
+  partnerId,
+  partnerCode,
+  entries,
+  paymentRecords,
+}) {
+  try {
+    await dbRun(
+      db,
+      `CREATE TABLE IF NOT EXISTS "debt_transactions" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "debt_kind" TEXT NOT NULL,
+        "debt_id" TEXT NOT NULL,
+        "partner_id" TEXT,
+        "partner_code" TEXT,
+        "doc_type" TEXT NOT NULL,
+        "doc_code" TEXT,
+        "doc_date" TEXT,
+        "amount" REAL NOT NULL DEFAULT 0,
+        "paid_amount" REAL NOT NULL DEFAULT 0,
+        "description" TEXT,
+        "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )`
+    );
+    await dbRun(db, `DELETE FROM debt_transactions WHERE debt_kind = ? AND debt_id = ?`, [debtKind, debtId]);
+    for (let idx = 0; idx < (entries || []).length; idx++) {
+      const ent = entries[idx];
+      const txId = `DTX-${debtKind}-${debtId}-ENT-${ent.id || idx}`;
+      const docType = ent.isReconciliation
+        ? 'reconciliation'
+        : ent.isDeduction
+          ? 'deduction'
+          : ent.isAdvance
+            ? 'advance'
+            : ent.type || 'invoice';
+      await dbRun(
+        db,
+        `INSERT OR REPLACE INTO debt_transactions (
+          id, debt_kind, debt_id, partner_id, partner_code, doc_type, doc_code, doc_date, amount, paid_amount, description
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          txId,
+          debtKind,
+          debtId,
+          partnerId || null,
+          partnerCode || null,
+          docType,
+          ent.code || null,
+          ent.date || null,
+          Number(ent.contractValue ?? ent.totalAmount ?? 0) || 0,
+          Number(ent.paidAmount ?? 0) || 0,
+          ent.title || null,
+        ]
+      );
+    }
+    for (let idx = 0; idx < (paymentRecords || []).length; idx++) {
+      const pr = paymentRecords[idx];
+      const txId = `DTX-${debtKind}-${debtId}-PAY-${pr.id || pr.code || idx}`;
+      await dbRun(
+        db,
+        `INSERT OR REPLACE INTO debt_transactions (
+          id, debt_kind, debt_id, partner_id, partner_code, doc_type, doc_code, doc_date, amount, paid_amount, description
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          txId,
+          debtKind,
+          debtId,
+          partnerId || null,
+          partnerCode || null,
+          pr.type || pr.voucherType || 'payment',
+          pr.code || null,
+          pr.date || null,
+          Number(pr.amount ?? 0) || 0,
+          Number(pr.amount ?? 0) || 0,
+          pr.note || pr.description || pr.title || null,
+        ]
+      );
+    }
+  } catch (err) {
+    console.warn('[syncDebtTransactionsForGroup] warning:', err?.message || err);
+  }
+}
+
 function formatEpochToVNDate(val) {
   if (!val) return '01/10/2026';
   if (typeof val === 'number' || /^\d+$/.test(String(val))) {
@@ -131,10 +220,13 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     }
     createdDb = true;
   }
+  let inSyncTx = false;
   try {
     await dbRun(db, 'PRAGMA busy_timeout = 30000');
     await dbRun(db, 'PRAGMA journal_mode = WAL');
-    await dbRun(db, 'PRAGMA synchronous = FULL');
+    await dbRun(db, 'PRAGMA synchronous = NORMAL');
+    await dbRun(db, 'PRAGMA cache_size = -64000');
+    await dbRun(db, 'PRAGMA temp_store = MEMORY');
     await dbRun(db, 'PRAGMA foreign_keys = OFF');
     // 1. Kiểm tra xem bảng Prisma có dữ liệu thực tế không
     const [
@@ -227,6 +319,13 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       carrierById.set(c.id, c);
       if (c.name) carrierByName.set(String(c.name).trim().toLowerCase(), c);
     });
+
+    try {
+      await dbRun(db, 'BEGIN IMMEDIATE');
+      inSyncTx = true;
+    } catch (txErr) {
+      console.warn('⚠️ [prismaFinanceSyncService] Không thể mở transaction:', txErr?.message);
+    }
 
     const shipmentByCode = new Map();
     for (const shp of prismaShipments || []) {
@@ -333,6 +432,26 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       orderItemsByOrderId.get(item.saleOrderId).push(itemObj);
     });
 
+    // Bảo toàn snapshot chi tiết mặt hàng đã lưu trong entries_json (phòng trường hợp đơn hàng gốc từng bị xóa trước đây)
+    const cachedOrderItemsByCode = new Map();
+    try {
+      const existingRecEntries = await dbAll(db, 'SELECT entries_json FROM debt_receivables');
+      const existingPayEntries = await dbAll(db, 'SELECT entries_json FROM debt_payables');
+      for (const row of [...(existingRecEntries || []), ...(existingPayEntries || [])]) {
+        if (!row?.entries_json) continue;
+        try {
+          const parsed = JSON.parse(row.entries_json);
+          if (Array.isArray(parsed)) {
+            for (const ent of parsed) {
+              if (ent?.code && Array.isArray(ent.items) && ent.items.length > 0 && !cachedOrderItemsByCode.has(ent.code)) {
+                cachedOrderItemsByCode.set(ent.code, ent.items);
+              }
+            }
+          }
+        } catch {}
+      }
+    } catch {}
+
     const purchaseOrderById = new Map();
     const purchaseOrderByCode = new Map();
     (prismaPurchaseOrders || []).forEach((po) => {
@@ -363,6 +482,72 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       if (!purchaseOrderItemsByOrderId.has(item.purchaseOrderId)) purchaseOrderItemsByOrderId.set(item.purchaseOrderId, []);
       purchaseOrderItemsByOrderId.get(item.purchaseOrderId).push(itemObj);
     });
+
+    // Đọc & cập nhật bảng snapshot bất biến debt_order_snapshots để không mất chi tiết hàng hóa khi đơn gốc bị xóa
+    try {
+      await dbRun(
+        db,
+        `CREATE TABLE IF NOT EXISTS "debt_order_snapshots" (
+          "order_code" TEXT NOT NULL PRIMARY KEY,
+          "order_id" TEXT,
+          "order_type" TEXT NOT NULL DEFAULT 'sale',
+          "partner_id" TEXT,
+          "partner_name" TEXT,
+          "total_amount" REAL NOT NULL DEFAULT 0,
+          "items_json" TEXT NOT NULL DEFAULT '[]',
+          "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`
+      );
+      const existingSnapshots = await dbAll(db, 'SELECT order_code, items_json FROM debt_order_snapshots');
+      for (const snap of existingSnapshots || []) {
+        if (snap?.order_code && snap?.items_json) {
+          try {
+            const parsed = JSON.parse(snap.items_json);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              cachedOrderItemsByCode.set(snap.order_code, parsed);
+            }
+          } catch {}
+        }
+      }
+      for (const [oCode, items] of orderItemsByCode.entries()) {
+        if (!oCode || !Array.isArray(items) || items.length === 0) continue;
+        const so = saleOrderByCode.get(oCode) || saleOrderById.get(oCode);
+        await dbRun(
+          db,
+          `INSERT OR REPLACE INTO debt_order_snapshots (
+            order_code, order_id, order_type, partner_id, partner_name, total_amount, items_json, updated_at
+          ) VALUES (?, ?, 'sale', ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+          [
+            oCode,
+            so?.id || null,
+            so?.customerId || null,
+            so?.nguoiNhan || null,
+            Number(so?.tongTien) || 0,
+            JSON.stringify(items),
+          ]
+        );
+      }
+      for (const [pCode, items] of purchaseOrderItemsByCode.entries()) {
+        if (!pCode || !Array.isArray(items) || items.length === 0) continue;
+        const po = purchaseOrderByCode.get(pCode) || purchaseOrderById.get(pCode);
+        await dbRun(
+          db,
+          `INSERT OR REPLACE INTO debt_order_snapshots (
+            order_code, order_id, order_type, partner_id, partner_name, total_amount, items_json, updated_at
+          ) VALUES (?, ?, 'purchase', ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+          [
+            pCode,
+            po?.id || null,
+            po?.supplierId || null,
+            po?.nhaCungCap || null,
+            Number(po?.tongTien) || 0,
+            JSON.stringify(items),
+          ]
+        );
+      }
+    } catch (snapErr) {
+      console.warn('[syncPrismaFinanceToAccountingTables] debt_order_snapshots warning:', snapErr?.message || snapErr);
+    }
 
     const inventoryById = new Map();
     (prismaInventoryItems || []).forEach((inv) => inventoryById.set(inv.id, inv));
@@ -704,7 +889,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           .split('–')[0]
           .split(' - ')[0]
           .trim();
-        const key = cleanName.toLowerCase() || d.customerId;
+        const resolvedCustId = d.customerId || cust?.id || null;
+        const key = resolvedCustId ? `cid:${resolvedCustId}` : `name:${cleanName.toLowerCase()}`;
         if (!recGroups.has(key)) {
           recGroups.set(key, {
             key,
@@ -726,8 +912,12 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         if (!g.customerAddress && cust?.address) {
           g.customerAddress = cust.address;
         }
-        const refIdStr = String(d.referenceId || '');
-        const isOpeningEntry = refIdStr.toLowerCase().includes('dư nợ') || refIdStr.toLowerCase().includes('đầu kỳ');
+        const refIdStr = String(d.referenceId || '').trim();
+        const isOpeningEntry =
+          d.txType === 'opening' ||
+          String(d.id || '').startsWith('DEBT-OP-') ||
+          refIdStr === 'Dư nợ đầu kỳ' ||
+          ['DK', 'SDDK', 'DNDK'].includes(refIdStr.toUpperCase());
         const amt = Number(d.amount) || 0;
         const rawPaid = Number(d.paidAmount) || 0;
         g.totalContract += amt;
@@ -833,11 +1023,12 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           (pn.customerId && customerById.get(pn.customerId)) ||
           (linkedOrder?.customerId && customerById.get(linkedOrder.customerId)) ||
           null;
-        const cleanName = (cust?.name || linkedOrder?.nguoiNhan || 'Khách hàng trả trước')
+        const cleanName = (cust?.name || linkedOrder?.nguoiNhan || 'Khoản thu chờ đối soát')
           .split('–')[0]
           .split(' - ')[0]
           .trim();
-        const key = cleanName.toLowerCase();
+        const resolvedPnCustId = cust?.id || pn.customerId || null;
+        const key = resolvedPnCustId ? `cid:${resolvedPnCustId}` : `name:${cleanName.toLowerCase()}`;
         if (!recGroups.has(key)) {
           recGroups.set(key, {
             key,
@@ -877,8 +1068,14 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         const remain = totalContract - totalPaid;
         if (totalContract === 0 && remain === 0 && totalPaid === 0 && g.payments.length === 0) continue;
 
-        const id = `SYNC-REC-${String(recIndex).padStart(3, '0')}`;
-        const code = `CNPT-${String(recIndex).padStart(3, '0')}`;
+        const linkedCust = g.customerId ? customerById.get(g.customerId) : null;
+        const stableCustCode = linkedCust?.code ? String(linkedCust.code).trim() : '';
+        const id = g.customerId
+          ? `SYNC-REC-${g.customerId}`
+          : `SYNC-REC-${String(recIndex).padStart(3, '0')}`;
+        const code = stableCustCode
+          ? `CNPT-${stableCustCode}`
+          : `CNPT-${String(recIndex).padStart(3, '0')}`;
         recIndex++;
 
         const paymentRecords = g.payments.map((p, idx) => {
@@ -904,17 +1101,18 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             ref.startsWith('PT-') || ref.startsWith('PC-') || ref.startsWith('UNC-');
           const isReturn =
             !isReconciliation &&
-            (p.type === 'RETURN' ||
+            (p.txType === 'return_deduction' ||
+              p.type === 'RETURN' ||
               ref.startsWith('ERR-') ||
-              (!isExplicitVoucher && (desc.includes('trả lại') || desc.includes('hàng lỗi'))));
+              ref.startsWith('TL-') ||
+              ref.startsWith('GTR-'));
           const isAdvance =
             !isReconciliation &&
             !isReturn &&
-            (Boolean(p.isAdvance) ||
-              desc.includes('ứng trước') ||
-              desc.includes('trả trước') ||
-              desc.includes('trả tiền trước') ||
-              desc.includes('đặt cọc'));
+            (p.txType === 'advance' ||
+              Boolean(p.isAdvance) ||
+              ref.startsWith('UT-') ||
+              String(p.id || '').startsWith('ENT-ADV-'));
           const rawCleanTitle =
             logInfo?.note ||
             descClean ||
@@ -970,6 +1168,13 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               : isReturn
                 ? 'return_deduction'
                 : 'receipt',
+            txType: isReconciliation
+              ? 'reconciliation'
+              : isReturn
+                ? 'return_deduction'
+                : isAdvance
+                  ? 'advance'
+                  : 'payment',
             typeLabel: isReconciliation
               ? 'Đối soát'
               : isReturn
@@ -996,7 +1201,11 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           const invVal = Math.round(Number(inv.amount) || 0);
           const refCode = inv.referenceId || `${code}-D${idx + 1}`;
           const descClean = (inv.description || '').split('\n\n[PAYMENT_LOGS]')[0].trim();
-          const entryItems = orderItemsByCode.get(refCode) || orderItemsByOrderId.get(refCode) || [];
+          const entryItems =
+            orderItemsByCode.get(refCode) ||
+            orderItemsByOrderId.get(refCode) ||
+            cachedOrderItemsByCode.get(refCode) ||
+            [];
 
           // Gán các khoản giảm trừ do hàng trả lại vào đúng đơn hàng tương ứng nếu có ghi chú mã đơn;
           // nếu mã đơn không khớp với hóa đơn nào trong danh sách thì gắn vào đợt đầu tiên để không bị mất chứng từ
@@ -1021,10 +1230,17 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           unallocatedPaid = Math.max(0, unallocatedPaid - allocPaid);
           const invRemain = Math.max(0, invVal - allocPaid);
 
+          const isOpeningEntry =
+            refCode === 'Dư nợ đầu kỳ' ||
+            String(inv.id || '').startsWith('DEBT-OP-') ||
+            String(inv.referenceId || '').toUpperCase() === 'DK';
+
           return {
             id: inv.id || `ENT-REC-${idx + 1}`,
             code: refCode,
-            title: descClean || (refCode === 'Dư nợ đầu kỳ' ? 'Dư nợ đầu kỳ chuyển sang' : `Đơn bán hàng ${refCode}`),
+            entryKind: isOpeningEntry ? 'opening' : 'sale',
+            isOpeningBalance: isOpeningEntry,
+            title: descClean || (isOpeningEntry ? 'Dư nợ đầu kỳ chuyển sang' : `Đơn bán hàng ${refCode}`),
             date: formatEpochToVNDate(inv.createdAt || inv.dueDate),
             time: formatEpochToVNTime(inv.createdAt || inv.dueDate, '08:30'),
             contractValue: invVal,
@@ -1043,6 +1259,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           entries.push({
             id: `ENT-ADV-${id}`,
             code: `UT-${firstPr.code || code}`,
+            entryKind: 'advance',
+            txType: 'advance',
             title: `Khách hàng trả tiền trước / Ứng trước tiền hàng (${g.customerName})`,
             date: firstPr.date || formatEpochToVNDate(g.latestDueDate),
             time: firstPr.time || '09:00',
@@ -1096,6 +1314,15 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             JSON.stringify(entries),
           ]
         );
+
+        await syncDebtTransactionsForGroup(db, {
+          debtKind: 'receivable',
+          debtId: id,
+          partnerId: g.customerId || null,
+          partnerCode: code,
+          entries,
+          paymentRecords,
+        });
 
         // Đồng bộ các phiếu thu (PT-*) vào financial_vouchers
         for (const pr of paymentRecords) {
@@ -1162,11 +1389,16 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           partnerType = 'supplier';
         }
 
-        // Gộp theo tên chuẩn hóa + loại đối tác để không bị tách 2 dòng khi 1 bên có supplierId và 1 bên không có supplierId
-        const key = `${partnerType}:${cleanName.toLowerCase()}`;
+        // Định danh tuyệt đối theo ID đối tác (supplierId / carrierId) trước khi fallback sang tên
+        const resolvedPartnerId =
+          partnerType === 'transporter' ? (d.carrierId || carr?.id || null) : (d.supplierId || supp?.id || null);
+        const key = resolvedPartnerId
+          ? `${partnerType}:id:${resolvedPartnerId}`
+          : `${partnerType}:name:${cleanName.toLowerCase()}`;
         if (!payGroups.has(key)) {
           payGroups.set(key, {
             key,
+            partnerId: resolvedPartnerId,
             partnerName: rawName,
             partnerAddress: supp?.address || carr?.address || '',
             partnerType,
@@ -1319,9 +1551,16 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             }
           }
 
+          const isPayOpening =
+            refCode === 'Dư nợ đầu kỳ' ||
+            String(b.id || '').startsWith('DEBT-OP-') ||
+            String(b.referenceId || '').toUpperCase() === 'DK';
+
           return {
             id: b.id || `ENT-PAY-${idx + 1}`,
             code: refCode,
+            entryKind: isPayOpening ? 'opening' : g.partnerType === 'transporter' ? 'shipping' : 'purchase',
+            isOpeningBalance: isPayOpening,
             title: entryTitle,
             customerName: customerName || undefined,
             customerAddress: customerAddress || undefined,
@@ -1335,7 +1574,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             dueDate: formatEpochToVNDate(b.dueDate || b.createdAt),
             status: bRemain <= 0 ? 'completed' : 'pending',
             statusLabel: bRemain <= 0 ? 'Đã thanh toán' : 'Chờ thanh toán',
-            items: poItems,
+            items: poItems && poItems.length > 0 ? poItems : (cachedOrderItemsByCode.get(refCode) || []),
           };
         });
 
@@ -1350,10 +1589,10 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           const rawDesc = String(p.description || '');
           const isDeduction =
             !isReconciliation &&
-            (String(refCode).startsWith('NCC-DED-') ||
-              rawDesc.toLowerCase().includes('cấn trừ công nợ') ||
-              rawDesc.toLowerCase().includes('khấu trừ công nợ') ||
-              rawDesc.toLowerCase().includes('giảm trừ công nợ'));
+            (p.txType === 'return_deduction' ||
+              p.type === 'RETURN' ||
+              String(refCode).startsWith('NCC-DED-') ||
+              String(refCode).startsWith('ERR-'));
           let reconMeta = null;
           if (rawDesc.includes('[RECON_META]:')) {
             try {
@@ -1419,6 +1658,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             paymentMethod: payMethod,
             receiverName: g.partnerName,
             type: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : 'payment',
+            entryKind: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : 'payment',
+            txType: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : 'payment',
             voucherType: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : 'payment',
             isReconciliation,
             isDeduction,
@@ -1454,6 +1695,15 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             JSON.stringify(entries),
           ]
         );
+
+        await syncDebtTransactionsForGroup(db, {
+          debtKind: 'payable',
+          debtId: id,
+          partnerId: g.partnerId || g.supplierId || null,
+          partnerCode: code,
+          entries,
+          paymentRecords: [],
+        });
       }
 
       // Bảo toàn các Lệnh chi tiền nhà cung cấp đã giải ngân (completed) trong payment_orders
@@ -1497,6 +1747,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               sourceBank: ord.bank_name || '',
               receiverName: ord.beneficiary_name,
               type: 'payment',
+              entryKind: isAdv ? 'advance' : 'payment',
+              txType: isAdv ? 'advance' : 'payment',
               voucherType: 'payment',
               isAdvance: isAdv,
             };
@@ -1580,9 +1832,11 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             if (!vchCode) continue;
             const payAmt = Number(v.amount) || 0;
             const isAdv =
-              String(v.reason || '').toLowerCase().includes('ứng trước') ||
-              String(v.reason || '').toLowerCase().includes('đặt cọc') ||
-              String(v.reference_code || '').startsWith('YCU-');
+              v.tx_type === 'advance' ||
+              String(v.ref_type || '') === 'advance_supplier' ||
+              String(v.ref_type || '') === 'purchase_order_deposit' ||
+              String(v.reference_code || '').startsWith('YCU-') ||
+              String(v.reference_code || '').startsWith('LC-COC-');
             const newEntry = {
               id: `ENTRY-AP-${v.id}`,
               code: vchCode,
@@ -1599,6 +1853,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               paymentMethod: v.payment_method || 'Chuyển khoản',
               receiverName: v.partner_name,
               type: 'payment',
+              entryKind: isAdv ? 'advance' : 'payment',
+              txType: isAdv ? 'advance' : 'payment',
               voucherType: 'payment',
               isAdvance: isAdv,
             };
@@ -1980,26 +2236,49 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         const isDisbursed =
           existingAdv?.review_status === 'disbursed' ||
           matchedPo?.status === 'completed';
+
+        // Chỉ chuyển sang bảng advance_payments của Kế toán khi đã được Nhân sự Phê duyệt (APPROVED)
+        if (!isApproved && !isDisbursed) {
+          await dbRun(
+            db,
+            `DELETE FROM advance_payments WHERE (id = ? OR code = ?) AND status = 'pending'`,
+            [req.id, itemCode]
+          ).catch(() => {});
+          continue;
+        }
+
+        const isFinanceProcessed =
+          isDisbursed ||
+          existingAdv?.status === 'approved' ||
+          existingAdv?.status === 'rejected';
+
+        const mappedStatus = isDisbursed
+          ? 'approved'
+          : isFinanceProcessed
+            ? existingAdv.status
+            : 'pending';
+
+        const mappedReviewStatus = isDisbursed
+          ? 'disbursed'
+          : existingAdv?.review_status === 'in_review'
+            ? 'in_review'
+            : mappedStatus === 'approved'
+              ? (existingAdv?.review_status || 'approved')
+              : mappedStatus === 'rejected'
+                ? 'rejected'
+                : 'unprocessed';
+
         const resolvedApprovedAmt =
-          Number(details.approvedAmount || existingAdv?.approved_amount || matchedPo?.amount) ||
-          (isApproved ? amt : null);
+          mappedStatus === 'approved'
+            ? (Number(existingAdv?.approved_amount || matchedPo?.amount) || amt)
+            : null;
+        const approverName = isFinanceProcessed ? (existingAdv?.approver || null) : null;
+        const approvedDateVal = mappedStatus === 'approved' ? (existingAdv?.approved_date || null) : null;
 
         const projectLabel =
           req.type === 'salary-advance' || details.deductFromSalary || details.salaryMonth
             ? 'Trừ tạm ứng vào lương'
             : '';
-        const mappedStatus = isApproved ? 'approved' : isRejected ? 'rejected' : 'pending';
-        const mappedReviewStatus = isDisbursed
-          ? 'disbursed'
-          : existingAdv?.review_status === 'in_review'
-            ? 'in_review'
-            : isApproved
-              ? 'approved'
-              : isRejected
-                ? 'rejected'
-                : 'unprocessed';
-        const approverName = details.approver || (isApproved ? 'Lê Công Vụ - Ban Giám đốc' : 'Phòng Tài chính – Kế toán');
-        const approvedDateVal = isApproved ? formatEpochToVNDate(req.updatedAt || req.createdAt) : null;
 
         await dbRun(
           db,
@@ -2722,6 +3001,11 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       }
     }
 
+    if (inSyncTx) {
+      await dbRun(db, 'COMMIT');
+      inSyncTx = false;
+    }
+
     try {
       const syncFn =
         process.env.NODE_ENV === 'production'
@@ -2783,6 +3067,12 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
       totalCashAndBank: syncedCash111Balance + syncedBank112Balance,
     };
   } catch (err) {
+    if (inSyncTx) {
+      try {
+        await dbRun(db, 'ROLLBACK');
+      } catch {}
+      inSyncTx = false;
+    }
     console.error('[syncPrismaFinanceToAccountingTables] Error:', err);
     return { success: false, error: err.message };
   } finally {

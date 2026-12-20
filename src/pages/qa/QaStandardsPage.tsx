@@ -358,7 +358,7 @@ const MEAS_ACCORDION: AccordionItemData[] = [
         heading: 'Đánh giá bằng mắt (Visual)',
         lines: [
           <>
-            <strong className="text-slate-700">Màn hình & Vạch chia:</strong> Số hiển thị rõ, không chập chờn. Vạch chia sắc nét, không mờ xước.
+            <strong className="text-slate-700">Màn hình và vạch chia:</strong> Số hiển thị rõ, không chập chờn. Vạch chia sắc nét, không mờ xước.
           </>,
           <>
             <strong className="text-slate-700">Độ khít (Lọt sáng):</strong> Khép mỏ đo hướng lên đèn.{' '}

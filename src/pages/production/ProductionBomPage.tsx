@@ -862,22 +862,22 @@ export function ProductionBomPage() {
               <thead className="sticky top-0 z-20 bg-slate-50 border-t border-slate-200">
                 <tr className="text-slate-500 text-[11.5px] uppercase tracking-[0.06em] font-bold">
                   <th className="py-2.5 px-2.5 sm:px-4 text-left" style={stickyThStyle}>
-                    Thành phẩm & Mã hàng
+                    Thành phẩm và mã hàng
                   </th>
                   <th
                     className="hidden md:table-cell py-2.5 px-4 text-left w-52"
                     style={stickyThStyle}
                   >
-                    Nhóm hàng & Kho
+                    Nhóm hàng và kho
                   </th>
                   <th className="py-2.5 px-2.5 sm:px-4 text-left sm:w-72" style={stickyThStyle}>
-                    Định mức & Linh kiện
+                    Định mức và linh kiện
                   </th>
                   <th
                     className="hidden sm:table-cell py-2.5 px-4 text-right w-48"
                     style={stickyThStyle}
                   >
-                    Giá vốn ĐM & Giá bán
+                    Giá vốn ĐM và giá bán
                   </th>
                   <th
                     className="py-2.5 px-2.5 sm:px-4 text-center w-20"
@@ -1124,7 +1124,7 @@ export function ProductionBomPage() {
                       : undefined
                   }
                 >
-                  Lưu định mức & Giá bán
+                  Lưu định mức và giá bán
                 </Button>
               </div>
             </div>
@@ -1275,7 +1275,7 @@ export function ProductionBomPage() {
                             STT
                           </th>
                           <th className="py-2.5 px-3 text-left" style={stickyThStyle}>
-                            Tên vật tư & Mã linh kiện
+                            Tên vật tư và mã linh kiện
                           </th>
                           <th
                             className="hidden sm:table-cell py-2.5 px-2 text-center w-24"

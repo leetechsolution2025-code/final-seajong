@@ -1,10 +1,10 @@
 {
-  "scope": "APPROVAL_DOCUMENTS",
+  "scope": "ALL",
   "enabled": true,
   "retentionDays": 30,
   "applyInProgress": false,
   "applyCompleted": true,
-  "lastRunAt": "2026-12-07T00:23:30.116Z",
-  "lastDeletedCount": 6,
-  "updatedAt": "2026-12-07T00:23:30.116Z"
+  "lastRunAt": "2026-12-20T02:29:05.501Z",
+  "lastDeletedCount": 1,
+  "updatedAt": "2026-12-20T02:29:05.501Z"
 }

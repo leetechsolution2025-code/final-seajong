@@ -256,7 +256,7 @@ export function CarrierDetailOffcanvas({
           {/* Thông tin liên hệ & điều phối */}
           <div className="bg-light rounded-3 p-3 border">
             <h6 className="fw-bold mb-2 text-primary d-flex align-items-center gap-2" style={{ fontSize: 13 }}>
-              <i className="bi bi-person-lines-fill" /> Liên hệ & Điều phối
+              <i className="bi bi-person-lines-fill" /> Liên hệ và điều phối
             </h6>
             <div className="d-flex flex-column gap-2">
               {(() => {
@@ -308,7 +308,7 @@ export function CarrierDetailOffcanvas({
           {/* Địa chỉ bến bãi / kho tiếp nhận */}
           <div className="bg-light rounded-3 p-3 border">
             <h6 className="fw-bold mb-2 text-primary d-flex align-items-center gap-2" style={{ fontSize: 13 }}>
-              <i className="bi bi-geo-alt" /> Địa chỉ kho bãi & Bưu cục
+              <i className="bi bi-geo-alt" /> Địa chỉ kho bãi và bưu cục
             </h6>
             <div className="text-secondary" style={{ lineHeight: 1.4 }}>
               {currentItem.address || "Chưa cập nhật địa chỉ tiếp nhận hàng"}
@@ -318,7 +318,7 @@ export function CarrierDetailOffcanvas({
           {/* Dịch vụ & Công nợ cước */}
           <div className="bg-light rounded-3 p-3 border">
             <h6 className="fw-bold mb-2 text-primary d-flex align-items-center gap-2" style={{ fontSize: 13 }}>
-              <i className="bi bi-cash-stack" /> Cước phí & Hạn mức
+              <i className="bi bi-cash-stack" /> Cước phí và hạn mức
             </h6>
             <div className="d-flex flex-column gap-2">
               <div className="d-flex justify-content-between">
@@ -338,7 +338,7 @@ export function CarrierDetailOffcanvas({
           {cleanNote && (
             <div className="bg-light rounded-3 p-3 border">
               <h6 className="fw-bold mb-2 text-primary d-flex align-items-center gap-2" style={{ fontSize: 13 }}>
-                <i className="bi bi-map" /> Tuyến đường & Ghi chú
+                <i className="bi bi-map" /> Tuyến đường và ghi chú
               </h6>
               <div className="text-muted" style={{ lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
                 {cleanNote}

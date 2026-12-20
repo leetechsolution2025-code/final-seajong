@@ -451,15 +451,24 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
     }
   };
 
-  // Ngưỡng quy định trong nội quy lao động / thẩm quyền chi tiêu công ty
-  const laborRuleSingleLimit = useMemo(() => {
-    try {
-      const saved = localStorage.getItem('seajong_labor_rule_single_limit');
-      if (saved) return Number(saved);
-      const accLimit = localStorage.getItem('seajong_accounting_single_limit');
-      if (accLimit) return Number(accLimit);
-    } catch { }
-    return 5000000; // Mặc định 5.000.000 đ theo định mức tạm ứng nội quy lao động
+  // Ngưỡng quy định trong nội quy lao động / thẩm quyền chi tiêu công ty (đồng bộ trực tiếp từ DB /api/system-settings)
+  const [laborRuleSingleLimit, setLaborRuleSingleLimit] = useState<number>(3000000);
+
+  useEffect(() => {
+    const syncLimits = async () => {
+      try {
+        const res = await fetch('/api/system-settings');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === 'object' && Number(data.accounting_single_limit) > 0) {
+            setLaborRuleSingleLimit(Number(data.accounting_single_limit));
+          }
+        }
+      } catch {}
+    };
+    syncLimits();
+    window.addEventListener('seajong_settings_saved', syncLimits);
+    return () => window.removeEventListener('seajong_settings_saved', syncLimits);
   }, []);
 
   const [isSubmittingDirector, setIsSubmittingDirector] = useState<boolean>(false);
@@ -544,8 +553,8 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: isMobileView ? '10px' : '14px',
-        padding: isMobileView ? '10px 10px 16px 10px' : '16px 20px 24px 20px',
+        gap: '8px',
+        padding: '8px',
         backgroundColor: 'var(--bg-surface-1)',
         height: '100%',
         maxHeight: '100%',
@@ -790,7 +799,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
           style={{
             display: 'grid',
             gridTemplateColumns: isMobileView ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: isMobileView ? '8px' : '12px',
+            gap: '8px',
           }}
         >
           {/* KPI 1: Số dư khả dụng */}
@@ -847,7 +856,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
             </div>
 
             <div style={{ fontSize: isMobileView ? '0.625rem' : '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {isMobileView ? 'Sổ quỹ TM (1111) & NH (1121)' : 'Đồng bộ từ sổ quỹ TM (1111) và tiền gửi NH (1121)'}
+              {isMobileView ? 'Sổ quỹ TM (1111) và NH (1121)' : 'Đồng bộ từ sổ quỹ TM (1111) và tiền gửi NH (1121)'}
             </div>
           </div>
 
@@ -896,7 +905,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: isMobileView ? '0.625rem' : '0.6875rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {selectedPeriod === 'month'
-                    ? `Thu hồi nợ & bán hàng ${currentPeriodLabels.month}`
+                    ? `Thu hồi nợ và bán hàng ${currentPeriodLabels.month}`
                     : selectedPeriod === 'quarter'
                       ? 'Lũy kế 3 tháng trong Quý'
                       : `Lũy kế cả ${currentPeriodLabels.year}`}
@@ -905,7 +914,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
             </div>
 
             <div style={{ fontSize: isMobileView ? '0.625rem' : '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {isMobileView ? 'Từ HĐ bán hàng & phiếu thu' : 'Đồng bộ từ hợp đồng bán hàng và phiếu thu thực tế'}
+              {isMobileView ? 'Từ HĐ bán hàng và phiếu thu' : 'Đồng bộ từ hợp đồng bán hàng và phiếu thu thực tế'}
             </div>
           </div>
 
@@ -963,7 +972,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
             </div>
 
             <div style={{ fontSize: isMobileView ? '0.625rem' : '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {isMobileView ? 'Từ Quản lý chi phí & phiếu chi' : 'Đồng bộ từ phân hệ Quản lý chi phí và phiếu chi'}
+              {isMobileView ? 'Từ Quản lý chi phí và phiếu chi' : 'Đồng bộ từ phân hệ Quản lý chi phí và phiếu chi'}
             </div>
           </div>
 
@@ -1024,9 +1033,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
             </div>
 
             <div style={{ fontSize: isMobileView ? '0.625rem' : '0.6875rem', color: 'var(--text-secondary)', borderTop: '1px dashed var(--border-subtle)', paddingTop: '4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {selectedPeriod === 'year'
-                ? `Đã thu hồi: ${formatVND(periodStats.receivablesCollected)}`
-                : `Dư nợ lũy kế: ${formatVND(periodStats.receivablesCumulative)}`}
+              {`Đã thu trong kỳ: ${formatVND(periodStats.receivablesCollected)}`}
             </div>
           </div>
         </div>
@@ -1037,7 +1044,7 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
         style={{
           display: 'grid',
           gridTemplateColumns: isMobileView ? 'minmax(0, 1fr)' : 'minmax(0, 1.8fr) minmax(0, 1.2fr)',
-          gap: isMobileView ? '10px' : '14px',
+          gap: '8px',
           flex: 1,
           minHeight: isMobileView ? 'auto' : '320px',
         }}

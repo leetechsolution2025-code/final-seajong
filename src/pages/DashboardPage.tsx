@@ -55,7 +55,7 @@ export const DashboardPage: React.FC = () => {
       case 'business':
         return 'Khối Kinh doanh';
       case 'support':
-        return 'Khối Hỗ trợ & Kỹ thuật';
+        return 'Khối Hỗ trợ và kỹ thuật';
       default:
         return 'Phòng ban';
     }
@@ -84,7 +84,7 @@ export const DashboardPage: React.FC = () => {
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-xs font-medium mb-3 border border-sky-500/30">
             <Zap className="w-3.5 h-3.5 text-sky-400" />
-            Hệ thống Quản trị & Điều hành Seajong ERP
+            Hệ thống Quản trị và điều hành Seajong ERP
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Xin chào, {user?.name || 'Quản trị viên'}!
@@ -150,7 +150,7 @@ export const DashboardPage: React.FC = () => {
             </span>
             <span className="text-xs text-sky-600 font-medium">Đã kích hoạt</span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">Liên kết đầy đủ Employee & User login</p>
+          <p className="text-xs text-slate-400 mt-1">Liên kết đầy đủ Employee và user login</p>
         </div>
 
         {/* KPI 3 */}
@@ -167,7 +167,7 @@ export const DashboardPage: React.FC = () => {
             </span>
             <span className="text-xs text-slate-500 font-mono text-[11px]">CHÍNH / KVP / LỖI / SHOWROOM</span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">Quy chuẩn kho vật tư & thành phẩm</p>
+          <p className="text-xs text-slate-400 mt-1">Quy chuẩn kho vật tư và thành phẩm</p>
         </div>
 
         {/* KPI 4 */}
@@ -180,7 +180,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-3xl font-bold text-slate-800">&lt; 30ms</span>
-            <span className="text-xs text-emerald-600 font-medium">Cổng 5175 & 3005</span>
+            <span className="text-xs text-emerald-600 font-medium">Cổng 5175 và 3005</span>
           </div>
           <p className="text-xs text-slate-400 mt-1">Vite Dev Server + SQLite độc lập</p>
         </div>

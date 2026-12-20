@@ -416,12 +416,6 @@ export const classifyExpenseItem = (item: ExpenseItem): ExpenseGroupType => {
     op === 'PURCHASE_ORDER' ||
     op === 'expense_materials_621' ||
     op === 'expense_goods_156' ||
-    titleLower.includes('đơn mua hàng') ||
-    titleLower.includes('mua nguyên vật liệu') ||
-    titleLower.includes('mua vật tư') ||
-    titleLower.includes('tiền mua hàng') ||
-    titleLower.includes('dh-20') ||
-    catLabelLower.includes('mua hàng') ||
     debit === '621' ||
     debit === '152' ||
     debit === '156' ||
@@ -445,13 +439,7 @@ export const classifyExpenseItem = (item: ExpenseItem): ExpenseGroupType => {
     debit === '334' ||
     debit === '338' ||
     debit === '333' ||
-    debit === '341' ||
-    titleLower.includes('tạm ứng') ||
-    titleLower.includes('thanh toán công nợ') ||
-    titleLower.includes('trả nợ') ||
-    titleLower.includes('hoàn ứng') ||
-    catLabelLower.includes('tạm ứng') ||
-    catLabelLower.includes('công nợ')
+    debit === '341'
   ) {
     return 'debt_payment';
   }
@@ -527,7 +515,7 @@ export const EXPENSE_OPERATION_TYPES = [
   // ── NHÓM 2: CHI PHÍ BÁN HÀNG ──
   {
     id: 'sales_transport',
-    label: 'Cước xe tải, vận chuyển giao hàng đại lý & showroom',
+    label: 'Cước xe tải, vận chuyển giao hàng đại lý và showroom',
     groupLabel: 'CHI PHÍ BÁN HÀNG',
     cat: 'sales' as const,
     catLabel: 'Chi phí bán hàng',
@@ -687,7 +675,7 @@ export const EXPENSE_OPERATION_TYPES = [
   },
   {
     id: 'financial_fee',
-    label: 'Phí dịch vụ ngân hàng, phí chuyển tiền trong & quốc tế',
+    label: 'Phí dịch vụ ngân hàng, phí chuyển tiền trong và quốc tế',
     groupLabel: 'CHI PHÍ TÀI CHÍNH',
     cat: 'finance' as const,
     catLabel: 'Chi phí tài chính',
@@ -713,8 +701,8 @@ export const EXPENSE_OPERATION_TYPES = [
   // ── NHÓM 5: THANH TOÁN CÔNG NỢ & NGHĨA VỤ ──
   {
     id: 'pay_supplier_bank',
-    label: 'Thanh toán tiền hàng cho Nhà cung cấp vật tư & thiết bị (Ủy nhiệm chi UNC)',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    label: 'Thanh toán tiền hàng cho Nhà cung cấp vật tư và thiết bị (Ủy nhiệm chi UNC)',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'production' as const,
     catLabel: 'Thanh toán công nợ',
     dept: 'Phòng Mua Hàng',
@@ -726,7 +714,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'pay_supplier_cash',
     label: 'Thanh toán tiền hàng cho Nhà cung cấp bằng tiền mặt',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'production' as const,
     catLabel: 'Thanh toán công nợ',
     dept: 'Phòng Mua Hàng',
@@ -738,7 +726,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'pay_salary_bank',
     label: 'Chi trả tiền lương cán bộ công nhân viên (Chuyển khoản)',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'administrative' as const,
     catLabel: 'Chi trả tiền lương',
     dept: 'Phòng Hành Chính Nhân Sự',
@@ -750,7 +738,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'pay_salary_cash',
     label: 'Chi trả tiền lương công nhân viên bằng tiền mặt quỹ',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'administrative' as const,
     catLabel: 'Chi trả tiền lương',
     dept: 'Phòng Hành Chính Nhân Sự',
@@ -762,7 +750,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'pay_insurance',
     label: 'Chi nộp tiền BHXH, BHYT, BHTN và kinh phí công đoàn',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'administrative' as const,
     catLabel: 'Nghĩa vụ bảo hiểm',
     dept: 'Phòng Hành Chính Nhân Sự',
@@ -774,7 +762,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'pay_tax',
     label: 'Chi nộp thuế và các khoản phải nộp Ngân sách Nhà nước (GTGT, TNDN)',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'administrative' as const,
     catLabel: 'Nghĩa vụ ngân sách',
     dept: 'Phòng Tài Chính Kế Toán',
@@ -786,7 +774,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'advance_employee',
     label: 'Tạm ứng công tác phí / mua vật tư cho nhân viên công ty',
-    groupLabel: 'THANH TOÁN CÔNG NỢ & NGHĨA VỤ',
+    groupLabel: 'THANH TOÁN CÔNG NỢ VÀ NGHĨA VỤ',
     cat: 'administrative' as const,
     catLabel: 'Tạm ứng nội bộ',
     dept: 'Phòng Kế Toán',
@@ -800,7 +788,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'other_penalty',
     label: 'Chi tiền phạt vi phạm hợp đồng, phạt thuế, nộp phạt',
-    groupLabel: 'CHI PHÍ KHÁC & CHI PHÍ TRẢ TRƯỚC',
+    groupLabel: 'CHI PHÍ KHÁC VÀ CHI PHÍ TRẢ TRƯỚC',
     cat: 'administrative' as const,
     catLabel: 'Chi phí khác',
     dept: 'Phòng Kế Toán',
@@ -812,7 +800,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'other_expenses',
     label: 'Các khoản chi phí bất thường khác ngoài hoạt động',
-    groupLabel: 'CHI PHÍ KHÁC & CHI PHÍ TRẢ TRƯỚC',
+    groupLabel: 'CHI PHÍ KHÁC VÀ CHI PHÍ TRẢ TRƯỚC',
     cat: 'administrative' as const,
     catLabel: 'Chi phí khác',
     dept: 'Phòng Kế Toán',
@@ -824,7 +812,7 @@ export const EXPENSE_OPERATION_TYPES = [
   {
     id: 'prepaid_expenses',
     label: 'Chi phí trả trước phân bổ (Thuê xưởng, bảo hiểm, công cụ)',
-    groupLabel: 'CHI PHÍ KHÁC & CHI PHÍ TRẢ TRƯỚC',
+    groupLabel: 'CHI PHÍ KHÁC VÀ CHI PHÍ TRẢ TRƯỚC',
     cat: 'administrative' as const,
     catLabel: 'Chi phí trả trước',
     dept: 'Phòng Kế Toán',
@@ -1195,7 +1183,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     }
   };
 
-  const [dbCashAssets, setDbCashAssets] = useState<Array<{ id: string; name: string; accountNumber: string; bankName: string }>>([]);
+  const [dbCashAssets, setDbCashAssets] = useState<Array<{ id: string; code?: string; name: string; type?: string; accountNumber: string; bankName: string; branch?: string; balance?: number; currency?: string }>>([]);
 
   const fetchDbFixedAssets = async () => {
     try {
@@ -1234,7 +1222,20 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
 
   useEffect(() => {
     handleSyncAll();
+    const handleFinanceSync = () => {
+      fetchDbCashAssets();
+    };
+    window.addEventListener('seajong_finance_updated', handleFinanceSync);
+    return () => window.removeEventListener('seajong_finance_updated', handleFinanceSync);
   }, []);
+
+  const bankCashAssets = React.useMemo(
+    () => dbCashAssets.filter((acc) => acc.type === 'bank' || Boolean(acc.accountNumber)),
+    [dbCashAssets]
+  );
+
+  const formatCashAssetLabel = (acc: { bankName?: string; accountNumber?: string; branch?: string; name?: string }) =>
+    [acc.bankName, acc.accountNumber, acc.branch].filter(Boolean).join(' - ') || acc.name || acc.accountNumber || '';
 
   // Bộ lọc và tìm kiếm dùng chung cho từng bước
   const [searchValue, setSearchValue] = useState('');
@@ -1671,7 +1672,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
   // Nghiệp vụ kế toán định khoản kép & chứng từ thanh toán
   const [paymentDebitAccount, setPaymentDebitAccount] = useState('1121');
   const [paymentCreditAccount, setPaymentCreditAccount] = useState('131');
-  const [paymentBankAccount, setPaymentBankAccount] = useState('Vietcombank - 0011004123456 - CN Thăng Long');
+  const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
+  const [paymentBankAccount, setPaymentBankAccount] = useState('');
   const [paymentBankRef, setPaymentBankRef] = useState('');
   const [paymentPayerName, setPaymentPayerName] = useState('');
   const [paymentPayerAddress, setPaymentPayerAddress] = useState('');
@@ -1695,13 +1697,14 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
   });
   const [payableDebitAccount, setPayableDebitAccount] = useState<string>('331');
   const [payableCreditAccount, setPayableCreditAccount] = useState<string>('1121');
-  const [payableSourceBank, setPayableSourceBank] = useState<string>('Vietcombank - 0011004329999 (Seajong VN)');
+  const [payableSourceBankId, setPayableSourceBankId] = useState<string>('');
+  const [payableSourceBank, setPayableSourceBank] = useState<string>('');
   const [payableDestBank, setPayableDestBank] = useState<string>('Vietcombank');
   const [payableDestAccount, setPayableDestAccount] = useState<string>('1029384756');
   const [payableDestBeneficiary, setPayableDestBeneficiary] = useState<string>('');
   const [payableReceiverName, setPayableReceiverName] = useState<string>('');
   const [payableReceiverAddress, setPayableReceiverAddress] = useState<string>('');
-  const [payableOriginalDocsCount, setPayableOriginalDocsCount] = useState<string>('01 Giấy báo Nợ ngân hàng & 01 Hóa đơn PO');
+  const [payableOriginalDocsCount, setPayableOriginalDocsCount] = useState<string>('01 Giấy báo Nợ ngân hàng và 01 Hóa đơn PO');
   const [isPrintPayableVoucherChecked, setIsPrintPayableVoucherChecked] = useState<boolean>(true);
 
   const [customerPaymentHistories, setCustomerPaymentHistories] = useState<Record<string, PaymentHistoryRecord[]>>({
@@ -2059,7 +2062,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             notes: 'Trích khấu hao toàn bộ máy móc nhà xưởng (TK 627), phương tiện vận tải (TK 641) và thiết bị văn phòng (TK 642) theo TT 200/2014/TT-BTC',
             isAutoDepreciation: true,
             debitAccount: '627 / 641 / 642',
-            debitAccountName: 'Chi phí SXC, Bán hàng & QLDN',
+            debitAccountName: 'Chi phí SXC, Bán hàng và QLDN',
             creditAccount: '2141',
             creditAccountName: 'Hao mòn TSCĐ',
             depreciationBreakdown: {
@@ -2396,7 +2399,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPaymentMethod('Chuyển khoản');
     setPaymentDebitAccount('1121');
     setPaymentCreditAccount('131');
-    setPaymentBankAccount('Vietcombank - 0011004123456 - CN Thăng Long');
+    const defaultBank = bankCashAssets[0];
+    setPaymentBankAccountId(defaultBank ? defaultBank.id : '');
+    setPaymentBankAccount(defaultBank ? formatCashAssetLabel(defaultBank) : '');
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
@@ -2424,7 +2429,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPaymentMethod('Chuyển khoản');
     setPaymentDebitAccount('1121');
     setPaymentCreditAccount('131');
-    setPaymentBankAccount('Vietcombank - 0011004123456 - CN Thăng Long');
+    const defaultBank = bankCashAssets[0];
+    setPaymentBankAccountId(defaultBank ? defaultBank.id : '');
+    setPaymentBankAccount(defaultBank ? formatCashAssetLabel(defaultBank) : '');
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
@@ -2540,7 +2547,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           stageCode: targetStage?.code,
           debitAccount: paymentDebitAccount,
           creditAccount: paymentCreditAccount,
-          bankAccount: paymentBankAccount,
+          bankAccountId: isBankTransfer ? paymentBankAccountId : '',
+          bankAccount: isBankTransfer ? paymentBankAccount : '',
           bankRef: paymentBankRef,
           payerName: paymentPayerName,
           payerAddress: paymentPayerAddress,
@@ -2664,7 +2672,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPayableCreditAccount('1121');
 
     // Ngân hàng nguồn chi Seajong
-    setPayableSourceBank(dbCashAssets.length > 0 ? `${dbCashAssets[0].bankName} - ${dbCashAssets[0].accountNumber}` : 'Vietcombank - 0011004329999 (Seajong VN)');
+    const defaultSourceBank = bankCashAssets[0];
+    setPayableSourceBankId(defaultSourceBank ? defaultSourceBank.id : '');
+    setPayableSourceBank(defaultSourceBank ? `${defaultSourceBank.bankName} - ${defaultSourceBank.accountNumber}` : '');
 
     // Ngân hàng thụ hưởng của NCC / ĐV vận chuyển
     setPayableDestBank(isTransporter ? 'Vietcombank' : 'BIDV');
@@ -2674,7 +2684,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPayableReceiverAddress(item.supplierAddress || 'Hà Nội');
 
     setPaymentNote(`Yêu cầu chi tiền thanh toán công nợ cho ${item.supplierName}`);
-    setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng / UNC & 01 Hóa đơn GTGT');
+    setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng / UNC và 01 Hóa đơn GTGT');
     setIsPrintPayableVoucherChecked(false);
     setPaymentModalOpen(true);
   };
@@ -2698,7 +2708,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPayableDebitAccount(isTransporter ? '3312' : '331');
     setPayableCreditAccount('1121');
 
-    setPayableSourceBank(dbCashAssets.length > 0 ? `${dbCashAssets[0].bankName} - ${dbCashAssets[0].accountNumber}` : 'Vietcombank - 0011004329999 (Seajong VN)');
+    const defaultSourceBank = bankCashAssets[0];
+    setPayableSourceBankId(defaultSourceBank ? defaultSourceBank.id : '');
+    setPayableSourceBank(defaultSourceBank ? `${defaultSourceBank.bankName} - ${defaultSourceBank.accountNumber}` : '');
     setPayableDestBank(isTransporter ? 'Vietcombank' : 'BIDV');
     setPayableDestAccount(isTransporter ? '1029384756' : '9988776655');
     setPayableDestBeneficiary(item.supplierName);
@@ -2706,7 +2718,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     setPayableReceiverAddress(item.supplierAddress || 'Hà Nội');
 
     setPaymentNote(`Yêu cầu ứng trước tiền mua hàng cho ${item.supplierName}`);
-    setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng / UNC & Giấy đề nghị tạm ứng');
+    setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng / UNC và giấy đề nghị tạm ứng');
     setIsPrintPayableVoucherChecked(false);
     setPaymentModalOpen(true);
   };
@@ -2719,12 +2731,43 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
       return;
     }
 
+    // Kiểm tra số dư khả dụng trong Quỹ tiền mặt / Tài khoản ngân hàng trước khi trình chi
+    const isCashPay = paymentMethod === 'Tiền mặt' || payableCreditAccount === '1111';
+    if (dbCashAssets.length > 0) {
+      if (isCashPay) {
+        const cashAssets = dbCashAssets.filter((a) => a.type === 'cash');
+        const totalCash = cashAssets.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        if (cashAssets.length > 0 && paidNum > totalCash) {
+          onShowToast?.(
+            'warning',
+            'Số dư Quỹ tiền mặt không đủ',
+            `Quỹ tiền mặt hiện có ${formatMoneyInput(totalCash)} đ, không đủ để chi ${formatMoneyInput(paidNum)} đ.`
+          );
+          return;
+        }
+      } else if (bankCashAssets.length > 0) {
+        const selectedBank =
+          bankCashAssets.find((a) => a.id === payableSourceBankId) ||
+          bankCashAssets.find((a) => `${a.bankName} - ${a.accountNumber}` === payableSourceBank) ||
+          bankCashAssets[0];
+        const bankBal = Number(selectedBank?.balance) || 0;
+        if (selectedBank && paidNum > bankBal) {
+          onShowToast?.(
+            'warning',
+            'Số dư tài khoản không đủ',
+            `Tài khoản ${selectedBank.bankName} (${selectedBank.accountNumber}) hiện chỉ có ${formatMoneyInput(bankBal)} đ, không đủ để chi ${formatMoneyInput(paidNum)} đ.`
+          );
+          return;
+        }
+      }
+    }
+
     const currentItem = selectedPayableForPayment;
     const isAdv = isSupplierAdvancePayment;
     const reqCode = payableVoucherCode;
     const suppName = currentItem.supplierName;
     const isTransporter = currentItem.partnerType === 'transporter' || currentItem.code?.startsWith('CNVC');
-    const deptName = isTransporter ? 'Phòng Kho vận & Logistics' : 'Phòng Mua hàng & Cung ứng';
+    const deptName = isTransporter ? 'Phòng Kho vận và logistics' : 'Phòng Mua hàng và cung ứng';
     const reqTitle = isAdv
       ? `Yêu cầu ứng trước tiền mua hàng cho ${suppName}`
       : `Yêu cầu chi tiền thanh toán nợ cho ${suppName}`;
@@ -3356,9 +3399,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             {currentStep === 3 && (
               <tr style={{ color: '#475569', fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 <th style={{ padding: '7px 12px' }}>Ngân hàng và Hợp đồng tín dụng</th>
-                <th className="hidden sm:table-cell" style={{ padding: '7px 12px', width: '160px', whiteSpace: 'nowrap' }}>Kỳ hạn & Trạng thái</th>
+                <th className="hidden sm:table-cell" style={{ padding: '7px 12px', width: '160px', whiteSpace: 'nowrap' }}>Kỳ hạn và trạng thái</th>
                 <th className="hidden sm:table-cell" style={{ padding: '7px 12px', textAlign: 'right', width: '200px', whiteSpace: 'nowrap' }}>Hạn mức và Dư nợ gốc</th>
-                <th className="hidden sm:table-cell" style={{ padding: '7px 12px', width: '220px', whiteSpace: 'nowrap' }}>Lãi suất & Lãi dự kiến</th>
+                <th className="hidden sm:table-cell" style={{ padding: '7px 12px', width: '220px', whiteSpace: 'nowrap' }}>Lãi suất và lãi dự kiến</th>
                 <th style={{ padding: '7px 8px', textAlign: 'center', width: '50px' }}></th>
               </tr>
             )}
@@ -3469,7 +3512,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                 borderRadius: '6px',
                                 fontSize: '0.75rem',
                               }}
-                              title="Tổng chi phí vận hành: QLDN, bán hàng, sản xuất chung, khấu hao TSCĐ & tài chính"
+                              title="Tổng chi phí vận hành: QLDN, bán hàng, sản xuất chung, khấu hao TSCĐ và tài chính"
                             >
                               <span style={{ color: '#7c3aed', display: 'flex', alignItems: 'center' }}>
                                 <Gear size={12} />
@@ -3586,7 +3629,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                           {
                             id: 'operating',
                             title: 'Chi phí vận hành',
-                            desc: 'Chi phí QLDN, bán hàng, sản xuất chung, khấu hao TSCĐ & tài chính',
+                            desc: 'Chi phí QLDN, bán hàng, sản xuất chung, khấu hao TSCĐ và tài chính',
                             items: operatingItems,
                             total: operatingTotal,
                             icon: <Gear size={14} />,
@@ -4650,7 +4693,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           ? 'Nhấn để xem chi tiết chứng từ đối soát'
                                           : isReturn
                                             ? 'Nhấn để xem chi tiết giảm trừ công nợ hàng trả về'
-                                            : 'Nhấn để xem chi tiết & đối soát phiếu thu'
+                                            : 'Nhấn để xem chi tiết và đối soát phiếu thu'
                                       }
                                       style={{
                                         backgroundColor: '#f8fafc',
@@ -5445,7 +5488,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                                   ? 'Chi phí vận chuyển, logistics (TK 641)'
                                                   : 'Chi thanh toán NCC linh kiện sen vòi (TK 331)',
                                               amount: entry.paidAmount || entry.totalAmount,
-                                              department: isTransporter ? 'Phòng Kho vận & Logistics' : 'Phòng Mua hàng & Cung ứng',
+                                              department: isTransporter ? 'Phòng Kho vận và logistics' : 'Phòng Mua hàng và cung ứng',
                                               spendDate: entry.date,
                                               spender: (entry as any).receiverName || item.supplierName,
                                               status: 'approved',
@@ -6754,7 +6797,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           }}
           closeOnBackdropClick={false}
           icon={isAdvancePayment ? <Wallet2 size={22} style={{ color: '#059669' }} /> : <CashCoin size={22} style={{ color: '#059669' }} />}
-          title={isAdvancePayment ? 'Thu tiền ứng trước của khách hàng' : 'Ghi nhận thanh toán & Lập phiếu thu'}
+          title={isAdvancePayment ? 'Thu tiền ứng trước của khách hàng' : 'Ghi nhận thanh toán và lập phiếu thu'}
           width="400px"
           position="right"
           bodyStyle={{
@@ -6860,7 +6903,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <PlusCircleFill size={14} style={{ color: '#059669' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                {isAdvancePayment ? '1. NỘI DUNG ỨNG TRƯỚC & SỐ TIỀN THU' : '1. THÔNG TIN THU NỢ & SỐ TIỀN THU'}
+                {isAdvancePayment ? '1. NỘI DUNG ỨNG TRƯỚC VÀ SỐ TIỀN THU' : '1. THÔNG TIN THU NỢ VÀ SỐ TIỀN THU'}
               </span>
             </div>
 
@@ -7132,7 +7175,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Bank size={14} style={{ color: '#4f46e5' }} />
                 <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  3. TÀI KHOẢN THỤ HƯỞNG & GIAO DỊCH NGÂN HÀNG
+                  3. TÀI KHOẢN THỤ HƯỞNG VÀ GIAO DỊCH NGÂN HÀNG
                 </span>
               </div>
 
@@ -7142,8 +7185,12 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                 </label>
                 <select
                   className="form-select"
-                  value={paymentBankAccount}
-                  onChange={(e) => setPaymentBankAccount(e.target.value)}
+                  value={paymentBankAccountId}
+                  onChange={(e) => {
+                    const selected = bankCashAssets.find((acc) => acc.id === e.target.value);
+                    setPaymentBankAccountId(e.target.value);
+                    setPaymentBankAccount(selected ? formatCashAssetLabel(selected) : '');
+                  }}
                   style={{
                     width: '100%',
                     height: '34px',
@@ -7155,18 +7202,15 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  <option value="Vietcombank - 0011004123456 - CN Thăng Long">
-                    Vietcombank - 0011004123456 - CN Thăng Long (VND)
-                  </option>
-                  <option value="BIDV - 12010000898866 - Sở Giao Dịch 1">
-                    BIDV - 12010000898866 - Sở Giao Dịch 1 (VND)
-                  </option>
-                  <option value="Techcombank - 19036789012015 - CN Đông Đô">
-                    Techcombank - 19036789012015 - CN Đông Đô (VND)
-                  </option>
-                  <option value="MB Bank - 0880199998888 - CN Hà Nội">
-                    MB Bank - 0880199998888 - CN Hà Nội (VND)
-                  </option>
+                  {bankCashAssets.length > 0 ? (
+                    bankCashAssets.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {formatCashAssetLabel(acc)} ({acc.currency || 'VND'})
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">-- Chưa có tài khoản ngân hàng trong Danh mục Tài sản --</option>
+                  )}
                 </select>
               </div>
 
@@ -7200,7 +7244,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <FileEarmarkText size={14} style={{ color: '#0d9488' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                4. THÔNG TIN NGƯỜI NỘP & CHỨNG TỪ GỐC
+                4. THÔNG TIN NGƯỜI NỘP VÀ CHỨNG TỪ GỐC
               </span>
             </div>
 
@@ -7299,7 +7343,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                 ) : (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.6875rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', padding: '0 4px' }}>
-                      <span>Giao dịch & Định khoản</span>
+                      <span>Giao dịch và định khoản</span>
                       <span>Số tiền</span>
                     </div>
 
@@ -7449,7 +7493,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
                 {selectedPayableForPayment.partnerType === 'transporter' || selectedPayableForPayment.code?.startsWith('CNVC')
-                  ? 'Đơn vị vận chuyển & Logistics'
+                  ? 'Đơn vị vận chuyển và logistics'
                   : 'Nhà cung cấp / Xưởng sản xuất'}
               </span>
               <span
@@ -7524,7 +7568,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <PlusCircleFill size={14} style={{ color: '#0284c7' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0284c7', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                {isSupplierAdvancePayment ? '1. NỘI DUNG ỨNG TRƯỚC & SỐ TIỀN CHI' : '1. THÔNG TIN CHI TRẢ & SỐ TIỀN CHI'}
+                {isSupplierAdvancePayment ? '1. NỘI DUNG ỨNG TRƯỚC VÀ SỐ TIỀN CHI' : '1. THÔNG TIN CHI TRẢ VÀ SỐ TIỀN CHI'}
               </span>
             </div>
 
@@ -7670,13 +7714,13 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                       setPayableOriginalDocsCount('01 Phiếu chi kiêm BB bàn giao tiền mặt');
                     } else if (method === 'Chuyển khoản') {
                       setPayableCreditAccount('1121');
-                      setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng & 01 Lệnh UNC');
+                      setPayableOriginalDocsCount('01 Giấy báo Nợ ngân hàng và 01 Lệnh UNC');
                     } else if (method === 'Bù trừ công nợ') {
                       setPayableCreditAccount('131');
                       setPayableOriginalDocsCount('01 Biên bản đối trừ công nợ 2 bên');
                     } else if (method === 'Thẻ tín dụng doanh nghiệp') {
                       setPayableCreditAccount('3411');
-                      setPayableOriginalDocsCount('01 Hóa đơn POS & Sao kê thẻ');
+                      setPayableOriginalDocsCount('01 Hóa đơn POS và sao kê thẻ');
                     }
                   }}
                   style={{ width: '100%', height: '36px', fontSize: '0.7813rem', borderRadius: '6px', border: '1px solid #cbd5e1', padding: '0 8px' }}
@@ -7831,7 +7875,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Bank size={14} style={{ color: '#0284c7' }} />
                 <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  3. LỆNH CHUYỂN TIỀN & TÀI KHOẢN NGÂN HÀNG
+                  3. LỆNH CHUYỂN TIỀN VÀ TÀI KHOẢN NGÂN HÀNG
                 </span>
               </div>
 
@@ -7841,8 +7885,17 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                 </label>
                 <select
                   className="form-select"
-                  value={payableSourceBank}
-                  onChange={(e) => setPayableSourceBank(e.target.value)}
+                  value={payableSourceBankId || payableSourceBank}
+                  onChange={(e) => {
+                    const selected = bankCashAssets.find((acc) => acc.id === e.target.value);
+                    if (selected) {
+                      setPayableSourceBankId(selected.id);
+                      setPayableSourceBank(`${selected.bankName} - ${selected.accountNumber}`);
+                    } else {
+                      setPayableSourceBankId('');
+                      setPayableSourceBank(e.target.value);
+                    }
+                  }}
                   style={{
                     width: '100%',
                     height: '34px',
@@ -7853,18 +7906,14 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                     backgroundColor: '#ffffff',
                   }}
                 >
-                  {dbCashAssets.length > 0 ? (
-                    dbCashAssets.map((acc) => (
-                      <option key={acc.id} value={`${acc.bankName} - ${acc.accountNumber}`}>
-                        {acc.bankName} - {acc.accountNumber} ({acc.name})
+                  {bankCashAssets.length > 0 ? (
+                    bankCashAssets.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.bankName} - {acc.accountNumber} (Số dư: {formatNumberGroup(acc.balance || 0)} đ)
                       </option>
                     ))
                   ) : (
-                    <>
-                      <option value="Vietcombank - 0011004329999 (Seajong VN)">Vietcombank - 0011004329999 (Công ty CP Seajong Việt Nam)</option>
-                      <option value="BIDV - 124100038888 (Seajong VN)">BIDV - 124100038888 (Công ty CP Seajong Việt Nam)</option>
-                      <option value="Techcombank - 1903567890123 (Seajong VN)">Techcombank - 1903567890123 (Công ty CP Seajong Việt Nam)</option>
-                    </>
+                    <option value="">-- Chưa có tài khoản ngân hàng trong Danh mục Tài sản --</option>
                   )}
                 </select>
               </div>
@@ -7903,7 +7952,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <FileEarmarkCheck size={14} style={{ color: '#0284c7' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                4. CHỨNG TỪ PHÁP LÝ & KÝ DUYỆT
+                4. CHỨNG TỪ PHÁP LÝ VÀ KÝ DUYỆT
               </span>
             </div>
 
@@ -7956,7 +8005,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                 type="text"
                 value={payableOriginalDocsCount}
                 onChange={(e) => setPayableOriginalDocsCount(e.target.value)}
-                placeholder="01 Giấy báo Nợ ngân hàng / UNC & 01 Hóa đơn GTGT"
+                placeholder="01 Giấy báo Nợ ngân hàng / UNC và 01 Hóa đơn GTGT"
                 style={{ marginBottom: 0, fontSize: '0.7813rem' }}
               />
             </div>
@@ -8039,10 +8088,12 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           }
           fetchReceivables();
           fetchPayables();
+          fetchDbCashAssets();
         }}
         onDeleteReceiptSuccess={() => {
           fetchReceivables();
           fetchPayables();
+          fetchDbCashAssets();
         }}
         onShowToast={onShowToast}
         userName={getLoggedInUserName(activeUser) || "Lê Công Vụ"}

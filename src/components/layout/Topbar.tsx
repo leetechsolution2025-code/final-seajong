@@ -41,7 +41,7 @@ const DEPT_LABEL: Record<string, string> = {
   finance: 'Tài chính - Kế toán',
   sales: 'Phòng Kinh doanh',
   marketing: 'Phòng Marketing',
-  logistics: 'Kho vận & Logistics',
+  logistics: 'Kho vận và logistics',
   purchase: 'Phòng Mua hàng',
   qa: 'Đảm bảo chất lượng',
   production: 'Sản xuất',
@@ -189,7 +189,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
           sessionStorage.getItem('seajong_token') || localStorage.getItem('seajong_token') || '';
         const headers: Record<string, string> = { 'X-Chat-User-Id': chatUserId };
         if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch('/api/messages', { headers });
+        const res = await fetch('/api/messages?countOnly=1', { headers });
         if (res.ok) {
           const data = await res.json();
           setUnreadMsgCount(Number(data.unreadCount || 0));
@@ -213,7 +213,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     const fetchUnreadNotifications = async () => {
       try {
         const token = sessionStorage.getItem('seajong_token') || localStorage.getItem('seajong_token');
-        const res = await fetch('/api/notifications', {
+        const res = await fetch('/api/notifications?countOnly=1', {
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -235,7 +235,10 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     const timer = setInterval(() => {
       if (document.hidden) return;
       fetchUnreadNotifications();
-    }, 30000);
+    }, 10000);
+    const handleFocusRefresh = () => {
+      if (!document.hidden) fetchUnreadNotifications();
+    };
 
     const handleNotifUpdate = () => {
       fetchUnreadNotifications();
@@ -250,6 +253,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
     window.addEventListener('decodoor_notification_created', handleNotifUpdate);
     window.addEventListener('seajong_finance_updated', handleNotifUpdate);
     window.addEventListener('storage', handleStorageNotif);
+    window.addEventListener('focus', handleFocusRefresh);
 
     return () => {
       clearInterval(timer);
@@ -258,6 +262,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
       window.removeEventListener('decodoor_notification_created', handleNotifUpdate);
       window.removeEventListener('seajong_finance_updated', handleNotifUpdate);
       window.removeEventListener('storage', handleStorageNotif);
+      window.removeEventListener('focus', handleFocusRefresh);
     };
   }, [isCustomer, user?.id]);
 
@@ -433,7 +438,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
               </span>
               <span className="text-[11px] text-slate-500 font-normal leading-none mt-0.5">
                 {isCustomer
-                  ? 'Cổng thông tin Khách hàng & Bảo hành điện tử'
+                  ? 'Cổng thông tin Khách hàng và bảo hành điện tử'
                   : user?.role === 'DEALER'
                   ? 'Hệ thống đại lý và nhà phân phối'
                   : company.industry || 'Kinh doanh thiết bị phòng tắm, nhà bếp'}
@@ -812,7 +817,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                           setUserMenuOpen(false);
                         }}
                         className="w-full mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] hover:bg-indigo-50/60 p-1.5 rounded-lg transition-colors text-left border-0 bg-transparent cursor-pointer group"
-                        title="Bấm để chuyển về Cổng thông tin Đại lý & Nhà phân phối"
+                        title="Bấm để chuyển về Cổng thông tin Đại lý và Nhà phân phối"
                       >
                         <span className="font-medium text-slate-600">Kênh đối tác:</span>
                         <span className="font-bold text-indigo-600 group-hover:underline flex items-center gap-1">
@@ -874,7 +879,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                     title={
                       isCustomer
                         ? 'Chức năng cài đặt tài khoản đã bị khóa đối với Khách hàng trực tuyến'
-                        : 'Cài đặt tài khoản & mật khẩu'
+                        : 'Cài đặt tài khoản và mật khẩu'
                     }
                   >
                     <span className="flex items-center gap-2.5">

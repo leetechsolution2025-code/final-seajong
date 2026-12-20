@@ -29,9 +29,9 @@ import type { ModernStepItem } from '../../types';
 // ─── STEP CONFIGURATION ────────────────────────────────────────────────────────
 
 const TERMINATION_STEPS: ModernStepItem[] = [
-  { num: 1, id: 'TIEP_NHAN', title: 'Tiếp nhận', desc: 'Rà soát & Tiếp nhận', icon: 'bi-envelope' },
-  { num: 2, id: 'XET_DUYET', title: 'Xét duyệt', desc: 'Tờ trình & Phê duyệt', icon: 'bi-file-earmark-text' },
-  { num: 3, id: 'HOAN_TAT', title: 'Hoàn tất', desc: 'Quyết định & Cập nhật', icon: 'bi-check-circle' },
+  { num: 1, id: 'TIEP_NHAN', title: 'Tiếp nhận', desc: 'Rà soát và tiếp nhận', icon: 'bi-envelope' },
+  { num: 2, id: 'XET_DUYET', title: 'Xét duyệt', desc: 'Tờ trình và phê duyệt', icon: 'bi-file-earmark-text' },
+  { num: 3, id: 'HOAN_TAT', title: 'Hoàn tất', desc: 'Quyết định và cập nhật', icon: 'bi-check-circle' },
 ];
 
 // ─── DATA INTERFACES ──────────────────────────────────────────────────────────
@@ -548,7 +548,7 @@ const TerminationDetailOffcanvas: React.FC<DetailProps> = ({
             isLoading={loading}
             className="bg-emerald-600 hover:bg-emerald-700 text-white"
           >
-            Hoàn tất & Khóa hồ sơ
+            Hoàn tất và khóa hồ sơ
           </Button>
         )}
 
@@ -566,7 +566,7 @@ const TerminationDetailOffcanvas: React.FC<DetailProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       width="400px"
-      title="Chi tiết thôi việc & Sa thải"
+      title="Chi tiết thôi việc và sa thải"
       description="Quản lý phỏng vấn, bàn giao tài sản và quyết toán"
       icon={<PersonXFill size={18} />}
       footer={footer}
@@ -625,7 +625,7 @@ const TerminationDetailOffcanvas: React.FC<DetailProps> = ({
         {/* Phỏng vấn thôi việc (Exit Interview) */}
         <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/60 flex flex-col gap-2">
           <div className="font-bold text-slate-700 text-[11px] uppercase tracking-wide">
-            Phỏng vấn thôi việc & Đàm phán
+            Phỏng vấn thôi việc và đàm phán
           </div>
 
           <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">

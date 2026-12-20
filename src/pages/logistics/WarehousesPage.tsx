@@ -333,7 +333,7 @@ export const WarehousesPage: React.FC = () => {
                   title="Chọn tất cả"
                 />
               </th>
-              <th className="py-2.5 px-3 sm:px-3.5 md:min-w-[260px] align-middle whitespace-nowrap">Tên kho & Định vị</th>
+              <th className="py-2.5 px-3 sm:px-3.5 md:min-w-[260px] align-middle whitespace-nowrap">Tên kho và định vị</th>
               <th className="hidden md:table-cell py-2.5 px-3.5 w-44 text-center align-middle whitespace-nowrap">Phân loại kho</th>
               <th className="hidden md:table-cell py-2.5 px-3.5 w-56 align-middle whitespace-nowrap">Thủ kho phụ trách</th>
               <th className="hidden md:table-cell py-2.5 px-3.5 w-36 text-right align-middle whitespace-nowrap">Mặt hàng lưu trữ</th>

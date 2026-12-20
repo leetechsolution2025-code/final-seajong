@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { StandardPage } from '../../../components/layout/StandardPage';
+import { StepPage } from '../../../components/common/StepPage';
 import { TableToolbar } from '../../../components/common/TableToolbar';
 import { FullWidthTable, SwipeableTableRow } from '../../../components/common/FullWidthTable';
 import { Pagination } from '../../../components/common/Pagination';
@@ -63,17 +63,17 @@ const TABLE_VI_LABELS: Record<string, string> = {
   SalaryAdjustmentRequest: 'Đề xuất điều chỉnh lương nhân sự',
   TerminationRequest: 'Đề xuất chấm dứt hợp đồng lao động',
   LaborContract: 'Hợp đồng lao động',
-  LaborPolicy: 'Chính sách & Nội quy lao động',
+  LaborPolicy: 'Chính sách và Nội quy lao động',
   LaborShift: 'Cấu hình ca làm việc',
-  LaborLunchRule: 'Quy định ăn ca & phụ cấp suất ăn',
+  LaborLunchRule: 'Quy định ăn ca và phụ cấp suất ăn',
   LaborOvertimeRule: 'Quy định làm thêm giờ (OT)',
   LaborViolationConfig: 'Cấu hình xử lý vi phạm chấm công',
   LaborViolationRule: 'Khung hình thức kỷ luật đi muộn/về sớm',
   LaborHolidayRule: 'Lịch nghỉ Lễ, Tết hưởng nguyên lương',
-  LaborLeavePolicy: 'Chính sách nghỉ phép năm & chế độ',
+  LaborLeavePolicy: 'Chính sách nghỉ phép năm và chế độ',
   InsuranceHistory: 'Lịch sử tham gia Bảo hiểm',
   InsuranceChange: 'Biến động Bảo hiểm (Báo tăng/giảm)',
-  InsuranceBenefit: 'Hồ sơ Chế độ & Trợ cấp Bảo hiểm',
+  InsuranceBenefit: 'Hồ sơ Chế độ và trợ cấp Bảo hiểm',
   InsuranceConfig: 'Cấu hình tỷ lệ Bảo hiểm',
   RecruitmentRequest: 'Yêu cầu tuyển dụng',
   Candidate: 'Hồ sơ ứng viên',
@@ -88,16 +88,16 @@ const TABLE_VI_LABELS: Record<string, string> = {
   HrAssetHandover: 'Biên bản bàn giao tài sản hành chính',
   HrStationeryDepartmentBudget: 'Định mức ngân sách văn phòng phẩm phòng ban',
   HrStationeryNorm: 'Định mức văn phòng phẩm nhân sự',
-  HrSupplyCategory: 'Danh mục văn phòng phẩm & vật tư HC',
-  HrSupplyItem: 'Vật tư hành chính & văn phòng phẩm',
+  HrSupplyCategory: 'Danh mục văn phòng phẩm và vật tư HC',
+  HrSupplyItem: 'Vật tư hành chính và văn phòng phẩm',
   HrSupplyRequest: 'Yêu cầu cấp phát văn phòng phẩm',
   HrSupplyRequestItem: 'Chi tiết yêu cầu văn phòng phẩm',
   HrSupplyTransaction: 'Giao dịch nhập xuất văn phòng phẩm',
   InternalArchiveDocument: 'Văn thư lưu trữ nội bộ',
-  Customer: 'Khách hàng & Đại lý phân phối',
+  Customer: 'Khách hàng và đại lý phân phối',
   CustomerCareHistory: 'Lịch sử chăm sóc khách hàng',
   PartnerCareHistory: 'Lịch sử chăm sóc đối tác',
-  PartnerBonusFormula: 'Công thức tính thưởng đại lý & đối tác',
+  PartnerBonusFormula: 'Công thức tính thưởng đại lý và đối tác',
   SaleOrder: 'Đơn hàng bán (Sale Orders)',
   SaleOrderItem: 'Chi tiết sản phẩm đơn hàng',
   OmnichannelOrder: 'Đơn hàng đa kênh (TMĐT)',
@@ -119,16 +119,16 @@ const TABLE_VI_LABELS: Record<string, string> = {
   PromotionRequest: 'Đề xuất chương trình khuyến mãi',
   ChannelConnection: 'Kết nối kênh bán hàng TMĐT',
   Competitor: 'Hồ sơ đối thủ cạnh tranh',
-  Industry: 'Danh mục ngành hàng & lĩnh vực',
+  Industry: 'Danh mục ngành hàng và lĩnh vực',
   InternalIncomeReport: 'Báo cáo kết quả kinh doanh nội bộ',
   InternalKpiCriteria: 'Tiêu chí đánh giá KPI nội bộ',
   InternalKpiReport: 'Báo cáo đánh giá KPI định kỳ',
   InternalKpiReportDetail: 'Chi tiết chấm điểm KPI',
-  SoftSkillQA: 'Cẩm nang kỹ năng & xử lý tình huống',
+  SoftSkillQA: 'Cẩm nang kỹ năng và xử lý tình huống',
   Revenue: 'Doanh thu ghi nhận',
   Expense: 'Chi phí hoạt động',
   Debt: 'Công nợ phải thu / phải trả',
-  Asset: 'Tài sản cố định & CCDC',
+  Asset: 'Tài sản cố định và CCDC',
   BankLoan: 'Khoản vay ngân hàng',
   BankDisbursement: 'Giải ngân khoản vay',
   AccountingAccount: 'Hệ thống tài khoản kế toán',
@@ -136,11 +136,11 @@ const TABLE_VI_LABELS: Record<string, string> = {
   JournalLine: 'Chi tiết dòng bút toán',
   MonthlyBalance: 'Số dư kế toán tháng',
   PaymentNotification: 'Thông báo thanh toán',
-  TaxPolicyNews: 'Bản tin chính sách thuế & pháp luật',
+  TaxPolicyNews: 'Bản tin chính sách thuế và pháp luật',
   TaxQA: 'Hỏi đáp nghiệp vụ thuế – kế toán',
-  InventoryItem: 'Danh mục vật tư & hàng hóa kho',
+  InventoryItem: 'Danh mục vật tư và hàng hóa kho',
   InventoryCategory: 'Nhóm vật tư hàng hóa kho',
-  CabinetCategoryItem: 'Danh mục tủ chậu & thiết bị phòng tắm',
+  CabinetCategoryItem: 'Danh mục tủ chậu và thiết bị phòng tắm',
   InventoryStock: 'Tồn kho theo kho bãi',
   InventoryReservation: 'Đặt giữ hàng tồn kho',
   StockMovement: 'Lịch sử nhập xuất kho',
@@ -186,33 +186,33 @@ const TABLE_VI_LABELS: Record<string, string> = {
   MarketingExecutionGroup: 'Nhóm triển khai chiến dịch Marketing',
   MarketingExecutionDetail: 'Chi tiết thực thi Marketing',
   MarketingExecutionMonth: 'Tiến độ thực thi Marketing theo tháng',
-  MarketingEvent: 'Sự kiện & Hội nghị khách hàng',
+  MarketingEvent: 'Sự kiện và hội nghị khách hàng',
   MarketingEventContent: 'Nội dung kịch bản sự kiện Marketing',
   MarketingEventTask: 'Đầu việc tổ chức sự kiện Marketing',
-  MarketingInsight: 'Phân tích thị trường & Insight khách hàng',
+  MarketingInsight: 'Phân tích thị trường và insight khách hàng',
   MarketingTask: 'Công việc chuyên môn Marketing',
   MarketingTaskComment: 'Trao đổi công việc Marketing',
   MarketingTheme: 'Chủ đề truyền thông Marketing',
   MediaFolder: 'Thư mục tư liệu truyền thông',
-  MediaAsset: 'Tài nguyên hình ảnh & video Marketing',
+  MediaAsset: 'Tài nguyên hình ảnh và video Marketing',
   SocialConnection: 'Kết nối mạng xã hội (Fanpage/Zalo/TikTok)',
-  Task: 'Công việc & Nhiệm vụ',
+  Task: 'Công việc và nhiệm vụ',
   TaskComment: 'Bình luận công việc',
-  ApprovalRequest: 'Tờ trình & Phê duyệt tài liệu',
+  ApprovalRequest: 'Tờ trình và phê duyệt tài liệu',
   ApprovalComment: 'Ý kiến phê duyệt',
-  Meeting: 'Lịch họp & Biên bản họp',
+  Meeting: 'Lịch họp và biên bản họp',
   Notification: 'Thông báo hệ thống',
   NotificationRecipient: 'Người nhận thông báo',
   Message: 'Tin nhắn nội bộ',
   MessageParticipant: 'Thành viên hội thoại nội bộ',
   Category: 'Danh mục dùng chung hệ thống',
   CategoryTypeDef: 'Định nghĩa nhóm danh mục',
-  DepartmentCategory: 'Danh mục phòng ban & bộ phận',
+  DepartmentCategory: 'Danh mục phòng ban và bộ phận',
   CompanyInfo: 'Thông tin doanh nghiệp',
   Client: 'Thông tin đơn vị thành viên',
   Module: 'Danh mục phân hệ phần mềm',
   EmailConfig: 'Cấu hình máy chủ gửi nhận Email',
-  Branch: 'Chi nhánh & Văn phòng',
+  Branch: 'Chi nhánh và văn phòng',
   BranchSubnet: 'Dải mạng LAN chấm công chi nhánh',
   BranchWifi: 'Cấu hình mạng WiFi chấm công',
   BranchDevice: 'Thiết bị máy chấm công vân tay/AI',
@@ -221,14 +221,14 @@ const TABLE_VI_LABELS: Record<string, string> = {
   accounting_journal_entries: 'Sổ nhật ký chung kế toán',
   accounting_journal_lines: 'Chi tiết định khoản nhật ký chung',
   accounting_opening_balances: 'Số dư đầu kỳ tài khoản kế toán',
-  admin_hr_items: 'Dữ liệu hành chính & thử việc nhân sự',
+  admin_hr_items: 'Dữ liệu hành chính và thử việc nhân sự',
   advance_payments: 'Phiếu chi tạm ứng nhân viên',
   advance_settlements: 'Phiếu quyết toán hoàn ứng',
   bank_loan_drawdowns: 'Khế ước giải ngân vay ngân hàng',
   bank_loan_repayments: 'Lịch sử trả nợ vay ngân hàng',
   bank_loans: 'Hợp đồng tín dụng ngân hàng',
-  calendar_events: 'Lịch sự kiện & lịch công tác',
-  cash_and_bank_assets: 'Quỹ tiền mặt & tiền gửi ngân hàng',
+  calendar_events: 'Lịch sự kiện và lịch công tác',
+  cash_and_bank_assets: 'Quỹ tiền mặt và tiền gửi ngân hàng',
   contracts: 'Hợp đồng tài chính – kinh tế',
   customers: 'Danh mục đối tác công nợ',
   debt_payables: 'Sổ chi tiết công nợ phải trả (TK 331)',
@@ -241,15 +241,185 @@ const TABLE_VI_LABELS: Record<string, string> = {
   fixed_assets: 'Danh mục tài sản cố định',
   goods: 'Danh mục hàng hóa kế toán',
   monthly_payrolls: 'Bảng tổng hợp quỹ lương tháng',
-  payment_orders: 'Ủy nhiệm chi & đề nghị thanh toán',
+  payment_orders: 'Ủy nhiệm chi và đề nghị thanh toán',
   quotations: 'Hồ sơ báo giá tài chính',
   recruitment_candidates: 'Danh sách ứng viên tuyển dụng',
   recruitment_interviews: 'Lịch phỏng vấn ứng viên',
   recruitment_requests: 'Đề xuất tuyển dụng nhân sự',
   system_settings: 'Cấu hình tham số hệ thống',
   training_courses: 'Chương trình đào tạo nội bộ',
-  warehouse_movements: 'Thẻ kho & phiếu nhập xuất',
+  warehouse_movements: 'Thẻ kho và phiếu nhập xuất',
 };
+
+const COLUMN_VI_LABELS: Record<string, string> = {
+  id: 'Mã bản ghi (ID)',
+  code: 'Mã chứng từ',
+  type: 'Phân loại',
+  debt_kind: 'Loại công nợ',
+  status: 'Trạng thái',
+  trangThai: 'Trạng thái',
+  status_label: 'Nhãn trạng thái',
+  customerId: 'Mã khách hàng',
+  customer_id: 'Mã khách hàng',
+  customerName: 'Tên khách hàng',
+  customer_name: 'Tên khách hàng',
+  supplierId: 'Mã nhà cung cấp',
+  supplier_id: 'Mã nhà cung cấp',
+  supplier_name: 'Tên nhà cung cấp',
+  carrierId: 'Mã đơn vị vận chuyển',
+  partnerName: 'Tên đối tác',
+  partner_name: 'Tên đối tác',
+  partner_id: 'Mã đối tác',
+  partner_code: 'Mã công nợ đối tác',
+  partner_type: 'Nhóm đối tác',
+  employeeId: 'Mã nhân viên',
+  employee_id: 'Mã nhân viên',
+  employee_name: 'Tên nhân viên',
+  employee_code: 'Mã nhân viên',
+  fullName: 'Họ và tên',
+  department: 'Phòng ban',
+  departmentName: 'Phòng ban',
+  amount: 'Số tiền',
+  paidAmount: 'Đã thanh toán',
+  paid_amount: 'Đã thanh toán',
+  remainingAmount: 'Còn lại',
+  remaining_amount: 'Còn lại',
+  contract_value: 'Tổng giá trị',
+  total_amount: 'Tổng tiền',
+  tongTien: 'Tổng tiền',
+  daThanhToan: 'Đã thanh toán',
+  donGia: 'Đơn giá',
+  thanhTien: 'Thành tiền',
+  soLuong: 'Số lượng',
+  approved_amount: 'Số tiền phê duyệt',
+  interestRate: 'Lãi suất (%)',
+  referenceId: 'Mã chứng từ tham chiếu',
+  referenceCode: 'Mã chứng từ tham chiếu',
+  order_code: 'Mã đơn hàng',
+  order_id: 'ID đơn hàng',
+  order_type: 'Loại đơn hàng',
+  dueDate: 'Hạn thanh toán',
+  due_date: 'Hạn thanh toán',
+  ngayDat: 'Ngày đặt hàng',
+  ngayGiao: 'Ngày giao hàng',
+  requested_date: 'Ngày đề nghị',
+  approved_date: 'Ngày phê duyệt',
+  deadline_refund: 'Hạn hoàn ứng',
+  createdAt: 'Thời gian tạo',
+  created_at: 'Thời gian tạo',
+  updatedAt: 'Cập nhật lần cuối',
+  updated_at: 'Cập nhật lần cuối',
+  description: 'Mô tả / Diễn giải',
+  notes: 'Ghi chú',
+  note: 'Ghi chú',
+  ghiChu: 'Ghi chú',
+  reason: 'Lý do / Nội dung',
+  purpose: 'Mục đích',
+  title: 'Tiêu đề',
+  tenHang: 'Tên hàng hoá',
+  donViTinh: 'Đơn vị tính',
+  donVi: 'Đơn vị tính',
+  phone: 'Số điện thoại',
+  dienThoai: 'Số điện thoại',
+  email: 'Email',
+  address: 'Địa chỉ',
+  approver: 'Người phê duyệt',
+  entries_json: 'Chi tiết công nợ (JSON)',
+  items_json: 'Chi tiết mặt hàng (JSON)',
+  metadata: 'Dữ liệu mở rộng (JSON)',
+  details: 'Chi tiết hồ sơ (JSON)',
+};
+
+const VALUE_VI_MAP: Record<string, string> = {
+  RECEIVABLE: 'Công nợ phải thu',
+  PAYABLE: 'Công nợ phải trả',
+  'phai-thu': 'Công nợ phải thu',
+  'phai-tra': 'Công nợ phải trả',
+  receivable: 'Phải thu',
+  payable: 'Phải trả',
+  UNPAID: 'Chưa thanh toán',
+  PARTIAL: 'Thanh toán một phần',
+  PAID: 'Đã thanh toán',
+  PENDING: 'Chờ duyệt',
+  pending: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  approved: 'Đã duyệt',
+  REJECTED: 'Từ chối',
+  rejected: 'Từ chối',
+  completed: 'Hoàn tất',
+  done: 'Hoàn tất',
+  cancelled: 'Đã huỷ',
+  ontime: 'Trong hạn',
+  overdue: 'Quá hạn',
+  sale: 'Đơn bán hàng',
+  purchase: 'Đơn mua hàng',
+  cash: 'Tiền mặt',
+  bank_transfer: 'Chuyển khoản',
+};
+
+function formatHumanDbField(col: string, raw: any): { text: string; isJson: boolean } {
+  if (raw === null || raw === undefined || raw === '') {
+    return { text: '—', isJson: false };
+  }
+  if (typeof raw === 'boolean') {
+    return { text: raw ? 'Có' : 'Không', isJson: false };
+  }
+  if (typeof raw === 'object') {
+    return { text: JSON.stringify(raw, null, 2), isJson: true };
+  }
+  const str = String(raw).trim();
+  if (str.startsWith('{') || str.startsWith('[')) {
+    try {
+      return { text: JSON.stringify(JSON.parse(str), null, 2), isJson: true };
+    } catch {}
+  }
+
+  const colLower = col.toLowerCase();
+  // Enum trạng thái / phân loại
+  if (['status', 'trangthai', 'type', 'debt_kind', 'order_type', 'review_status', 'payment_method'].includes(colLower)) {
+    if (VALUE_VI_MAP[str]) return { text: `${VALUE_VI_MAP[str]} (${str})`, isJson: false };
+  }
+
+  // Ngày giờ / Epoch milliseconds
+  const isDateCol =
+    colLower.includes('date') ||
+    colLower.includes('ngay') ||
+    colLower.endsWith('_at') ||
+    colLower.endsWith('at') ||
+    colLower.includes('time');
+  if (isDateCol) {
+    if (/^\d{12,13}$/.test(str)) {
+      const d = new Date(Number(str));
+      if (!isNaN(d.getTime())) {
+        return { text: d.toLocaleString('vi-VN'), isJson: false };
+      }
+    }
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        return { text: d.toLocaleString('vi-VN'), isJson: false };
+      }
+    }
+  }
+
+  // Số tiền
+  const isMoneyCol =
+    colLower.includes('amount') ||
+    colLower.includes('tien') ||
+    colLower.includes('gia') ||
+    colLower.includes('price') ||
+    colLower.includes('salary') ||
+    colLower.includes('luong') ||
+    colLower.includes('value') ||
+    colLower.includes('balance') ||
+    colLower.includes('debit') ||
+    colLower.includes('credit');
+  if (isMoneyCol && !Number.isNaN(Number(str))) {
+    return { text: `${Math.round(Number(str)).toLocaleString('vi-VN')} đ`, isJson: false };
+  }
+
+  return { text: str, isJson: false };
+}
 
 export const DataManagementPage: React.FC = () => {
   const { success, error } = useToast();
@@ -263,6 +433,136 @@ export const DataManagementPage: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
+
+  // Tab StepPage: 1 = Sao lưu & khôi phục, 2 = Dữ liệu trong DB
+  const [currentStep, setCurrentStep] = useState<number>(1);
+  const [liveTables, setLiveTables] = useState<DbTableItem[]>([]);
+  const [liveTablesLoading, setLiveTablesLoading] = useState<boolean>(false);
+  const [liveTableSearch, setLiveTableSearch] = useState<string>('');
+  const [liveTableFilter, setLiveTableFilter] = useState<string>('ALL');
+  const [liveTablePage, setLiveTablePage] = useState<number>(1);
+  const [liveTablePageSize, setLiveTablePageSize] = useState<number>(20);
+
+  // Drill-down xem các dòng dữ liệu trong 1 bảng
+  const [selectedLiveTable, setSelectedLiveTable] = useState<string | null>(null);
+  const [liveRowsLoading, setLiveRowsLoading] = useState<boolean>(false);
+  const [liveColumns, setLiveColumns] = useState<string[]>([]);
+  const [liveRows, setLiveRows] = useState<Record<string, any>[]>([]);
+  const [liveRowsTotal, setLiveRowsTotal] = useState<number>(0);
+  const [liveRowPage, setLiveRowPage] = useState<number>(1);
+  const [liveRowPageSize, setLiveRowPageSize] = useState<number>(20);
+  const [liveRowSearch, setLiveRowSearch] = useState<string>('');
+  const [selectedLiveRow, setSelectedLiveRow] = useState<Record<string, any> | null>(null);
+  const [deleteDebtTarget, setDeleteDebtTarget] = useState<Record<string, any> | null>(null);
+  const [debtConfirmCode, setDebtConfirmCode] = useState<string>('');
+  const [deletingDebt, setDeletingDebt] = useState<boolean>(false);
+
+  const fetchLiveDbTables = useCallback(async () => {
+    setLiveTablesLoading(true);
+    try {
+      const res = await fetch('/api/board/data/tables?current=true');
+      if (res.ok) {
+        const data = await res.json();
+        setLiveTables(Array.isArray(data.tables) ? data.tables : []);
+      } else {
+        error('Lỗi', 'Không thể đọc danh sách bảng trong DB');
+      }
+    } catch {
+      error('Lỗi', 'Lỗi kết nối khi đọc danh sách bảng trong DB');
+    } finally {
+      setLiveTablesLoading(false);
+    }
+  }, [error]);
+
+  const fetchLiveTableRows = useCallback(
+    async (tableName: string, targetPage = 1, targetPageSize = 20, targetSearch = '') => {
+      setLiveRowsLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          table: tableName,
+          page: String(targetPage),
+          pageSize: String(targetPageSize),
+          search: targetSearch,
+        });
+        const res = await fetch(`/api/board/data/table-rows?${qs.toString()}`);
+        if (res.ok) {
+          const data = await res.json();
+          setLiveColumns(Array.isArray(data.columns) ? data.columns : []);
+          setLiveRows(Array.isArray(data.rows) ? data.rows : []);
+          setLiveRowsTotal(Number(data.total) || 0);
+        } else {
+          error('Lỗi', 'Không thể tải dữ liệu bảng');
+        }
+      } catch {
+        error('Lỗi', 'Lỗi kết nối khi tải dữ liệu bảng');
+      } finally {
+        setLiveRowsLoading(false);
+      }
+    },
+    [error]
+  );
+
+  useEffect(() => {
+    if (currentStep === 2 && liveTables.length === 0) {
+      fetchLiveDbTables();
+    }
+  }, [currentStep, liveTables.length, fetchLiveDbTables]);
+
+  useEffect(() => {
+    if (currentStep === 2 && selectedLiveTable) {
+      fetchLiveTableRows(selectedLiveTable, liveRowPage, liveRowPageSize, liveRowSearch);
+    }
+  }, [currentStep, selectedLiveTable, liveRowPage, liveRowPageSize, liveRowSearch, fetchLiveTableRows]);
+
+  const filteredLiveTables = useMemo(() => {
+    const q = liveTableSearch.trim().toLowerCase();
+    return liveTables.filter((t) => {
+      if (liveTableFilter === 'NON_EMPTY' && t.rowCount <= 0) return false;
+      if (!q) return true;
+      const viLabel = (TABLE_VI_LABELS[t.name] || '').toLowerCase();
+      return t.name.toLowerCase().includes(q) || viLabel.includes(q);
+    });
+  }, [liveTables, liveTableSearch, liveTableFilter]);
+
+  const pagedLiveTables = useMemo(() => {
+    const start = (liveTablePage - 1) * liveTablePageSize;
+    return filteredLiveTables.slice(start, start + liveTablePageSize);
+  }, [filteredLiveTables, liveTablePage, liveTablePageSize]);
+
+  const handleConfirmDeleteDebt = async () => {
+    if (!deleteDebtTarget?.id) return;
+    if (debtConfirmCode.trim() !== 'vt20031404') {
+      error('Sai mã xác nhận', 'Mã xác nhận không chính xác. Vui lòng kiểm tra lại.');
+      return;
+    }
+    setDeletingDebt(true);
+    try {
+      const res = await fetch(`/api/board/data/debt/${encodeURIComponent(deleteDebtTarget.id)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmCode: debtConfirmCode.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        success('Đã xoá bản ghi công nợ', 'Hệ thống đã tự động đồng bộ lại số liệu công nợ.');
+        if (selectedLiveRow?.id === deleteDebtTarget.id) {
+          setSelectedLiveRow(null);
+        }
+        setDeleteDebtTarget(null);
+        setDebtConfirmCode('');
+        await Promise.all([
+          fetchLiveTableRows('Debt', liveRowPage, liveRowPageSize, liveRowSearch),
+          fetchLiveDbTables(),
+        ]);
+      } else {
+        error('Không thể xoá', data.error || 'Xoá bản ghi công nợ thất bại');
+      }
+    } catch {
+      error('Lỗi', 'Lỗi kết nối khi xoá bản ghi công nợ');
+    } finally {
+      setDeletingDebt(false);
+    }
+  };
 
   const [selectedBackup, setSelectedBackup] = useState<BackupFileItem | null>(null);
   const [configOpen, setConfigOpen] = useState<boolean>(false);
@@ -786,13 +1086,31 @@ export const DataManagementPage: React.FC = () => {
     filteredDbTables.length > 0 && filteredDbTables.every((t) => selectedTables.has(t.name));
 
   return (
-    <StandardPage
+    <StepPage
       title="Quản trị dữ liệu"
-      description="Quản lý bản sao lưu an toàn, tải lên file .db và thay thế cơ sở dữ liệu toàn hệ thống Seajong"
+      description="Quản lý bản sao lưu an toàn, khôi phục và tra cứu dữ liệu thực tế trong DB hệ thống Seajong"
       icon="bi-database-lock"
       color="indigo"
       badge="DỮ LIỆU HỆ THỐNG"
       hideTicker={true}
+      currentStep={currentStep}
+      onStepChange={(step) => setCurrentStep(step)}
+      steps={[
+        {
+          num: 1,
+          id: '1',
+          title: 'Sao lưu và khôi phục',
+          desc: 'Quản lý file .db và phục hồi dữ liệu',
+          icon: <i className="bi bi-cloud-arrow-up" />,
+        },
+        {
+          num: 2,
+          id: '2',
+          title: 'Dữ liệu trong DB',
+          desc: `${liveTables.length > 0 ? `${liveTables.length} bảng` : 'Xem bảng và bản ghi hiện tại'}`,
+          icon: <i className="bi bi-table" />,
+        },
+      ]}
     >
       {/* Hidden File Input for .db Upload */}
       <input
@@ -803,7 +1121,9 @@ export const DataManagementPage: React.FC = () => {
         className="hidden"
       />
 
-      {/* TableToolbar chuẩn dự án */}
+      {currentStep === 1 && (
+        <>
+          {/* TableToolbar chuẩn dự án */}
       <TableToolbar
         searchValue={searchQuery}
         onSearchChange={(val) => {
@@ -852,7 +1172,7 @@ export const DataManagementPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setConfigOpen(true)}
-              title="Thiết lập tự động sao lưu & lưu trữ"
+              title="Thiết lập tự động sao lưu và lưu trữ"
               style={{
                 width: '36px',
                 height: '36px',
@@ -1072,6 +1392,300 @@ export const DataManagementPage: React.FC = () => {
           setPage(1);
         }}
       />
+        </>
+      )}
+
+      {currentStep === 2 && !selectedLiveTable && (
+        <>
+          <TableToolbar
+            searchValue={liveTableSearch}
+            onSearchChange={(val) => {
+              setLiveTableSearch(val);
+              setLiveTablePage(1);
+            }}
+            searchPlaceholder="Tìm theo tên bảng hoặc mô tả..."
+            filters={[
+              {
+                id: 'live-table-filter',
+                value: liveTableFilter,
+                onChange: (val) => {
+                  setLiveTableFilter(val);
+                  setLiveTablePage(1);
+                },
+                minWidth: '185px',
+                options: [
+                  { value: 'ALL', label: 'Tất cả bảng dữ liệu' },
+                  { value: 'NON_EMPTY', label: 'Chỉ bảng có dữ liệu (> 0)' },
+                ],
+              },
+            ]}
+            rightActions={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<i className="bi bi-arrow-clockwise" />}
+                  onClick={fetchLiveDbTables}
+                  isLoading={liveTablesLoading}
+                  disabled={liveTablesLoading}
+                >
+                  Làm mới
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<i className="bi bi-download" />}
+                  onClick={() => handleDownloadFile('__current__')}
+                >
+                  Tải DB hiện tại
+                </Button>
+              </div>
+            }
+          />
+
+          <FullWidthTable loading={liveTablesLoading && liveTables.length === 0}>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  style={{
+                    backgroundColor: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                  }}
+                >
+                  <th style={{ width: '56px', padding: '10px 14px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                    STT
+                  </th>
+                  <th style={{ padding: '10px 14px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                    Tên bảng trong DB
+                  </th>
+                  <th style={{ padding: '10px 14px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                    Mô tả nghiệp vụ
+                  </th>
+                  <th className="text-right" style={{ width: '140px', padding: '10px 14px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                    Số bản ghi
+                  </th>
+                  <th className="text-right" style={{ width: '140px', padding: '10px 14px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                    Thao tác
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pagedLiveTables.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-10 text-slate-400 text-xs">
+                      Không tìm thấy bảng dữ liệu nào khớp với bộ lọc.
+                    </td>
+                  </tr>
+                ) : (
+                  pagedLiveTables.map((tbl, idx) => (
+                  <tr
+                    key={tbl.name}
+                    onClick={() => {
+                      setSelectedLiveTable(tbl.name);
+                      setLiveRowPage(1);
+                      setLiveRowSearch('');
+                    }}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
+                    <td style={{ padding: '10px 14px', fontSize: '0.78rem', color: '#64748b' }}>
+                      {(liveTablePage - 1) * liveTablePageSize + idx + 1}
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                      {tbl.name}
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: '0.8rem', color: '#475569' }}>
+                      {TABLE_VI_LABELS[tbl.name] || 'Bảng dữ liệu hệ thống'}
+                    </td>
+                    <td className="text-right" style={{ padding: '10px 14px' }}>
+                      <Badge variant={tbl.rowCount > 0 ? 'info' : 'neutral'}>
+                        {tbl.rowCount.toLocaleString('vi-VN')} dòng
+                      </Badge>
+                    </td>
+                    <td className="text-right" style={{ padding: '10px 14px' }} onClick={(e) => e.stopPropagation()}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        style={{ padding: '0 10px', height: '30px', gap: '4px', fontSize: '0.78rem' }}
+                        leftIcon={<i className="bi bi-eye" />}
+                        onClick={() => {
+                          setSelectedLiveTable(tbl.name);
+                          setLiveRowPage(1);
+                          setLiveRowSearch('');
+                        }}
+                      >
+                        Xem dữ liệu
+                      </Button>
+                    </td>
+                  </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </FullWidthTable>
+
+          <Pagination
+            currentPage={liveTablePage}
+            totalItems={filteredLiveTables.length}
+            pageSize={liveTablePageSize}
+            itemName="bảng dữ liệu"
+            onPageChange={setLiveTablePage}
+            onPageSizeChange={(s) => {
+              setLiveTablePageSize(s);
+              setLiveTablePage(1);
+            }}
+          />
+        </>
+      )}
+
+      {currentStep === 2 && selectedLiveTable && (
+        <>
+          <TableToolbar
+            searchValue={liveRowSearch}
+            onSearchChange={(val) => {
+              setLiveRowSearch(val);
+              setLiveRowPage(1);
+            }}
+            searchPlaceholder={`Tìm kiếm trong bảng ${selectedLiveTable}...`}
+            rightActions={
+              <div className="flex items-center gap-2">
+                <Badge variant="info">
+                  {selectedLiveTable}
+                </Badge>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<i className="bi bi-arrow-left" />}
+                  onClick={() => {
+                    setSelectedLiveTable(null);
+                    setLiveRows([]);
+                    setLiveColumns([]);
+                  }}
+                >
+                  Danh sách bảng
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<i className="bi bi-arrow-clockwise" />}
+                  onClick={() => fetchLiveTableRows(selectedLiveTable, liveRowPage, liveRowPageSize, liveRowSearch)}
+                  isLoading={liveRowsLoading}
+                  disabled={liveRowsLoading}
+                >
+                  Làm mới
+                </Button>
+              </div>
+            }
+          />
+
+          <FullWidthTable loading={liveRowsLoading && liveRows.length === 0}>
+            <div className="overflow-x-auto w-full">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr
+                    style={{
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '1px solid #e2e8f0',
+                    }}
+                  >
+                    <th style={{ width: '50px', padding: '10px 12px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                      #
+                    </th>
+                    {liveColumns.map((col) => (
+                      <th
+                        key={col}
+                        className="whitespace-nowrap"
+                        style={{ padding: '10px 12px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}
+                      >
+                        {col}
+                      </th>
+                    ))}
+                    {selectedLiveTable === 'Debt' && (
+                      <th
+                        className="text-right whitespace-nowrap"
+                        style={{ width: '76px', padding: '10px 12px', fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}
+                      >
+                        Thao tác
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {liveRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={Math.max(2, liveColumns.length + (selectedLiveTable === 'Debt' ? 2 : 1))} className="text-center py-10 text-slate-400 text-xs">
+                        Bảng chưa có dữ liệu hoặc không có bản ghi khớp với từ khóa tìm kiếm.
+                      </td>
+                    </tr>
+                  ) : (
+                    liveRows.map((row, rIdx) => (
+                    <tr
+                      key={row.id || rIdx}
+                      onClick={() => setSelectedLiveRow(row)}
+                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    >
+                      <td style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#64748b' }}>
+                        {(liveRowPage - 1) * liveRowPageSize + rIdx + 1}
+                      </td>
+                      {liveColumns.map((col) => {
+                        const raw = row[col];
+                        const display =
+                          raw === null || raw === undefined
+                            ? '—'
+                            : typeof raw === 'object'
+                              ? JSON.stringify(raw)
+                              : String(raw);
+                        return (
+                          <td
+                            key={col}
+                            title={display}
+                            className="max-w-[240px] truncate whitespace-nowrap"
+                            style={{ padding: '8px 12px', fontSize: '0.78rem', color: '#0f172a' }}
+                          >
+                            {display}
+                          </td>
+                        );
+                      })}
+                      {selectedLiveTable === 'Debt' && (
+                        <td
+                          className="text-right whitespace-nowrap"
+                          style={{ padding: '8px 12px' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteDebtTarget(row);
+                              setDebtConfirmCode('');
+                            }}
+                            style={{ width: '28px', height: '28px' }}
+                            className="rounded-lg border border-rose-200 bg-rose-50/70 text-rose-600 hover:bg-rose-100 inline-flex items-center justify-center transition-colors cursor-pointer"
+                            title="Xoá bản ghi Debt"
+                          >
+                            <i className="bi bi-trash text-xs" />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </FullWidthTable>
+
+          <Pagination
+            currentPage={liveRowPage}
+            totalItems={liveRowsTotal}
+            pageSize={liveRowPageSize}
+            itemName="bản ghi"
+            onPageChange={setLiveRowPage}
+            onPageSizeChange={(s) => {
+              setLiveRowPageSize(s);
+              setLiveRowPage(1);
+            }}
+          />
+        </>
+      )}
 
       {/* Offcanvas 400px hiển thị danh sách các bảng trong DB để chọn thay thế */}
       <Offcanvas
@@ -1265,7 +1879,7 @@ export const DataManagementPage: React.FC = () => {
       <Offcanvas
         isOpen={configOpen}
         onClose={() => setConfigOpen(false)}
-        title="Thiết lập sao lưu & lưu trữ"
+        title="Thiết lập sao lưu và lưu trữ"
         width="400px"
         confirmText="Lưu thiết lập"
         cancelText="Đóng"
@@ -1413,7 +2027,7 @@ export const DataManagementPage: React.FC = () => {
                 }
                 disabled={!configForm.autoCleanupEnabled}
                 options={[
-                  { value: 'auto_only', label: 'Bản sao lưu tự động & trước phục hồi' },
+                  { value: 'auto_only', label: 'Bản sao lưu tự động và trước phục hồi' },
                   { value: 'all', label: 'Tất cả bản sao lưu vượt thời hạn' },
                 ]}
               />
@@ -1539,7 +2153,145 @@ export const DataManagementPage: React.FC = () => {
         onConfirm={confirmConfig.onConfirm}
         onCancel={() => setConfirmOpen(false)}
       />
-    </StandardPage>
+
+      {/* Offcanvas 400px hiển thị chi tiết bản ghi trong DB */}
+      <Offcanvas
+        isOpen={Boolean(selectedLiveRow)}
+        onClose={() => setSelectedLiveRow(null)}
+        title={`Chi tiết bản ghi (${selectedLiveTable || 'DB'})`}
+        width="400px"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            {selectedLiveTable === 'Debt' && selectedLiveRow && (
+              <Button
+                variant="danger"
+                size="sm"
+                leftIcon={<i className="bi bi-trash" />}
+                onClick={() => {
+                  setDeleteDebtTarget(selectedLiveRow);
+                  setDebtConfirmCode('');
+                }}
+              >
+                Xoá bản ghi
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setSelectedLiveRow(null)}>
+              Đóng
+            </Button>
+          </div>
+        }
+      >
+        {selectedLiveRow && (
+          <div className="space-y-2.5 text-xs">
+            {[...liveColumns]
+              .sort((a, b) => {
+                const aEmpty = selectedLiveRow[a] === null || selectedLiveRow[a] === undefined || selectedLiveRow[a] === '';
+                const bEmpty = selectedLiveRow[b] === null || selectedLiveRow[b] === undefined || selectedLiveRow[b] === '';
+                return Number(aEmpty) - Number(bEmpty);
+              })
+              .map((col) => {
+                const { text, isJson } = formatHumanDbField(col, selectedLiveRow[col]);
+                const viLabel = COLUMN_VI_LABELS[col];
+                return (
+                  <div key={col} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] font-bold text-slate-600">
+                        {viLabel || col}
+                      </span>
+                      {viLabel && (
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {col}
+                        </span>
+                      )}
+                    </div>
+                    {isJson ? (
+                      <pre className="text-[11px] font-mono text-slate-800 whitespace-pre-wrap break-all max-h-60 overflow-y-auto bg-white p-2 rounded border border-slate-200">
+                        {text}
+                      </pre>
+                    ) : (
+                      <div className="text-slate-900 font-medium break-words whitespace-pre-wrap">
+                        {text}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </Offcanvas>
+
+      {/* Offcanvas 400px xác nhận xoá bản ghi Debt bằng mã xác nhận */}
+      <Offcanvas
+        isOpen={Boolean(deleteDebtTarget)}
+        onClose={() => {
+          if (!deletingDebt) {
+            setDeleteDebtTarget(null);
+            setDebtConfirmCode('');
+          }
+        }}
+        title="Xác nhận xoá bản ghi công nợ"
+        width="400px"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={deletingDebt}
+              onClick={() => {
+                setDeleteDebtTarget(null);
+                setDebtConfirmCode('');
+              }}
+            >
+              Huỷ
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              leftIcon={<i className="bi bi-trash" />}
+              isLoading={deletingDebt}
+              disabled={deletingDebt || debtConfirmCode.trim() !== 'vt20031404'}
+              onClick={handleConfirmDeleteDebt}
+            >
+              Xác nhận xoá
+            </Button>
+          </div>
+        }
+      >
+        {deleteDebtTarget && (
+          <div className="space-y-3 text-xs">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Mã bản ghi:</span>
+                <span className="font-mono font-semibold text-slate-800">{deleteDebtTarget.id}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Đối tác:</span>
+                <span className="font-semibold text-slate-900 text-right">{deleteDebtTarget.partnerName || '—'}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Chứng từ:</span>
+                <span className="font-semibold text-slate-800">{deleteDebtTarget.referenceId || '—'}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Số tiền:</span>
+                <span className="font-bold text-rose-600">
+                  {Math.round(Number(deleteDebtTarget.amount) || 0).toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+            </div>
+
+            <Input
+              label="Mã xác nhận"
+              type="password"
+              value={debtConfirmCode}
+              onChange={(e) => setDebtConfirmCode(e.target.value)}
+              placeholder="Nhập mã xác nhận..."
+              autoFocus
+            />
+          </div>
+        )}
+      </Offcanvas>
+    </StepPage>
   );
 };
 

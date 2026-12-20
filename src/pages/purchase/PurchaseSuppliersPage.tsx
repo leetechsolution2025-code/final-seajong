@@ -632,7 +632,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
         id: 'suppliers',
         title: 'Nhà cung cấp',
         mobileTitle: 'Nhà cung cấp',
-        desc: 'Đối tác cung ứng vật tư & linh kiện',
+        desc: 'Đối tác cung ứng vật tư và linh kiện',
         icon: <Building size={15} />,
         badge: `${totalSuppliers} NCC`,
       },
@@ -641,7 +641,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
         id: 'carriers',
         title: 'Đơn vị vận chuyển',
         mobileTitle: 'Vận chuyển',
-        desc: 'Đối tác vận tải & giao nhận hàng hóa',
+        desc: 'Đối tác vận tải và giao nhận hàng hóa',
         icon: <Truck size={15} />,
         badge: `${totalCarriers} ĐVVC`,
       },
@@ -1015,7 +1015,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
                       />
                     </th>
                     <th className="py-2.5 sm:py-3 px-2 sm:px-4">Đơn vị vận chuyển</th>
-                    <th className="hidden sm:table-cell py-3 px-4">Loại dịch vụ & Tuyến</th>
+                    <th className="hidden sm:table-cell py-3 px-4">Loại dịch vụ và tuyến</th>
                     <th className="hidden sm:table-cell py-3 px-4">Người liên hệ</th>
                     <th className="py-2.5 sm:py-3 px-2.5 sm:px-4 text-right">Hạn mức nợ</th>
                     <th className="hidden sm:table-cell py-3 px-4 text-center">Đánh giá</th>
@@ -1326,7 +1326,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
             <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2.5">
               <div className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <CreditCard2Front size={13} />
-                Hạn mức & Công nợ
+                Hạn mức và công nợ
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/60">
@@ -1708,7 +1708,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
             <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2.5">
               <div className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                 <SignpostSplit size={13} />
-                Tuyến vận chuyển & Địa điểm
+                Tuyến vận chuyển và địa điểm
               </div>
 
               <div className="space-y-2 text-[13px]">
@@ -1805,7 +1805,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
         isOpen={isCarrierFormOpen}
         onClose={() => setIsCarrierFormOpen(false)}
         title={editingCarrier ? 'Chỉnh sửa ĐVVC' : 'Thêm đơn vị vận chuyển'}
-        description={editingCarrier ? editingCarrier.code || '' : 'Tạo hồ sơ đối tác vận tải & giao nhận'}
+        description={editingCarrier ? editingCarrier.code || '' : 'Tạo hồ sơ đối tác vận tải và giao nhận'}
         icon={<Truck size={18} />}
         width="400px"
         footer={

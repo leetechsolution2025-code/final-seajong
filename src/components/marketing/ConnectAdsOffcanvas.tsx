@@ -38,7 +38,7 @@ export const ConnectAdsOffcanvas: React.FC<ConnectAdsOffcanvasProps> = ({ open, 
     <Offcanvas
       isOpen={open}
       onClose={onClose}
-      title="Cấu hình kết nối API & Webhook"
+      title="Cấu hình kết nối API và webhook"
       width="400px"
       footer={
         <div className="flex items-center justify-end gap-2.5 w-full">

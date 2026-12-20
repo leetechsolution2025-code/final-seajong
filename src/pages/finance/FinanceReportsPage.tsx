@@ -10,11 +10,11 @@ export const FinanceReportsPage: React.FC<FinanceReportsPageProps> = ({ onShowTo
   return (
     <div className="finance-reports-page h-full">
       <StandardPage
-        title="Báo cáo tài chính & Kết quả kinh doanh"
-        description="Hệ thống báo cáo tài chính tổng hợp theo chuẩn mực kế toán Việt Nam Thông tư 200/2014/TT-BTC"
+        title="Hệ thống báo cáo tài chính"
+        description="Báo cáo tình hình tài chính, kết quả hoạt động kinh doanh, lưu chuyển tiền tệ"
         icon="bi-file-earmark-bar-graph"
         color="blue"
-        badge="CHUẨN TT200"
+        badge="TT 99/2025"
         tickerContext="finance"
         cardPadding="p-0"
         useCard={true}

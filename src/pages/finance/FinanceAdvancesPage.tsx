@@ -16,7 +16,7 @@ const ADVANCE_STEPS: ModernStepItem[] = [
     id: 'advance-payment',
     title: 'Đề nghị tạm ứng',
     mobileTitle: 'Đề nghị tạm ứng',
-    desc: 'Tiếp nhận & Xét duyệt',
+    desc: 'Tiếp nhận và xét duyệt',
     badge: 'TK 141',
     icon: <CashStack size={16} />,
   },
@@ -25,7 +25,7 @@ const ADVANCE_STEPS: ModernStepItem[] = [
     id: 'refund-advance',
     title: 'Quyết toán hoàn ứng',
     mobileTitle: 'Quyết toán hoàn ứng',
-    desc: 'Hóa đơn & Đối soát chênh lệch',
+    desc: 'Hóa đơn và đối soát chênh lệch',
     badge: 'TK 141 - 111',
     icon: <FileEarmarkCheck size={16} />,
   },
@@ -44,7 +44,7 @@ export const FinanceAdvancesPage: React.FC<FinanceAdvancesPageProps> = ({
         description="Quy trình thẩm định tạm ứng chi phí công tác, mua sắm và quyết toán hóa đơn hoàn ứng của cán bộ công nhân viên"
         icon="bi-cash-coin"
         color="amber"
-        badge="TẠM ỨNG & HOÀN ỨNG"
+        badge="TẠM ỨNG VÀ HOÀN ỨNG"
         steps={ADVANCE_STEPS}
         currentStep={currentStep}
         onStepChange={setCurrentStep}

@@ -507,12 +507,14 @@ export const SalesInternalReportsPage: React.FC = () => {
     currentUser?.employee?.departmentCode || currentUser?.departmentCode || ""
   ).toLowerCase();
 
-  // Nhận diện tài khoản Giám đốc truy cập theo chức năng Quản lý trực tiếp
+  // Nhận diện tài khoản Giám đốc bằng role / departmentCode / level / mã chức danh
+  const userLevel = String(currentUser?.employee?.level || "").toLowerCase();
   const isDirectorAccount =
     ["ADMIN", "SUPERADMIN", "DIRECTOR"].includes(userRole) ||
     userDeptCode === "board" ||
-    rawUserPosition === "vtr-20260401-8730-eauc" ||
-    (rawUserPosition.includes("giám đốc") && !rawUserPosition.includes("trợ lý"));
+    userLevel === "director" ||
+    userLevel === "deputy_director" ||
+    rawUserPosition === "vtr-20260401-8730-eauc";
 
   const isDirectorDirectManagement =
     isDirectorAccount && activeDeptCode === "sales";
@@ -521,11 +523,11 @@ export const SalesInternalReportsPage: React.FC = () => {
   const currentUserEmployee = salesEmployees.find(
     (e) => e.userId === currentUser?.id
   );
+  const empLevel = String((currentUserEmployee as any)?.level || userLevel || "").toLowerCase();
   const isDepartmentHead =
     currentUserEmployee?.position === "vtr-20260401-1964-sbmg" ||
-    currentUserEmployee?.position?.toLowerCase().includes("trưởng phòng") ||
-    currentUser?.positionName?.includes("Trưởng phòng") ||
-    currentUser?.position === "vtr-20260401-1964-sbmg";
+    currentUser?.position === "vtr-20260401-1964-sbmg" ||
+    ["manager", "deputy_manager", "head", "leader"].includes(empLevel);
 
   const canAccessManagementTabs = isManager || isDepartmentHead;
 

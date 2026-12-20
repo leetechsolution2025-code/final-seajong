@@ -14,17 +14,17 @@ const DEBT_COST_TICKER_ITEMS: TickerItem[] = [
   {
     badge: 'CÔNG NỢ PHẢI THU',
     badgeColor: 'bg-sky-50 text-sky-700 border-sky-200',
-    text: 'Theo dõi hạn mức công nợ khách hàng & đại lý (TK 131), kiểm soát chặt chẽ đối soát định kỳ và thu hồi nợ đúng hạn',
+    text: 'Theo dõi hạn mức công nợ khách hàng và đại lý (TK 131), kiểm soát chặt chẽ đối soát định kỳ và thu hồi nợ đúng hạn',
   },
   {
     badge: 'CÔNG NỢ PHẢI TRẢ',
     badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-    text: 'Quản lý lịch thanh toán nhà cung cấp & đối tác vận tải (TK 331), duy trì uy tín tín dụng doanh nghiệp AAA',
+    text: 'Quản lý lịch thanh toán nhà cung cấp và đối tác vận tải (TK 331), duy trì uy tín tín dụng doanh nghiệp AAA',
   },
   {
     badge: 'VAY VỐN NGÂN HÀNG',
     badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    text: 'Kiểm soát hạn mức tín dụng & khế ước nhận nợ (TK 341), chủ động kế hoạch trả nợ gốc và chi phí lãi vay hàng tháng',
+    text: 'Kiểm soát hạn mức tín dụng và khế ước nhận nợ (TK 341), chủ động kế hoạch trả nợ gốc và chi phí lãi vay hàng tháng',
   },
   {
     badge: 'ĐỊNH MỨC CHI PHÍ',
@@ -39,7 +39,7 @@ const DEBT_COST_STEPS: ModernStepItem[] = [
     id: 'receivable',
     title: 'Công nợ phải thu',
     mobileTitle: 'Phải thu',
-    desc: 'Khách hàng & Đại lý',
+    desc: 'Khách hàng và đại lý',
     badge: 'TK 131',
     icon: <Receipt size={16} />,
   },
@@ -48,7 +48,7 @@ const DEBT_COST_STEPS: ModernStepItem[] = [
     id: 'payable',
     title: 'Công nợ phải trả',
     mobileTitle: 'Phải trả',
-    desc: 'Nhà cung cấp & Thầu phụ',
+    desc: 'Nhà cung cấp và thầu phụ',
     badge: 'TK 331',
     icon: <Truck size={16} />,
   },
@@ -57,7 +57,7 @@ const DEBT_COST_STEPS: ModernStepItem[] = [
     id: 'loan',
     title: 'Vay vốn ngân hàng',
     mobileTitle: 'Vay vốn',
-    desc: 'Hạn mức & Tín dụng',
+    desc: 'Hạn mức và tín dụng',
     badge: 'TK 341',
     icon: <Bank size={16} />,
   },
@@ -86,7 +86,7 @@ export const FinanceDebtsPage: React.FC<FinanceDebtsPageProps> = ({
         description="Kiểm soát công nợ phải thu khách hàng, công nợ phải trả nhà cung cấp, nợ vay ngân hàng và 4 nhóm chi phí vận hành"
         icon="bi-credit-card"
         color="indigo"
-        badge="CÔNG NỢ & CHI PHÍ"
+        badge="CÔNG NỢ VÀ CHI PHÍ"
         steps={DEBT_COST_STEPS}
         currentStep={currentStep}
         onStepChange={setCurrentStep}

@@ -117,7 +117,7 @@ const CATEGORY_CONFIG: Record<
 const PRESET_LOCATIONS = [
   'Phòng họp CT3',
   'Văn phòng Điều hành Seajong',
-  'Kho trung tâm & Xưởng lắp ráp Seajong',
+  'Kho trung tâm và xưởng lắp ráp Seajong',
   'Họp trực tuyến (Google Meet / Zoom)',
   'Showroom Trưng bày Seajong',
 ];
@@ -942,7 +942,7 @@ export const MeetingNotebookPage: React.FC<MeetingNotebookPageProps> = ({
         if (!options?.silent) {
           if (options?.notifyAttendees) {
             toast.success(
-              'Đã lưu & gửi thông báo',
+              'Đã lưu và gửi thông báo',
               `Đã thông báo biên bản cuộc họp tới ${savedRecord.attendees.length} thành viên tham dự.`
             );
           } else {
@@ -1063,7 +1063,7 @@ export const MeetingNotebookPage: React.FC<MeetingNotebookPageProps> = ({
       }
 
       toast.success(
-        'Đã giao việc & gửi thông báo',
+        'Đã giao việc và gửi thông báo',
         `Đầu việc đã được chuyển vào Danh sách công việc của ${item.assignee}.`
       );
     } catch (err: any) {
@@ -1367,7 +1367,7 @@ export const MeetingNotebookPage: React.FC<MeetingNotebookPageProps> = ({
     >
       <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden bg-white">
         {/* =====================================================================
-            CỘT TRÁI: GÁY SỔ & MỤC LỤC CÁC CUỘC HỌP (CÓ THỂ THU GỌN ĐỂ RỘNG TRANG VIẾT)
+            CỘT TRÁI: GÁY SỔ VÀ MỤC LỤC CÁC CUỘC HỌP (CÓ THỂ THU GỌN ĐỂ RỘNG TRANG VIẾT)
         ===================================================================== */}
         <aside
           className={`${
@@ -2256,7 +2256,7 @@ export const MeetingNotebookPage: React.FC<MeetingNotebookPageProps> = ({
             </div>
 
             {/* =================================================================
-                PHẦN KẾT LUẬN & PHÂN CÔNG ĐẦU VIỆC (ẨN KHI Ở CHẾ ĐỘ TẬP TRUNG VIẾT)
+                PHẦN KẾT LUẬN VÀ PHÂN CÔNG ĐẦU VIỆC (ẨN KHI Ở CHẾ ĐỘ TẬP TRUNG VIẾT)
             ================================================================= */}
             {workspaceMode !== 'focus' && (
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs shrink-0">

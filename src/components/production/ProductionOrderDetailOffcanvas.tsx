@@ -460,7 +460,7 @@ export function ProductionOrderDetailOffcanvas({
                   <table className="w-full text-left border-collapse" style={{ fontSize: '12px' }}>
                     <thead className="sticky top-0 z-10 bg-white border-b border-slate-200">
                       <tr className="text-slate-500 text-[10.5px] uppercase font-bold">
-                        <th className="py-2.5 px-3 text-left">Sản phẩm & Định mức</th>
+                        <th className="py-2.5 px-3 text-left">Sản phẩm và định mức</th>
                         <th className="py-2.5 px-2.5 w-20 text-center">SL SX</th>
                         <th className="py-2.5 px-2.5 w-16 text-center">ĐVT</th>
                       </tr>

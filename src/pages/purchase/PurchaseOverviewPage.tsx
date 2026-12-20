@@ -343,7 +343,7 @@ export const PurchaseOverviewPage: React.FC = () => {
         id: 'requests',
         title: 'Yêu cầu mua hàng',
         mobileTitle: 'Yêu cầu',
-        desc: 'Khởi tạo & duyệt nhu cầu vật tư',
+        desc: 'Khởi tạo và duyệt nhu cầu vật tư',
         icon: <FileEarmarkPlus size={16} />,
         badge: `${activeRequests.length} phiếu`,
       },
@@ -352,7 +352,7 @@ export const PurchaseOverviewPage: React.FC = () => {
         id: 'orders',
         title: 'Đơn hàng',
         mobileTitle: 'Đơn hàng',
-        desc: 'Đặt hàng & theo dõi giao nhận',
+        desc: 'Đặt hàng và theo dõi giao nhận',
         icon: <CartCheck size={16} />,
         badge: `${activeOrders.length} đơn`,
       },
@@ -360,8 +360,8 @@ export const PurchaseOverviewPage: React.FC = () => {
         num: 3,
         id: 'cancelled',
         title: 'Hoàn thành và huỷ bỏ',
-        mobileTitle: 'Xong & Huỷ',
-        desc: 'Đơn hàng hoàn thành, huỷ bỏ & yêu cầu từ chối',
+        mobileTitle: 'Xong và huỷ',
+        desc: 'Đơn hàng hoàn thành, huỷ bỏ và yêu cầu từ chối',
         icon: <Check2All size={16} />,
         badge: `${cancelledItems.length} mục`,
       },
@@ -1899,7 +1899,7 @@ function PurchaseOrderDetailOffcanvas({
           entityTitle: isResubmit
             ? `Cập nhật lại đơn hàng ${poCode} - ${supName}`
             : `Đơn mua hàng ${poCode} - ${supName}`,
-          department: 'Phòng Mua hàng & Cung ứng',
+          department: 'Phòng Mua hàng và cung ứng',
           amount: Number(activeOrder.tongTien) || 0,
           priority: 'high',
           reason: isResubmit
@@ -2042,7 +2042,7 @@ function PurchaseOrderDetailOffcanvas({
                   title={
                     !canReceive
                       ? 'Vui lòng điền Đơn vị vận chuyển và Bến bãi trước khi Nhận hàng'
-                      : 'Xác nhận nhận hàng & gửi yêu cầu IQC'
+                      : 'Xác nhận nhận hàng và gửi yêu cầu IQC'
                   }
                   onClick={() => handleUpdateStatus('received')}
                   isLoading={updatingStatus}

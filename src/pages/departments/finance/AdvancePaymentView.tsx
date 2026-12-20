@@ -124,16 +124,12 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
           const val = `${name} - ${deptName}`;
           const label = posTitle && posTitle !== '—' ? `${name} (${posTitle} - ${deptName})` : val;
 
-          if (deptCode === 'board' || deptName.toLowerCase().includes('giám đốc')) {
+          const empLevel = String(e.level || '').toLowerCase();
+          if (deptCode === 'board' || empLevel === 'director' || empLevel === 'deputy_director') {
             boardOpts.push({ label, value: val });
-          } else if (
-            deptCode === 'finance' ||
-            deptCode === 'accounting' ||
-            deptName.toLowerCase().includes('kế toán') ||
-            deptName.toLowerCase().includes('tài chính')
-          ) {
+          } else if (deptCode === 'finance' || deptCode === 'accounting') {
             financeOpts.push({ label, value: val });
-          } else if (leaderKeywords.some((kw) => posLower.includes(kw))) {
+          } else if (['manager', 'deputy_manager', 'leader', 'head'].includes(empLevel)) {
             managerOpts.push({ label, value: val });
           }
         });
@@ -227,38 +223,26 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
   const [advanceLimit, setAdvanceLimit] = useState<number>(3000000);
   const [isAutoApproveEnabled, setIsAutoApproveEnabled] = useState<boolean>(true);
 
+  const resolveAdvanceLimit = (singleVal: any, emergencyVal: any) => {
+    const s = Number(singleVal) > 0 ? Number(singleVal) : 0;
+    const e = Number(emergencyVal) > 0 ? Number(emergencyVal) : 0;
+    if (s > 0 && e > 0) return Math.min(s, e);
+    return s || e || 3000000;
+  };
+
   React.useEffect(() => {
     const loadLaborAdvanceLimit = () => {
-      const savedAuto = localStorage.getItem('seajong_accounting_auto_enabled');
-      if (savedAuto !== null) {
-        setIsAutoApproveEnabled(savedAuto !== 'false');
-      }
-
       fetch('/api/system-settings')
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data && data.accounting_auto_enabled !== undefined) {
             setIsAutoApproveEnabled(Boolean(data.accounting_auto_enabled));
           }
-          if (data && Number(data.accounting_emergency_advance) > 0) {
-            const dbLimit = Number(data.accounting_emergency_advance);
-            setAdvanceLimit(dbLimit);
-            localStorage.setItem('seajong_accounting_emergency_advance', String(dbLimit));
-          } else {
-            const localVal = Number(localStorage.getItem('seajong_accounting_emergency_advance') || 0);
-            if (localVal > 0 && localVal !== 5000000) {
-              setAdvanceLimit(localVal);
-            } else {
-              setAdvanceLimit(3000000);
-            }
+          if (data) {
+            setAdvanceLimit(resolveAdvanceLimit(data.accounting_single_limit, data.accounting_emergency_advance));
           }
         })
-        .catch(() => {
-          const localVal = Number(localStorage.getItem('seajong_accounting_emergency_advance') || 0);
-          if (localVal > 0 && localVal !== 5000000) {
-            setAdvanceLimit(localVal);
-          }
-        });
+        .catch(() => {});
     };
 
     loadLaborAdvanceLimit();
@@ -269,9 +253,12 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
         if (customEvt.detail.accountingAutoEnabled !== undefined) {
           setIsAutoApproveEnabled(Boolean(customEvt.detail.accountingAutoEnabled));
         }
-        if (Number(customEvt.detail.accountingEmergencyAdvance) > 0) {
-          setAdvanceLimit(Number(customEvt.detail.accountingEmergencyAdvance));
-        }
+        setAdvanceLimit(
+          resolveAdvanceLimit(
+            customEvt.detail.accountingSingleLimit,
+            customEvt.detail.accountingEmergencyAdvance
+          )
+        );
       } else {
         loadLaborAdvanceLimit();
       }
@@ -450,7 +437,7 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
         window.dispatchEvent(new CustomEvent('seajong_cashflow_updated'));
         onShowToast?.(
           'success',
-          'Đã duyệt tạm ứng & sinh Lệnh chi tiền',
+          'Đã duyệt tạm ứng và sinh Lệnh chi tiền',
           `Phiếu ${item.code} đã được duyệt với số tiền ${formatVND(finalAmount)} và tự động sinh Lệnh chi tiền trên Trang Tổng quan.`
         );
       } else {
@@ -514,6 +501,10 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
 
   // Hành động Trình Giám đốc phê duyệt (khi số tiền vượt mức quy định trong Nội quy lao động)
   const handleSubmitToDirector = async (item: AdvancePaymentItem) => {
+    if (isSubmittingDirector || item.reviewStatus === 'in_review') {
+      onShowToast?.('warning', 'Đang trình duyệt', `Phiếu ${item.code} đã được trình phê duyệt trước đó.`);
+      return;
+    }
     setIsSubmittingDirector(true);
     const submitterName = user?.name || 'Bộ phận Kế toán';
     try {
@@ -538,6 +529,7 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setPayments((prev) =>
           prev.map((p) =>
@@ -559,8 +551,14 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
           `Phiếu ${item.code} (${formatVND(item.amount)}) vượt mức quy định (${formatVND(advanceLimit)}) đã được gửi thông tin và thông báo tới Giám đốc.`
         );
         setSelectedPayment(null);
+      } else if (res.status === 409) {
+        setPayments((prev) =>
+          prev.map((p) => (p.id === item.id ? { ...p, reviewStatus: 'in_review' } : p))
+        );
+        setSelectedPayment((prev) => (prev && prev.id === item.id ? { ...prev, reviewStatus: 'in_review' } : prev));
+        onShowToast?.('warning', 'Đã trình trước đó', data.error || 'Phiếu tạm ứng này đang trình duyệt.');
       } else {
-        onShowToast?.('error', 'Lỗi', 'Không thể gửi trình phê duyệt lên Giám đốc.');
+        onShowToast?.('error', 'Lỗi', data.error || 'Không thể gửi trình phê duyệt lên Giám đốc.');
       }
     } catch {
       onShowToast?.('error', 'Lỗi mạng', 'Không thể kết nối đến máy chủ.');
@@ -860,7 +858,7 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
                       onMouseLeave={(e) => {
                         e.currentTarget.style.backgroundColor = 'transparent';
                       }}
-                      title="Nhấn để xem chi tiết & xử lý phiếu tạm ứng"
+                      title="Nhấn để xem chi tiết và xử lý phiếu tạm ứng"
                     >
                       {/* 1. STT */}
                       <td className="hidden sm:table-cell" style={{ padding: '7px 14px', textAlign: 'center', color: 'var(--text-secondary)', fontWeight: 500 }}>
@@ -1072,6 +1070,23 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
                                 }}
                               >
                                 <XCircle size={11} /> Đã từ chối
+                              </span>
+                            ) : item.reviewStatus === 'in_review' ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '3px 9px',
+                                  borderRadius: '20px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  backgroundColor: 'rgba(2, 132, 199, 0.1)',
+                                  color: '#0369a1',
+                                  border: '1px solid rgba(2, 132, 199, 0.25)',
+                                }}
+                              >
+                                <Send size={11} /> Đang trình duyệt
                               </span>
                             ) : (
                               <span
@@ -1379,7 +1394,7 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
               <Button variant="outline" size="sm" onClick={() => setSelectedPayment(null)}>
                 Đóng
               </Button>
-              {selectedPayment.status === 'pending' && (
+              {selectedPayment.status === 'pending' && selectedPayment.reviewStatus !== 'in_review' && (
                 <>
                   <Button
                     variant="danger"
@@ -1491,6 +1506,10 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
                 ) : selectedPayment.status === 'rejected' ? (
                   <>
                     <XCircle size={12} /> Đã từ chối
+                  </>
+                ) : selectedPayment.reviewStatus === 'in_review' ? (
+                  <>
+                    <Send size={12} /> Đang trình duyệt
                   </>
                 ) : (
                   <>

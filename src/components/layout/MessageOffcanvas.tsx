@@ -97,9 +97,9 @@ interface MessageOffcanvasProps {
 }
 
 const CUSTOMER_QUICK_QUESTIONS = [
-  'Tư vấn báo giá & chiết khấu',
+  'Tư vấn báo giá và chiết khấu',
   'Chính sách bảo hành 5 năm',
-  'Hỗ trợ giao hàng & lắp đặt',
+  'Hỗ trợ giao hàng và lắp đặt',
   'Tra cứu tiến độ đơn hàng',
 ];
 

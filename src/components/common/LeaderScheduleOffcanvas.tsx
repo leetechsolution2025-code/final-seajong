@@ -133,9 +133,9 @@ export const LeaderScheduleOffcanvas: React.FC<LeaderScheduleOffcanvasProps> = (
         const users: UserItem[] = await userService.getUsers();
         if (isMounted && Array.isArray(users) && users.length > 0) {
           const foundDirector = users.find(
-            (u) =>
-              (u.department && u.department.toLowerCase().includes('giám đốc')) ||
-              (u.position && u.position.toLowerCase().includes('giám đốc')) ||
+            (u: any) =>
+              String(u.departmentCode || '').toLowerCase() === 'board' ||
+              String(u.role || '').toUpperCase() === 'DIRECTOR' ||
               u.name === 'Lê Công Vụ'
           );
 

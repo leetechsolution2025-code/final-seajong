@@ -129,7 +129,7 @@ export const DEFAULT_WORK_LOCATIONS: WorkLocationItem[] = [
   },
   {
     id: 'cmnx4nerl00gzgpnt5epkfd0w',
-    name: 'Nhà máy & Phân xưởng sản xuất sen vòi Seajong',
+    name: 'Nhà máy và phân xưởng sản xuất sen vòi Seajong',
     code: 'SEAJONG_FACTORY',
     type: 'factory',
     typeLabel: 'Nhà máy sản xuất',

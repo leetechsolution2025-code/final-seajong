@@ -1294,7 +1294,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
               <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '14px' }}>
-                Tài sản cố định hữu hình & Vô hình (Mã 220)
+                Tài sản cố định hữu hình và vô hình (Mã 220)
               </span>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>

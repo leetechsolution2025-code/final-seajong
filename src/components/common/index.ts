@@ -24,3 +24,4 @@ export * from './Modal';
 export * from './TaskManagementView';
 export * from './DeleteButton';
 export * from './CasioCalculator';
+export * from './YearStepper';

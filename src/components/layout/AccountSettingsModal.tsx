@@ -123,7 +123,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 {user?.role === 'CUSTOMER'
                   ? `Cổng thông tin Khách hàng • ${user?.customer?.code ? `Mã KH: ${user.customer.code}` : 'Khách hàng thân thiết'}`
                   : user?.role === 'DEALER' || user?.customer
-                    ? `Hệ thống Đại lý & NPP • ${user?.customer?.code ? `Mã: ${user.customer.code}` : 'Đại lý chính thức'}`
+                    ? `Hệ thống Đại lý và NPP • ${user?.customer?.code ? `Mã: ${user.customer.code}` : 'Đại lý chính thức'}`
                     : `${user?.employee?.departmentName || 'Hệ thống Seajong'} • ${user?.employee?.position || user?.role}`}
               </p>
             </div>

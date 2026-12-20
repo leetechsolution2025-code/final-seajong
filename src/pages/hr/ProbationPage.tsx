@@ -454,7 +454,7 @@ export const ProbationPage: React.FC = () => {
                   />
                 </th>
                 <th style={{ padding: '10px 14px', minWidth: '250px' }}>NHÂN SỰ THỬ VIỆC</th>
-                <th className="hidden md:table-cell" style={{ padding: '10px 14px', minWidth: '220px' }}>VỊ TRÍ & PHÒNG BAN</th>
+                <th className="hidden md:table-cell" style={{ padding: '10px 14px', minWidth: '220px' }}>VỊ TRÍ VÀ PHÒNG BAN</th>
                 <th className="hidden md:table-cell" style={{ padding: '10px 14px', minWidth: '200px' }}>NGƯỜI HƯỚNG DẪN</th>
                 <th className="hidden md:table-cell" style={{ padding: '10px 14px', width: '190px' }}>THỜI GIAN THỬ VIỆC</th>
                 <th style={{ padding: '10px 14px', width: '130px', textAlign: 'center' }}>TRẠNG THÁI</th>
@@ -721,7 +721,7 @@ export const ProbationPage: React.FC = () => {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#1e293b', marginBottom: '4px' }}>
-                Đánh giá chuyên môn & Nhận xét
+                Đánh giá chuyên môn và nhận xét
               </label>
               <textarea
                 rows={4}

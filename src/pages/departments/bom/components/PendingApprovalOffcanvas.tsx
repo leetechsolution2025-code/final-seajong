@@ -104,25 +104,23 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
     String(doc.entityType || '').toUpperCase() === 'PURCHASE_REQUEST' ||
     doc.docType === 'contract' ||
     String(doc.code || '').startsWith('PR-') ||
-    String(doc.title || '').includes('mua hàng');
+    String(doc.code || '').startsWith('PO-') ||
+    String(doc.code || '').startsWith('DH-');
   const isProductionRequest =
     String(doc.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' ||
     doc.docType === 'technical' ||
-    String(doc.code || '').startsWith('LSX-') ||
-    String(doc.title || '').includes('Lệnh sản xuất');
+    String(doc.code || '').startsWith('LSX-');
   const isAdvanceDoc =
     doc.docType === 'advance' ||
     String(doc.entityType || '').toLowerCase().includes('advance') ||
     String(doc.code || '').startsWith('YC-') ||
-    String(doc.code || '').startsWith('YCU-') ||
-    String(doc.title || '').toLowerCase().includes('tạm ứng');
+    String(doc.code || '').startsWith('YCU-');
   const meta = doc.metadata || {};
   const poItemCount = Array.isArray(meta.items) ? meta.items.length : 0;
   const hasItemDetails =
     isPurchaseOrder ||
     isProductionRequest ||
-    poItemCount > 0 ||
-    String(doc.title || '').includes('mặt hàng');
+    poItemCount > 0;
   const datCocPct = Number(meta.datCocPct || 0);
   const tienDatCoc = Number(
     meta.tienDatCoc || (datCocPct > 0 ? Math.round((doc.value * datCocPct) / 100) : 0)
@@ -452,10 +450,10 @@ export const PendingApprovalOffcanvas: React.FC<PendingApprovalOffcanvasProps> =
                   <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span>
                       {isProductionRequest
-                        ? 'Danh mục & Điều chỉnh SL sản xuất'
+                        ? 'Danh mục và điều chỉnh SL sản xuất'
                         : isPurchaseOrder && String(doc.code || '').startsWith('PR-')
-                        ? 'Danh mục & Điều chỉnh SL mua ngoài'
-                        : 'Danh mục & Điều chỉnh SL hàng hoá'}
+                        ? 'Danh mục và điều chỉnh SL mua ngoài'
+                        : 'Danh mục và điều chỉnh SL hàng hoá'}
                     </span>
                     {poItemCount > 0 && (
                       <span style={{ fontSize: '0.6875rem', fontWeight: 800, padding: '1px 6px', borderRadius: '4px', backgroundColor: '#0284c7', color: '#ffffff' }}>

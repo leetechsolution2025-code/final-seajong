@@ -564,7 +564,7 @@ export const QaOverviewPage: React.FC = () => {
         text: `Đã hoàn thành <strong>${completedTotal}/${total} phiếu kiểm định</strong> — Đạt chuẩn QC: <strong>${passCount} phiếu</strong>, Tỷ lệ đạt: <strong>${passRate}%</strong> • Lỗi một phần: <strong>${partialCount} phiếu</strong> • Không đạt: <strong>${failCount} phiếu</strong>`,
       },
       {
-        badge: 'THỐNG KÊ IQC & OQC',
+        badge: 'THỐNG KÊ IQC VÀ OQC',
         badgeColor: 'bg-blue-50 text-blue-700 border-blue-200 font-bold',
         text: `Tổng hợp toàn bộ phận QC: <strong>${iqcTotal} phiếu IQC</strong> kiểm định vật tư đầu vào &amp; <strong>${oqcTotal} phiếu OQC</strong> kiểm định thành phẩm xuất xưởng${
           latestCompleted
@@ -1048,7 +1048,7 @@ export const QaOverviewPage: React.FC = () => {
               <div className="p-3">
                 <div className="text-[11px] font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
                   <i className="bi bi-person text-slate-400" />
-                  Người yêu cầu & Bộ phận
+                  Người yêu cầu và Bộ phận
                 </div>
                 <div className="text-xs font-bold text-slate-800">
                   {selectedInspection.inspector}
@@ -1503,7 +1503,7 @@ export const QaOverviewPage: React.FC = () => {
                     className="font-bold uppercase mb-2"
                     style={{ fontSize: '10.5pt' }}
                   >
-                    II. DANH SÁCH ĐỐI TƯỢNG KIỂM TRA & ĐÁNH GIÁ
+                    II. DANH SÁCH ĐỐI TƯỢNG KIỂM TRA VÀ ĐÁNH GIÁ
                   </div>
                   <table
                     className="w-full border-collapse text-center"
@@ -1918,7 +1918,7 @@ export const QaOverviewPage: React.FC = () => {
                     className="font-bold uppercase mb-2"
                     style={{ fontSize: '10.5pt' }}
                   >
-                    II. DANH SÁCH THÀNH PHẨM KIỂM ĐỊNH & KẾT LUẬN
+                    II. DANH SÁCH THÀNH PHẨM KIỂM ĐỊNH VÀ KẾT LUẬN
                   </div>
                   <table
                     className="w-full border-collapse text-center"

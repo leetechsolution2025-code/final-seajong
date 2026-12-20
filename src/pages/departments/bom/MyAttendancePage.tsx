@@ -20,7 +20,7 @@ export const MyAttendancePage: React.FC<MyAttendancePageProps> = ({
   return (
     <StandardPage
       title="Chấm công và điểm danh"
-      description="Ghi nhận thời gian làm việc qua mạng nội bộ WiFi/LAN & định vị GPS"
+      description="Ghi nhận thời gian làm việc qua mạng nội bộ WiFi/LAN và định vị GPS"
       icon="bi-clock-history"
       color="blue"
       badge="CÁ NHÂN"

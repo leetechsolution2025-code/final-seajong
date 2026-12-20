@@ -135,7 +135,7 @@ export function ProductionDefectsPage() {
     <div className="prod-defects-page h-full">
       <StepPage
         title="Xử lý hàng lỗi"
-        description="Quản lý và xử lý các sản phẩm lỗi (Bảo hành, Nội bộ & Hàng trả về)"
+        description="Quản lý và xử lý các sản phẩm lỗi (Bảo hành, Nội bộ và hàng trả về)"
         icon="bi-tools"
         color="blue"
         badge="KIỂM SOÁT HÀNG LỖI"

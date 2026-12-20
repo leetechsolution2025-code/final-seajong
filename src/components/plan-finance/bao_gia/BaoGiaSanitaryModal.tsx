@@ -682,7 +682,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
       </div>
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 140 }}>
-        <SLabel>Điều khoản & Ghi chú báo giá</SLabel>
+        <SLabel>Điều khoản và ghi chú báo giá</SLabel>
         <textarea
           value={localGhiChu}
           onChange={e => {
@@ -749,7 +749,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
                 {company.name || "CÔNG TY CỔ PHẦN SEJONG FAUCET VIỆT NAM"}
               </div>
               <div style={{ fontSize: 11, color: "#6b7280" }}>
-                Thương hiệu Thiết bị vệ sinh & Nhà bếp cao cấp
+                Thương hiệu Thiết bị vệ sinh và Nhà bếp cao cấp
               </div>
             </div>
           </div>
@@ -866,7 +866,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
                   {company.name || "CÔNG TY CỔ PHẦN SEJONG FAUCET VIỆT NAM"}
                 </div>
                 <div style={{ fontSize: "10px", color: "#6b7280" }}>
-                  Thương hiệu Thiết bị vệ sinh & Nhà bếp cao cấp Hàn Quốc
+                  Thương hiệu Thiết bị vệ sinh và Nhà bếp cao cấp Hàn Quốc
                 </div>
               </div>
             </div>
@@ -910,7 +910,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
               <div style={{ display: "flex", flexDirection: "column", gap: "5px", marginBottom: "10px" }}>
                 {[
                   {
-                    title: "Chính sách giá & Chiết khấu hấp dẫn",
+                    title: "Chính sách giá và chiết khấu hấp dẫn",
                     desc: "Mức chiết khấu cao, cạnh tranh bậc nhất thị trường, đảm bảo biên độ lợi nhuận tối ưu và bền vững cho Đại lý. Có thưởng doanh số tháng/quý/năm cực kỳ linh hoạt.",
                     icon: (
                       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#003087" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: "2px" }}><line x1="19" y1="5" x2="5" y2="19"></line><circle cx="6.5" cy="6.5" r="2.5"></circle><circle cx="17.5" cy="17.5" r="2.5"></circle></svg>
@@ -931,7 +931,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
                     )
                   },
                   {
-                    title: "Hỗ trợ đào tạo & Kỹ thuật",
+                    title: "Hỗ trợ đào tạo và kỹ thuật",
                     desc: "Đội ngũ chuyên gia của chúng tôi sẽ đào tạo miễn phí về kiến thức sản phẩm, kỹ năng tư vấn chốt sales và hỗ trợ kỹ thuật lắp đặt 24/7.",
                     icon: (
                       <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#003087" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: "2px" }}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
@@ -1033,7 +1033,7 @@ function PrintPreviewModal({ open, onClose, customer, items, info, initialAction
                     {company.name || "CÔNG TY CỔ PHẦN SEJONG FAUCET VIỆT NAM"}
                   </div>
                   <div style={{ fontSize: "10px", color: "#6b7280" }}>
-                    Thương hiệu Thiết bị vệ sinh & Nhà bếp cao cấp Hàn Quốc
+                    Thương hiệu Thiết bị vệ sinh và Nhà bếp cao cấp Hàn Quốc
                   </div>
                 </div>
               </div>
@@ -3422,7 +3422,7 @@ export function BaoGiaSanitaryModal({ open, onClose, customer, editData, onSaved
                   gap: 6
                 }}
               >
-                <i className="bi bi-check2" /> Hoàn tất & Quay lại báo giá
+                <i className="bi bi-check2" /> Hoàn tất và quay lại báo giá
               </button>
             </div>
 

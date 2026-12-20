@@ -234,62 +234,61 @@ export function cleanTransactionNote(
   return cleaned;
 }
 
-// ─── KIỂM TRA ĐỢT / CHỨNG TỪ CÓ PHẢI LÀ NỢ ĐẦU KỲ KẾT CHUYỂN HAY KHÔNG ───
+// ─── KIỂM TRA ĐỢT / CHỨNG TỪ CÓ PHẢI LÀ NỢ ĐẦU KỲ KẾT CHUYỂN HAY KHÔNG (DỰA TRÊN TRƯỜNG CẤU TRÚC, KHÔNG ĐOÁN TỪ) ───
 export function isOpeningBalanceEntry(entry?: any): boolean {
   if (!entry) return false;
-  if (entry.isOpening || entry.isOpeningBalance) return true;
+  if (entry.entryKind === 'opening' || entry.isOpening || entry.isOpeningBalance) return true;
+  if (entry.entryKind && entry.entryKind !== 'opening') return false;
+  const id = String(entry.id || '').toUpperCase().trim();
   const code = String(entry.code || entry.referenceId || '').toLowerCase().trim();
-  const title = String(entry.title || entry.name || entry.projectName || '').toLowerCase().trim();
-  const note = String(entry.notes || entry.note || entry.description || '').toLowerCase().trim();
-  const type = String(entry.type || '').toLowerCase().trim();
-
-  if (code === 'dk' || code === 'sddk' || code === 'dndk') return true;
-
-  const openingKeywords = [
-    'dư nợ đầu kỳ', 'du no dau ky',
-    'nợ đầu kỳ', 'no dau ky',
-    'nợ cũ kết chuyển', 'no cu ket chuyen',
-    'dư nợ cũ kết chuyển', 'du no cu ket chuyen',
-    'kết chuyển nợ cũ', 'ket chuyen no cu',
-    'kết chuyển nợ', 'ket chuyen no',
-    'nợ cũ chuyển sang', 'no cu chuyen sang',
-    'dư nợ cũ chuyển sang', 'du no cu chuyen sang',
-    'nợ cũ', 'no cu',
-    'số dư đầu kỳ', 'so du dau ky',
-    'số dư nợ đầu kỳ', 'so du no dau ky',
-  ];
-
-  return openingKeywords.some(kw => code.includes(kw) || title.includes(kw) || note.includes(kw) || type.includes(kw));
+  return (
+    id.startsWith('DEBT-OP-') ||
+    code === 'dk' ||
+    code === 'sddk' ||
+    code === 'dndk' ||
+    code === 'dư nợ đầu kỳ'
+  );
 }
 
-// ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI PHIẾU THU / CHI / LỆNH CHI ĐỘC LẬP HAY KHÔNG ───
+// ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI PHIẾU THU / CHI / ỨNG TRƯỚC ĐỘC LẬP HAY KHÔNG ───
 export function isPaymentEntry(entry?: any): boolean {
   if (!entry) return false;
-  if (entry.type === 'payment' || entry.voucherType === 'payment' || entry.isPayment) return true;
-  if (entry.type === 'receipt' || entry.voucherType === 'receipt' || entry.isReceipt) return true;
-  const c = String(entry.code || entry.paymentCode || entry.receiptCode || '').toUpperCase().trim();
-  const t = String(entry.title || entry.name || '').toLowerCase().trim();
-  const n = String(entry.note || entry.notes || '').toLowerCase().trim();
-  if (c.startsWith('PC-') || c.startsWith('PT-') || c.startsWith('UNC-')) return true;
   if (
-    t.includes('lệnh chi') ||
-    t.includes('yêu cầu chi') ||
-    t.includes('phiếu chi') ||
-    t.includes('phiếu thu') ||
-    t.includes('thanh toán nợ') ||
-    t.includes('thanh toán tiền hàng') ||
-    t.includes('ứng trước tiền')
+    entry.entryKind === 'payment' ||
+    entry.entryKind === 'advance' ||
+    entry.txType === 'payment' ||
+    entry.txType === 'advance'
   ) {
     return true;
   }
-  if (n.includes('thanh toán theo lệnh chi') || n.includes('phiếu chi') || n.includes('phiếu thu')) return true;
-  return false;
+  if (entry.entryKind && !['payment', 'advance'].includes(entry.entryKind)) return false;
+  if (
+    entry.type === 'payment' ||
+    entry.voucherType === 'payment' ||
+    entry.isPayment ||
+    entry.type === 'receipt' ||
+    entry.voucherType === 'receipt' ||
+    entry.isReceipt ||
+    entry.isAdvance
+  ) {
+    return true;
+  }
+  const c = String(entry.code || entry.paymentCode || entry.receiptCode || '').toUpperCase().trim();
+  return c.startsWith('PC-') || c.startsWith('PT-') || c.startsWith('UNC-') || c.startsWith('UT-');
 }
 
 // ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI CHỨNG TỪ ĐỐI SOÁT (DS-...) HAY KHÔNG ──────────
 export function isReconciliationEntry(entry?: any): boolean {
   if (!entry) return false;
-  if (entry.isReconciliation || entry.type === 'reconciliation' || entry.voucherType === 'reconciliation') return true;
+  if (
+    entry.entryKind === 'reconciliation' ||
+    entry.txType === 'reconciliation' ||
+    entry.isReconciliation ||
+    entry.type === 'reconciliation' ||
+    entry.voucherType === 'reconciliation'
+  ) {
+    return true;
+  }
   const c = String(entry.code || entry.receiptCode || entry.paymentCode || '').toUpperCase().trim();
   return c.startsWith('DS-');
 }
@@ -297,16 +296,20 @@ export function isReconciliationEntry(entry?: any): boolean {
 // ─── KIỂM TRA CHỨNG TỪ CÓ PHẢI GIẢM TRỪ CÔNG NỢ / TRẢ LẠI HÀNG HAY KHÔNG ───
 export function isReturnDeductionEntry(entry?: any): boolean {
   if (!entry) return false;
-  if (entry.type === 'return_deduction' || entry.isReturn || entry.isReturnDeduction) return true;
+  if (
+    entry.entryKind === 'return_deduction' ||
+    entry.txType === 'return_deduction' ||
+    entry.type === 'return_deduction' ||
+    entry.type === 'deduction' ||
+    entry.voucherType === 'deduction' ||
+    entry.isReturn ||
+    entry.isReturnDeduction ||
+    entry.isDeduction
+  ) {
+    return true;
+  }
   const c = String(entry.code || entry.receiptCode || entry.paymentCode || '').toUpperCase().trim();
-  const t = String(entry.title || '').toLowerCase().trim();
-  const n = String(entry.note || entry.notes || '').toLowerCase().trim();
-  if (c.startsWith('ERR-') || c.startsWith('TL-') || c.startsWith('GTR-')) return true;
-  // Các chứng từ phiếu thu / phiếu chi / UNC chính thức luôn là thanh toán, không gắn nhầm thành Giảm trừ nợ vì ghi chú có chữ "giảm trừ"
-  if (c.startsWith('PT-') || c.startsWith('PC-') || c.startsWith('UNC-')) return false;
-  if (t.includes('trả lại') || t.includes('giảm trừ') || t.includes('hàng lỗi')) return true;
-  if (n.includes('trả lại') || n.includes('giảm trừ') || n.includes('hàng lỗi')) return true;
-  return false;
+  return c.startsWith('ERR-') || c.startsWith('TL-') || c.startsWith('GTR-') || c.startsWith('NCC-DED-');
 }
 
 // ─── ĐỌC SỐ TIỀN THÀNH CHỮ TIẾNG VIỆT ─────────────────────────────────
@@ -487,6 +490,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   // Thứ tự sắp xếp giao dịch trên biên bản in: 'asc' (Cũ → Mới, Đầu kỳ ở trên) | 'desc' (Mới → Cũ, Đầu kỳ ở dưới)
   const [printSortOrder, setPrintSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [printTemplateMode, setPrintTemplateMode] = useState<'reconciliation' | 'confirmation' | 'ledger' | 'items'>('reconciliation');
 
   // Chế độ xem: 'timeline' (Theo trình tự thời gian) | 'by_stage' (Nhóm các phiếu thu của từng đợt nợ)
   const [viewMode, setViewMode] = useState<'timeline' | 'by_stage'>('timeline');
@@ -667,15 +671,23 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         stageGroupedList.push(stageMainTx);
       });
 
-      // 4. Thu thập toàn bộ các chứng từ thanh toán thực tế (Phiếu thu / Chi / Giảm trừ / Đối soát)
+      // 4. Thu thập toàn bộ các chứng từ thanh toán thực tế (Phiếu thu / Chi / Giảm trừ / Đối soát / Ứng trước)
+      const pickPaymentAmount = (obj: any, recon: boolean): number => {
+        const candidates = recon
+          ? [obj.deltaAmount, obj.paidAmount, obj.amount, obj.contractValue, obj.totalAmount]
+          : [obj.amount, obj.paidAmount, obj.totalAmount, obj.contractValue];
+        for (const c of candidates) {
+          if (c !== undefined && c !== null && c !== '' && Number(c) !== 0) {
+            return Number(c);
+          }
+        }
+        return 0;
+      };
+
       const collectPayment = (p: any, pIdx: number, parentEntry?: any, source?: string) => {
         const rawCode = String(p.code || p.receiptCode || p.paymentCode || p.ref || '').trim();
         const isRecon = isReconciliationEntry(p);
-        const signedRawAmount = Number(
-          isRecon
-            ? (p.deltaAmount ?? p.paidAmount ?? p.amount ?? p.contractValue ?? p.totalAmount ?? 0)
-            : (p.amount ?? p.contractValue ?? p.totalAmount ?? p.paidAmount ?? 0)
-        );
+        const signedRawAmount = pickPaymentAmount(p, isRecon);
         const pAmount = isRecon ? signedRawAmount : Math.abs(signedRawAmount);
         if (pAmount === 0) return;
 
@@ -747,9 +759,15 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         }
       });
 
-      // 4.3. Thu thập từ standalonePaymentEntries
+      // 4.3. Thu thập từ standalonePaymentEntries (luôn bung mảng payments con nếu có, ví dụ khoản ứng trước)
       standalonePaymentEntries.forEach((st: any, stIdx: number) => {
-        collectPayment(st, stIdx, undefined, 'standalone');
+        if (Array.isArray(st.payments) && st.payments.length > 0) {
+          st.payments.forEach((subP: any, subIdx: number) => {
+            collectPayment(subP, subIdx, st, 'advance');
+          });
+        } else {
+          collectPayment(st, stIdx, undefined, 'standalone');
+        }
       });
 
       // 4.4. Thu thập từ debt.paymentHistory
@@ -758,8 +776,48 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         collectPayment(h, hIdx, undefined, 'history');
       });
 
-      // 5. Kiểm tra tổng phát sinh giảm thực tế đã thu thập (Chỉ ghi nhận chứng từ thanh toán thực tế, không tự sinh chứng từ ma)
-      const totalActualDecrease = timelineList.reduce((sum, tx) => sum + (tx.decrease || 0), 0);
+      // 5. Đối khớp tuyệt đối số dư cuối kỳ với bảng công nợ (xử lý các khoản đã ghi nhận paidAmount trực tiếp trên đơn nhưng chưa có phiếu thu/chi con trong payments[])
+      const targetRemaining =
+        debt.remainingAmount !== undefined && debt.remainingAmount !== null && !Number.isNaN(Number(debt.remainingAmount))
+          ? Math.round(Number(debt.remainingAmount))
+          : Math.round(totalAmount - paidAmount);
+      const calculatedRemaining = Math.round(
+        initialBalance + timelineList.reduce((sum, tx) => sum + (tx.increase || 0) - (tx.decrease || 0), 0)
+      );
+      const balanceDiscrepancy = calculatedRemaining - targetRemaining;
+      if (Math.abs(balanceDiscrepancy) > 1) {
+        const fallbackEntry =
+          regularEntries.find((e: any) => Number(e.paidAmount || 0) > 0 && (!Array.isArray(e.payments) || e.payments.length === 0)) ||
+          regularEntries[0] ||
+          openingEntries[0];
+        const fallbackIsoDate = parseToIsoDateTime(
+          fallbackEntry?.date || debt.paidDate || debt.dueDate || debt.createdAt,
+          fallbackEntry?.time || '14:00'
+        );
+        const fallbackCode = fallbackEntry?.code || debt.code || 'TT';
+        const reconBalanceTx = {
+          id: `DIRECT_PAY_SYNC_${debt.id || debt.code}`,
+          stageId: fallbackEntry?.id,
+          stageCode: fallbackCode,
+          isStagePayment: true,
+          parentStageCode: fallbackCode,
+          parentStageTitle: fallbackEntry?.title || '',
+          date: fallbackIsoDate,
+          ref: balanceDiscrepancy > 0 ? `TT-${fallbackCode}` : `DC-${fallbackCode}`,
+          type: balanceDiscrepancy > 0
+            ? (isReceivable ? 'Thanh toán trực tiếp' : 'Chi trả trực tiếp')
+            : 'Điều chỉnh công nợ',
+          increase: balanceDiscrepancy < 0 ? Math.abs(balanceDiscrepancy) : 0,
+          decrease: balanceDiscrepancy > 0 ? balanceDiscrepancy : 0,
+          note: balanceDiscrepancy > 0
+            ? `Thanh toán đã ghi nhận trực tiếp trên công nợ ${fallbackCode}`
+            : `Điều chỉnh chênh lệch công nợ theo hồ sơ ${debt.code || fallbackCode}`,
+          orderIdx: orderSeq++,
+          rawEntry: fallbackEntry,
+        };
+        timelineList.push(reconBalanceTx);
+        stageGroupedList.push(reconBalanceTx);
+      }
     } else {
       // Trường hợp không có entries con: kiểm tra xem chính debt có phải nợ đầu kỳ kết chuyển hay không
       const isRootOpening = isOpeningBalanceEntry(debt);
@@ -1793,7 +1851,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                         <tr
                           key={tx.id || idx}
                           onClick={() => handleRowClick(tx)}
-                          title="Bấm để xem chi tiết khoản nợ & danh sách hàng hoá"
+                          title="Bấm để xem chi tiết khoản nợ và danh sách hàng hoá"
                           style={{
                             borderBottom: '1px solid #e2e8f0',
                             backgroundColor: '#f8fafc',
@@ -1930,7 +1988,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                         <tr
                           key={tx.id || idx}
                           onClick={() => handleRowClick(tx)}
-                          title="Bấm để xem chi tiết chứng từ & danh sách hàng hoá"
+                          title="Bấm để xem chi tiết chứng từ và danh sách hàng hoá"
                           style={{
                             borderBottom: '1px dashed #e2e8f0',
                             backgroundColor: '#f0fdf4',
@@ -2062,7 +2120,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                     <tr
                       key={tx.id || idx}
                       onClick={() => !isOpening && handleRowClick(tx)}
-                      title={isOpening ? '' : 'Bấm để xem chi tiết chứng từ & danh sách hàng hoá'}
+                      title={isOpening ? '' : 'Bấm để xem chi tiết chứng từ và danh sách hàng hoá'}
                       style={{
                         borderBottom: '1px solid #f1f5f9',
                         backgroundColor: isOpening ? '#fafafa' : '#ffffff',
@@ -2251,12 +2309,60 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   <span>Thông tin biên bản</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <Input
-                    label="Tiêu đề biên bản"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Nhập tiêu đề biên bản..."
-                  />
+                  <div>
+                    <label
+                      style={{
+                        display: 'block',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        color: 'var(--text-secondary, #475569)',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      Mẫu biểu in
+                    </label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      {[
+                        { mode: 'reconciliation' as const, label: 'Biên bản đối chiếu công nợ', value: 'BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ' },
+                        { mode: 'confirmation' as const, label: 'Biên bản xác nhận công nợ', value: 'BIÊN BẢN XÁC NHẬN CÔNG NỢ' },
+                        { mode: 'ledger' as const, label: 'Sổ chi tiết công nợ khách hàng', value: 'SỔ CHI TIẾT CÔNG NỢ KHÁCH HÀNG' },
+                        { mode: 'items' as const, label: 'Chi tiết hàng hoá phát sinh', value: 'CHI TIẾT HÀNG HOÁ PHÁT SINH' },
+                      ].map((opt) => {
+                        const isChecked = printTemplateMode === opt.mode;
+                        return (
+                          <label
+                            key={opt.mode}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              padding: '6px 9px',
+                              borderRadius: '7px',
+                              border: isChecked ? '1px solid #0284c7' : '1px solid #e2e8f0',
+                              backgroundColor: isChecked ? '#f0f9ff' : '#ffffff',
+                              cursor: 'pointer',
+                              fontSize: '0.76rem',
+                              fontWeight: isChecked ? 600 : 500,
+                              color: isChecked ? '#0369a1' : '#334155',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              name="debt-reconciliation-title-preset"
+                              checked={isChecked}
+                              onChange={() => {
+                                setPrintTemplateMode(opt.mode);
+                                setTitle(opt.value);
+                              }}
+                              style={{ margin: 0, accentColor: '#0284c7', cursor: 'pointer' }}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <Input
                     label="Ngày lập biên bản"
                     value={docDate}
@@ -2477,6 +2583,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                       className="print-company-branch"
                       style={{
                         fontSize: '0.71rem',
+                        fontWeight: 400,
                         color: '#475569',
                         marginTop: '3px',
                         lineHeight: 1.35,
@@ -2491,6 +2598,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                       className="print-company-sub"
                       style={{
                         fontSize: '0.71rem',
+                        fontWeight: 400,
                         color: '#64748b',
                         marginTop: '2px',
                         lineHeight: 1.35,
@@ -2577,11 +2685,17 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                     color: '#475569',
                   }}
                 >
-                  (V/v: Đối chiếu và xác nhận tình hình công nợ đến ngày {meta.docDate})
+                  {printTemplateMode === 'reconciliation'
+                    ? `(V/v: Đối chiếu và xác nhận tình hình công nợ đến ngày ${meta.docDate})`
+                    : printTemplateMode === 'confirmation'
+                      ? `(V/v: Xác nhận số dư công nợ ${startDate && endDate ? `từ ${new Date(startDate).toLocaleDateString('vi-VN')} đến ${new Date(endDate).toLocaleDateString('vi-VN')}` : `đến ngày ${meta.docDate}`})`
+                      : printTemplateMode === 'ledger'
+                        ? `(V/v: Sổ chi tiết phát sinh công nợ ${startDate && endDate ? `từ ${new Date(startDate).toLocaleDateString('vi-VN')} đến ${new Date(endDate).toLocaleDateString('vi-VN')}` : `đến ngày ${meta.docDate}`})`
+                        : `(V/v: Bảng kê chi tiết hàng hoá phát sinh ${startDate && endDate ? `từ ${new Date(startDate).toLocaleDateString('vi-VN')} đến ${new Date(endDate).toLocaleDateString('vi-VN')}` : `đến ngày ${meta.docDate}`})`}
                 </div>
               </div>
 
-              {/* Đại diện 2 bên */}
+              {/* Đại diện 2 bên (dùng chung cho cả 4 mẫu biểu) */}
               <div
                 style={{
                   fontSize: '0.8rem',
@@ -2618,7 +2732,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', gap: '8px', fontSize: '0.78rem', lineHeight: '1.4' }}>
                     <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                      Địa chỉ: <strong>{company.address || 'Cụm 4, Xã Sơn Đồng, Thành phố Hà Nội, Việt Nam'}</strong>
+                      Địa chỉ: {company.address || 'Cụm 4, Xã Sơn Đồng, Thành phố Hà Nội, Việt Nam'}
                     </div>
                     <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
                       Điện thoại: <strong>{company.phone || '0346548982'}</strong>
@@ -2658,7 +2772,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1fr)', gap: '8px', fontSize: '0.78rem', lineHeight: '1.4' }}>
                     <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-                      Địa chỉ: <strong>{debt.customerAddress || debt.supplierAddress || debt.address || 'Khu vực hoạt động kinh doanh'}</strong>
+                      Địa chỉ: {debt.customerAddress || debt.supplierAddress || debt.address || 'Khu vực hoạt động kinh doanh'}
                     </div>
                     <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
                       Hợp đồng / Mã CT: <strong>{debt.code || debt.referenceId || '---'}</strong>
@@ -2675,10 +2789,433 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                 </div>
 
                 <div style={{ fontStyle: 'italic', marginBottom: '8px' }}>
-                  Hai bên cùng nhau đối chiếu, kiểm tra và thống nhất xác nhận số liệu công nợ phát sinh theo các giao dịch/hợp đồng đã ký kết. Kết quả chi tiết như sau:
+                  {printTemplateMode === 'reconciliation'
+                    ? 'Hai bên cùng nhau đối chiếu, kiểm tra và thống nhất xác nhận số liệu công nợ phát sinh theo các giao dịch/hợp đồng đã ký kết. Kết quả chi tiết như sau:'
+                    : printTemplateMode === 'confirmation'
+                      ? 'Sau khi đối chiếu chi tiết các giao dịch phát sinh, hai bên cùng nhau thống nhất xác nhận tổng hợp số dư công nợ như sau:'
+                      : printTemplateMode === 'ledger'
+                        ? 'Hai bên cùng nhau kiểm tra sổ chi tiết phát sinh tăng, giảm và số dư công nợ theo trình tự thời gian như sau:'
+                        : 'Hai bên cùng nhau kiểm tra bảng kê chi tiết hàng hoá phát sinh theo từng chứng từ/đơn hàng như sau:'}
                 </div>
               </div>
 
+              {/* ── MẪU 01: BIÊN BẢN XÁC NHẬN CÔNG NỢ (RÚT GỌN 4 DÒNG) ── */}
+              {printTemplateMode === 'confirmation' && (
+                <>
+                  <div style={{ textAlign: 'right', fontStyle: 'italic', fontSize: '0.72rem', color: '#64748b', marginBottom: '4px' }}>
+                    Đơn vị tính: Đồng (VNĐ)
+                  </div>
+
+                  <table
+                    className="print-table"
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: '0.82rem',
+                      marginBottom: '16px',
+                      border: '1px solid #cbd5e1',
+                    }}
+                  >
+                    <thead>
+                      <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1.5px solid #0f172a' }}>
+                        <th style={{ padding: '9px 12px', textAlign: 'left', fontWeight: 700, color: '#0f172a', borderRight: '1px solid #e2e8f0' }}>
+                          Nội dung
+                        </th>
+                        <th style={{ padding: '9px 12px', width: '200px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>
+                          Số tiền (VNĐ)
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '9px 12px', color: '#0f172a', borderRight: '1px solid #e2e8f0' }}>
+                          Số dư công nợ đầu kỳ
+                        </td>
+                        <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>
+                          {formatCurrency(totals.openingBalance)}
+                        </td>
+                      </tr>
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '9px 12px', color: '#0f172a', borderRight: '1px solid #e2e8f0' }}>
+                          Phát sinh tăng công nợ
+                        </td>
+                        <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 600, color: '#0f172a' }}>
+                          {formatCurrency(totals.increase)}
+                        </td>
+                      </tr>
+                      <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                        <td style={{ padding: '9px 12px', color: '#2563eb', fontWeight: 500, borderRight: '1px solid #e2e8f0' }}>
+                          Phát sinh giảm công nợ
+                        </td>
+                        <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#2563eb' }}>
+                          {formatCurrency(totals.decrease)}
+                        </td>
+                      </tr>
+                      <tr style={{ backgroundColor: '#fef2f2', borderTop: '1.5px solid #0f172a' }}>
+                        <td style={{ padding: '10px 12px', fontWeight: 800, color: '#dc2626', borderRight: '1px solid #e2e8f0' }}>
+                          Số dư công nợ cuối kỳ
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 800, fontSize: '0.9rem', color: '#dc2626' }}>
+                          {formatCurrency(currentRemaining)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div style={{ fontSize: '0.82rem', lineHeight: 1.7, color: '#0f172a', marginBottom: '22px' }}>
+                    <div>
+                      Số tiền còn phải thanh toán:{' '}
+                      <strong style={{ fontStyle: 'italic', color: '#003087' }}>{docSoTien(currentRemaining)}</strong>
+                    </div>
+                    <div style={{ marginTop: '4px' }}>
+                      Hai bên xác nhận số dư công nợ nêu trên phù hợp với số liệu đã đối chiếu.
+                    </div>
+                  </div>
+
+                  <div
+                    className="print-signatures"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '40px',
+                      marginTop: '24px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div className="signature-col">
+                      <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#003087' }}>
+                        ĐẠI DIỆN SEAJONG
+                      </div>
+                      <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                        (Ký, ghi rõ họ tên và đóng dấu)
+                      </div>
+                      <div style={{ height: '90px' }} />
+                      <div style={{ fontWeight: 700, fontSize: '0.8rem', color: '#0f172a' }}>
+                        {meta.performerName || 'Lê Công Vụ'}
+                      </div>
+                    </div>
+                    <div className="signature-col">
+                      <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#0f172a' }}>
+                        {isReceivable ? 'ĐẠI DIỆN KHÁCH HÀNG' : isTransporter ? 'ĐẠI DIỆN ĐƠN VỊ VẬN CHUYỂN' : 'ĐẠI DIỆN NHÀ CUNG CẤP'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                        (Ký, ghi rõ họ tên và đóng dấu)
+                      </div>
+                      <div style={{ height: '90px' }} />
+                      <div style={{ fontWeight: 700, fontSize: '0.8rem', color: '#0f172a' }}>
+                        {meta.supervisorName || defaultRepresentative}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ── MẪU 02: SỔ CHI TIẾT CÔNG NỢ KHÁCH HÀNG (6 CỘT GỌN, KHÔNG KÈM BẢNG HÀNG HOÁ) ── */}
+              {printTemplateMode === 'ledger' && (
+                <>
+                  <div style={{ textAlign: 'right', fontStyle: 'italic', fontSize: '0.72rem', color: '#64748b', marginBottom: '4px' }}>
+                    Đơn vị tính: Đồng (VNĐ)
+                  </div>
+
+                  <table
+                    className="print-table"
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: '0.75rem',
+                      marginBottom: '18px',
+                    }}
+                  >
+                    <thead>
+                      <tr style={{ backgroundColor: '#f8fafc', borderTop: '1.5px solid #0f172a', borderBottom: '1.5px solid #0f172a' }}>
+                        <th style={{ padding: '7px 6px', width: '78px', textAlign: 'center', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Ngày</th>
+                        <th style={{ padding: '7px 8px', width: '118px', textAlign: 'left', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Chứng từ</th>
+                        <th style={{ padding: '7px 8px', textAlign: 'left', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Diễn giải</th>
+                        <th style={{ padding: '7px 8px', width: '96px', textAlign: 'right', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Tăng nợ</th>
+                        <th style={{ padding: '7px 8px', width: '96px', textAlign: 'right', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Giảm nợ</th>
+                        <th style={{ padding: '7px 8px', width: '104px', textAlign: 'right', fontWeight: 700, color: '#0f172a', border: '1px solid #cbd5e1' }}>Còn nợ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {printSortOrder === 'asc' && (
+                        <tr style={{ backgroundColor: '#fafafa' }}>
+                          <td style={{ padding: '6px', textAlign: 'center', color: '#475569', border: '1px solid #e2e8f0' }}>
+                            {startDate ? new Date(startDate).toLocaleDateString('vi-VN') : '—'}
+                          </td>
+                          <td style={{ padding: '6px 8px', textAlign: 'center', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', fontWeight: 600, color: '#334155', border: '1px solid #e2e8f0' }}>Dư đầu kỳ</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: '#0f172a', border: '1px solid #e2e8f0' }}>
+                            {formatCurrency(totals.openingBalance)}
+                          </td>
+                        </tr>
+                      )}
+                      {printTransactions.map((tx: any, idx: number) => {
+                        const cleanNote = cleanTransactionNote(tx.note, partnerDisplayName, debt.customerPhone || debt.phone, tx.type);
+                        const refCode = tx.ref || tx.code || '—';
+                        const displayDate = tx.date ? new Date(tx.date).toLocaleDateString('vi-VN') : '—';
+                        return (
+                          <tr key={tx.id || idx} style={{ backgroundColor: idx % 2 === 1 ? '#fbfcfe' : '#ffffff' }}>
+                            <td style={{ padding: '6px', textAlign: 'center', color: '#475569', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                              {displayDate}
+                            </td>
+                            <td style={{ padding: '6px 8px', fontWeight: 600, color: '#003087', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                              {refCode}
+                            </td>
+                            <td style={{ padding: '6px 8px', color: '#1e293b', border: '1px solid #e2e8f0' }}>
+                              {cleanNote || stripParentheses(tx.type) || 'Phát sinh công nợ'}
+                            </td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: tx.increase > 0 ? 600 : 400, color: tx.increase > 0 ? '#0f172a' : '#94a3b8', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                              {tx.increase > 0 ? formatCurrency(tx.increase) : '—'}
+                            </td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: tx.decrease > 0 ? 600 : 400, color: tx.decrease > 0 ? '#16a34a' : '#94a3b8', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                              {tx.decrease > 0 ? formatCurrency(tx.decrease) : '—'}
+                            </td>
+                            <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: tx.balance > 0 ? '#b91c1c' : '#16a34a', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                              {formatCurrency(tx.balance)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {printSortOrder === 'desc' && (
+                        <tr style={{ backgroundColor: '#fafafa' }}>
+                          <td style={{ padding: '6px', textAlign: 'center', color: '#475569', border: '1px solid #e2e8f0' }}>
+                            {startDate ? new Date(startDate).toLocaleDateString('vi-VN') : '—'}
+                          </td>
+                          <td style={{ padding: '6px 8px', textAlign: 'center', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', fontWeight: 600, color: '#334155', border: '1px solid #e2e8f0' }}>Dư đầu kỳ</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', color: '#94a3b8', border: '1px solid #e2e8f0' }}>—</td>
+                          <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: '#0f172a', border: '1px solid #e2e8f0' }}>
+                            {formatCurrency(totals.openingBalance)}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr style={{ fontWeight: 800, backgroundColor: '#f8fafc', borderTop: '1.5px solid #0f172a', borderBottom: '2px solid #0f172a' }}>
+                        <td colSpan={3} style={{ padding: '8px 10px', textAlign: 'left', color: '#0f172a', border: '1px solid #cbd5e1' }}>
+                          Tổng cộng
+                        </td>
+                        <td style={{ padding: '8px 8px', textAlign: 'right', color: '#003087', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                          {formatCurrency(totals.increase)}
+                        </td>
+                        <td style={{ padding: '8px 8px', textAlign: 'right', color: '#16a34a', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                          {formatCurrency(totals.decrease)}
+                        </td>
+                        <td style={{ padding: '8px 8px', textAlign: 'right', color: '#b91c1c', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                          {formatCurrency(currentRemaining)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+
+                  <div
+                    className="print-signatures"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '40px',
+                      marginTop: '20px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div className="signature-col">
+                      <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#003087' }}>
+                        ĐẠI DIỆN SEAJONG
+                      </div>
+                      <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                        (Ký, ghi rõ họ tên và đóng dấu)
+                      </div>
+                      <div style={{ height: '80px' }} />
+                    </div>
+                    <div className="signature-col">
+                      <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#0f172a' }}>
+                        {isReceivable ? 'ĐẠI DIỆN KHÁCH HÀNG' : isTransporter ? 'ĐẠI DIỆN ĐƠN VỊ VẬN CHUYỂN' : 'ĐẠI DIỆN NHÀ CUNG CẤP'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                        (Ký, ghi rõ họ tên và đóng dấu)
+                      </div>
+                      <div style={{ height: '80px' }} />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ── MẪU 03: CHI TIẾT HÀNG HOÁ PHÁT SINH (GOM THEO CHỨNG TỪ, GIÁ NIÊM YẾT / CK / GIÁ BÁN / THÀNH TIỀN) ── */}
+              {printTemplateMode === 'items' && (() => {
+                const orderBlocks = printTransactions
+                  .map((tx: any) => {
+                    const refCode = tx.ref || tx.code || '---';
+                    const displayDate = tx.date ? new Date(tx.date).toLocaleDateString('vi-VN') : '---';
+                    const isMainOrder =
+                      !tx.isStagePayment &&
+                      (String(tx.type || '').includes('Bán hàng') || String(tx.type || '').includes('Mua hàng') || String(tx.type || '').includes('Vận chuyển'));
+                    const isReturnTx =
+                      Boolean(tx.isReturn) ||
+                      tx.type === 'Giảm trừ nợ' ||
+                      String(tx.type || '').includes('Giảm trừ') ||
+                      String(refCode).startsWith('ERR-');
+                    const itemsList =
+                      isMainOrder && !isReturnTx
+                        ? (Array.isArray(tx.rawEntry?.items) && tx.rawEntry.items.length > 0 ? tx.rawEntry.items : null) ||
+                          orderItemsMap[refCode] ||
+                          orderItemsMap[tx.ref] ||
+                          []
+                        : [];
+                    const blockTotal = itemsList.reduce(
+                      (acc: number, item: any) =>
+                        acc + (Number(item.thanhTien ?? item.total) || (Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0)),
+                      0
+                    );
+                    return { id: tx.id, refCode, displayDate, itemsList, blockTotal };
+                  })
+                  .filter((b: any) => b.itemsList.length > 0);
+
+                const grandItemsTotal = orderBlocks.reduce((acc: number, b: any) => acc + b.blockTotal, 0);
+
+                return (
+                  <>
+                    <div style={{ textAlign: 'right', fontStyle: 'italic', fontSize: '0.72rem', color: '#64748b', marginBottom: '4px' }}>
+                      Đơn vị tính: Đồng (VNĐ)
+                    </div>
+
+                    {orderBlocks.length === 0 ? (
+                      <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: '6px', marginBottom: '18px', fontSize: '0.8rem' }}>
+                        Không có chứng từ chi tiết hàng hoá phát sinh trong kỳ đối chiếu này.
+                      </div>
+                    ) : (
+                      <table
+                        className="print-table"
+                        style={{
+                          width: '100%',
+                          borderCollapse: 'collapse',
+                          fontSize: '0.73rem',
+                          marginBottom: '18px',
+                        }}
+                      >
+                        <tbody>
+                          {orderBlocks.map((block: any, bIdx: number) => (
+                            <React.Fragment key={block.id || bIdx}>
+                              <tr style={{ backgroundColor: '#eff6ff', borderTop: '1.5px solid #1e3a8a', borderBottom: '1px solid #bfdbfe' }}>
+                                <td colSpan={6} style={{ padding: '6px 10px', fontWeight: 700, color: '#1e3a8a', border: '1px solid #cbd5e1' }}>
+                                  Chứng từ: {block.refCode} – Ngày {block.displayDate}
+                                </td>
+                              </tr>
+                              <tr style={{ backgroundColor: '#f8fafc', color: '#334155' }}>
+                                <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 700, border: '1px solid #cbd5e1' }}>Mã hàng / Tên hàng hoá</th>
+                                <th style={{ padding: '6px 6px', width: '48px', textAlign: 'center', fontWeight: 700, border: '1px solid #cbd5e1' }}>SL</th>
+                                <th style={{ padding: '6px 8px', width: '92px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Giá niêm yết</th>
+                                <th style={{ padding: '6px 6px', width: '54px', textAlign: 'center', fontWeight: 700, border: '1px solid #cbd5e1' }}>CK</th>
+                                <th style={{ padding: '6px 8px', width: '88px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Giá bán</th>
+                                <th style={{ padding: '6px 8px', width: '104px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Thành tiền</th>
+                              </tr>
+                              {block.itemsList.map((it: any, itIdx: number) => {
+                                const itName = it.tenHang || it.productName || 'Sản phẩm';
+                                const itQty = Number(it.soLuong || it.quantity) || 1;
+                                const listPrice = Number(it.giaNiemYet ?? it.donGia ?? it.price) || 0;
+                                const itTotal = Number(it.thanhTien ?? it.total) || itQty * listPrice;
+                                const salePrice = itQty > 0 ? Math.round(itTotal / itQty) : listPrice;
+                                let parsedNote: any = {};
+                                if (it.ghiChu && typeof it.ghiChu === 'string' && it.ghiChu.trim().startsWith('{')) {
+                                  try {
+                                    parsedNote = JSON.parse(it.ghiChu);
+                                  } catch { }
+                                }
+                                const itCode = it.inventoryCode || it.productCode || parsedNote.code || '';
+                                const explicitCk = Number(it.chietKhau ?? it.discount ?? parsedNote.chietKhau ?? parsedNote.discount);
+                                const discountPct =
+                                  !Number.isNaN(explicitCk) && explicitCk > 0
+                                    ? explicitCk
+                                    : listPrice > 0 && salePrice < listPrice
+                                      ? Math.round(((listPrice - salePrice) / listPrice) * 1000) / 10
+                                      : 0;
+
+                                return (
+                                  <tr key={itIdx} style={{ backgroundColor: itIdx % 2 === 1 ? '#fbfcfe' : '#ffffff' }}>
+                                    <td style={{ padding: '5px 8px', color: '#0f172a', border: '1px solid #e2e8f0' }}>
+                                      {itCode ? <strong style={{ color: '#003087', marginRight: '6px' }}>{itCode}</strong> : null}
+                                      <span>{itName}</span>
+                                    </td>
+                                    <td style={{ padding: '5px 6px', textAlign: 'center', fontWeight: 600, color: '#0f172a', border: '1px solid #e2e8f0' }}>
+                                      {itQty}
+                                    </td>
+                                    <td style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                                      {isTransporter ? '******' : formatCurrency(listPrice)}
+                                    </td>
+                                    <td style={{ padding: '5px 6px', textAlign: 'center', color: discountPct > 0 ? '#0284c7' : '#94a3b8', fontWeight: discountPct > 0 ? 600 : 400, border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                                      {discountPct > 0 ? `${discountPct}%` : '0%'}
+                                    </td>
+                                    <td style={{ padding: '5px 8px', textAlign: 'right', color: '#0f172a', fontWeight: 500, border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                                      {isTransporter ? '******' : formatCurrency(salePrice)}
+                                    </td>
+                                    <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 700, color: '#003087', border: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>
+                                      {isTransporter ? '******' : formatCurrency(itTotal)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
+                                <td colSpan={5} style={{ padding: '6px 8px', textAlign: 'left', color: '#0f172a', border: '1px solid #cbd5e1' }}>
+                                  Tổng giá trị đơn hàng
+                                </td>
+                                <td style={{ padding: '6px 8px', textAlign: 'right', color: '#003087', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                  {isTransporter ? '******' : formatCurrency(block.blockTotal)}
+                                </td>
+                              </tr>
+                            </React.Fragment>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr style={{ fontWeight: 800, backgroundColor: '#eff6ff', borderTop: '2px solid #0f172a', borderBottom: '2px solid #0f172a' }}>
+                            <td colSpan={5} style={{ padding: '8px 10px', textAlign: 'left', color: '#0f172a', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}>
+                              Tổng
+                            </td>
+                            <td style={{ padding: '8px 8px', textAlign: 'right', color: '#b91c1c', border: '1px solid #cbd5e1', fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                              {isTransporter ? '******' : formatCurrency(grandItemsTotal)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    )}
+
+                    <div
+                      className="print-signatures"
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '40px',
+                        marginTop: '20px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <div className="signature-col">
+                        <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#003087' }}>
+                          ĐẠI DIỆN SEAJONG
+                        </div>
+                        <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                          (Ký, ghi rõ họ tên và đóng dấu)
+                        </div>
+                        <div style={{ height: '80px' }} />
+                      </div>
+                      <div className="signature-col">
+                        <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.825rem', color: '#0f172a' }}>
+                          {isReceivable ? 'ĐẠI DIỆN KHÁCH HÀNG' : isTransporter ? 'ĐẠI DIỆN ĐƠN VỊ VẬN CHUYỂN' : 'ĐẠI DIỆN NHÀ CUNG CẤP'}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
+                          (Ký, ghi rõ họ tên và đóng dấu)
+                        </div>
+                        <div style={{ height: '80px' }} />
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
+              {/* ── MẪU MẶC ĐỊNH: BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ ĐẦY ĐỦ ── */}
+              {printTemplateMode === 'reconciliation' && (
+                <>
               {/* Bảng số liệu chi tiết đối chiếu - DỒN NGÀY VÀ SỐ CT, DIỄN GIẢI Ở DƯỚI, BỎ LƯỚI DỌC */}
               <div style={{ marginBottom: '14px' }}>
                 <div style={{ textAlign: 'right', fontStyle: 'italic', fontSize: '0.72rem', color: '#64748b', marginBottom: '4px' }}>
@@ -2696,7 +3233,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   <thead>
                     <tr style={{ backgroundColor: '#f8fafc', borderTop: '1.5px solid #0f172a', borderBottom: '1.5px solid #0f172a' }}>
                       <th style={{ border: 'none', padding: '8px 4px', width: '34px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>STT</th>
-                      <th style={{ border: 'none', padding: '8px 8px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>Chứng từ & Diễn giải giao dịch</th>
+                      <th style={{ border: 'none', padding: '8px 8px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>Chứng từ và diễn giải giao dịch</th>
                       <th style={{ border: 'none', padding: '8px 6px', width: '105px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>Phát sinh tăng</th>
                       <th style={{ border: 'none', padding: '8px 6px', width: '105px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>Phát sinh giảm</th>
                       <th style={{ border: 'none', padding: '8px 6px', width: '115px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>Dư nợ lũy kế</th>
@@ -2874,7 +3411,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Tên hàng hoá / Quy cách sản phẩm</th>
                                         <th style={{ padding: '5px 8px', width: '65px', textAlign: 'center', fontWeight: 600 }}>ĐVT</th>
                                         <th style={{ padding: '5px 8px', width: '70px', textAlign: 'center', fontWeight: 600 }}>Số lượng</th>
-                                        <th style={{ padding: '5px 10px', width: '120px', textAlign: 'right', fontWeight: 600 }}>Đơn giá (đ)</th>
+                                        <th style={{ padding: '5px 8px', width: '84px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>Đơn giá (đ)</th>
                                         <th style={{ padding: '5px 12px', width: '130px', textAlign: 'right', fontWeight: 600 }}>Thành tiền (đ)</th>
                                       </tr>
                                     </thead>
@@ -2918,7 +3455,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                             <td style={{ padding: '5px 8px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
                                               {itQty}
                                             </td>
-                                            <td style={{ padding: '5px 10px', textAlign: 'right', color: '#475569' }}>
+                                            <td style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', whiteSpace: 'nowrap' }}>
                                               {isTransporter ? '******' : formatCurrency(itPrice)}
                                             </td>
                                             <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087' }}>
@@ -3074,6 +3611,8 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                   <div style={{ height: '90px' }} />
                 </div>
               </div>
+                </>
+              )}
             </>
           )}
         </PrintPreview>

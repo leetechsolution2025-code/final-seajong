@@ -89,7 +89,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                   CÔNG TY CỔ PHẦN SEAJONG FAUCET VIỆT NAM
                 </h1>
                 <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-                  Thiết bị sen vòi & Phụ kiện phòng tắm tiêu chuẩn Hàn Quốc
+                  Thiết bị sen vòi và phụ kiện phòng tắm tiêu chuẩn Hàn Quốc
                 </p>
                 <p className="text-[10px] text-slate-400">
                   Địa chỉ: KCN Tân Quang, Văn Lâm, Hưng Yên · Hotline: 1900 633 896
@@ -131,7 +131,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
               KẾ HOẠCH MARKETING TOÀN DIỆN NĂM {selectedYear}
             </h2>
             <p className="text-xs text-slate-600 mt-1 italic">
-              Chiến lược phủ sóng thương hiệu Seajong & Thúc đẩy phát triển kênh đại lý phân phối 63 tỉnh thành
+              Chiến lược phủ sóng thương hiệu Seajong và thúc đẩy phát triển kênh đại lý phân phối 63 tỉnh thành
             </p>
           </div>
 
@@ -156,11 +156,11 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-              <div className="text-[10px] font-semibold text-slate-500 uppercase">Chi phí Branding & Ads</div>
+              <div className="text-[10px] font-semibold text-slate-500 uppercase">Chi phí Branding và ads</div>
               <div className="text-base font-bold text-blue-700 mt-0.5 font-mono">
                 {valBranding.toLocaleString('vi-VN')} đ
               </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">Quảng cáo & phát triển thương hiệu</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">Quảng cáo và phát triển thương hiệu</div>
             </div>
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
@@ -178,7 +178,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
           <div className="mt-8">
             <h3 className="text-xs font-bold text-[#003087] uppercase tracking-wider mb-2.5 pb-1 border-b border-slate-200 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#003087]" />
-              PHẦN I. CƠ CẤU DOANH THU & ĐỊNH MỨC TÀI CHÍNH MARKETING
+              PHẦN I. CƠ CẤU DOANH THU VÀ ĐỊNH MỨC TÀI CHÍNH MARKETING
             </h3>
 
             <div className="grid grid-cols-2 gap-4">
@@ -239,7 +239,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   <tr>
-                    <td className="p-2">1. Chi phí Branding & Ads</td>
+                    <td className="p-2">1. Chi phí Branding và ads</td>
                     <td className="p-2 text-right font-mono font-medium">{valBranding.toLocaleString('vi-VN')} đ</td>
                     <td className="p-2 text-right font-mono text-slate-600">
                       {totalRevenue > 0 ? ((valBranding / totalRevenue) * 100).toFixed(2) : 0}%
@@ -253,7 +253,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2">3. Công tác phí & Hội thảo</td>
+                    <td className="p-2">3. Công tác phí và hội thảo</td>
                     <td className="p-2 text-right font-mono font-medium">{valTravel.toLocaleString('vi-VN')} đ</td>
                     <td className="p-2 text-right font-mono text-slate-600">
                       {totalRevenue > 0 ? ((valTravel / totalRevenue) * 100).toFixed(2) : 0}%
@@ -302,7 +302,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                 <tr className="bg-[#003087] text-white font-bold text-left">
                   <th className="p-2 w-10 text-center">STT</th>
                   <th className="p-2 w-48">Tuyến nội dung</th>
-                  <th className="p-2">Mục tiêu & Vai trò</th>
+                  <th className="p-2">Mục tiêu và vai trò</th>
                   <th className="p-2">Chi tiết triển khai</th>
                   <th className="p-2 text-right w-24">Tỷ trọng</th>
                   <th className="p-2 text-right w-28">Ngân sách</th>
@@ -341,7 +341,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                   <th className="p-2 w-10 text-center">STT</th>
                   <th className="p-2 w-44">Mục tiêu / Chủ đề</th>
                   <th className="p-2 w-32">Kênh quảng cáo</th>
-                  <th className="p-2">Khu vực & Đối tượng</th>
+                  <th className="p-2">Khu vực và đối tượng</th>
                   <th className="p-2 w-28">Thời gian</th>
                   <th className="p-2 text-right w-28">Ngân sách</th>
                 </tr>
@@ -419,7 +419,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                   {/* Nhóm Đại lý */}
                   <tr className="bg-slate-100 font-bold text-slate-800">
                     <td colSpan={14} className="p-1.5 uppercase text-[#003087]">
-                      A. Hạng mục hỗ trợ Điểm bán & Đại lý
+                      A. Hạng mục hỗ trợ Điểm bán và đại lý
                     </td>
                   </tr>
                   {agencyCats.map((cat, idx) => {
@@ -447,7 +447,7 @@ export const PlanPrintDocument: React.FC<PlanPrintDocumentProps> = ({
                   {/* Nhóm Kỹ thuật số & Thương hiệu */}
                   <tr className="bg-slate-100 font-bold text-slate-800">
                     <td colSpan={14} className="p-1.5 uppercase text-[#003087]">
-                      B. Hạng mục Quảng cáo & Phát triển thương hiệu
+                      B. Hạng mục Quảng cáo và phát triển thương hiệu
                     </td>
                   </tr>
                   {advCats.map((cat, idx) => {

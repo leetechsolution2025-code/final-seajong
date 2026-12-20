@@ -55,7 +55,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
 
   // Người ký mặc định
   const [preparedBy, setPreparedBy] = useState('');
-  const [preparedRole, setPreparedRole] = useState('Kế toán thanh toán & Công nợ');
+  const [preparedRole, setPreparedRole] = useState('Kế toán thanh toán và công nợ');
   const [chiefAccountant, setChiefAccountant] = useState('');
   const [chiefRole, setChiefRole] = useState('Kế toán trưởng');
   const [directorName, setDirectorName] = useState('Lê Công Vụ');
@@ -105,7 +105,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
       case 'expense':
       default:
         return {
-          title: `BÁO CÁO TỔNG HỢP CHI PHÍ HOẠT ĐỘNG & KHẤU HAO TSCĐ NĂM ${selectedYear}`,
+          title: `BÁO CÁO TỔNG HỢP CHI PHÍ HOẠT ĐỘNG VÀ KHẤU HAO TSCĐ NĂM ${selectedYear}`,
           code: `BC-CHIPHI-${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`,
           subtitle: `(V/v: Kiểm soát chi phí vận hành, lệnh chi tạm ứng và trích khấu hao TSCĐ định kỳ - Cập nhật ngày ${dateStr})`,
           dateStr,
@@ -521,7 +521,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
                   <tr style={{ backgroundColor: '#f1f5f9', borderTop: '1px solid #94a3b8', borderBottom: '1px solid #94a3b8' }}>
                     <th style={{ padding: '6px 8px', textAlign: 'center', width: '35px', fontWeight: 800, border: '1px solid #cbd5e1' }}>STT</th>
                     <th style={{ padding: '6px 8px', textAlign: 'left', width: '110px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Mã HĐ</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Khách hàng & Dự án</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Khách hàng và dự án</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '125px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Giá trị HĐ (VNĐ)</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '120px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Đã thu (VNĐ)</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '125px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Còn phải thu (VNĐ)</th>
@@ -617,7 +617,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
                   <tr style={{ backgroundColor: '#f1f5f9', borderTop: '1px solid #94a3b8', borderBottom: '1px solid #94a3b8' }}>
                     <th style={{ padding: '6px 8px', textAlign: 'center', width: '35px', fontWeight: 800, border: '1px solid #cbd5e1' }}>STT</th>
                     <th style={{ padding: '6px 8px', textAlign: 'left', width: '115px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Mã PO</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Nhà cung cấp & Địa chỉ</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Nhà cung cấp và địa chỉ</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '125px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Tổng tiền PO (VNĐ)</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '120px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Đã trả (VNĐ)</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '125px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Còn nợ NCC (VNĐ)</th>
@@ -687,7 +687,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
                   <tr style={{ backgroundColor: '#f1f5f9', borderTop: '1px solid #94a3b8', borderBottom: '1px solid #94a3b8' }}>
                     <th style={{ padding: '6px 6px', textAlign: 'center', width: '30px', fontWeight: 800, border: '1px solid #cbd5e1' }}>STT</th>
                     <th style={{ padding: '6px 6px', textAlign: 'left', width: '100px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Mã HĐ TD</th>
-                    <th style={{ padding: '6px 6px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Ngân hàng cho vay & Tài sản bảo đảm</th>
+                    <th style={{ padding: '6px 6px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Ngân hàng cho vay và tài sản bảo đảm</th>
                     <th style={{ padding: '6px 6px', textAlign: 'center', width: '110px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Hình thức cấp tín dụng</th>
                     <th style={{ padding: '6px 6px', textAlign: 'right', width: '105px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Hạn mức (VNĐ)</th>
                     <th style={{ padding: '6px 6px', textAlign: 'right', width: '110px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Dư nợ gốc (VNĐ)</th>
@@ -760,7 +760,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
                     <th style={{ padding: '6px 8px', textAlign: 'center', width: '35px', fontWeight: 800, border: '1px solid #cbd5e1' }}>STT</th>
                     <th style={{ padding: '6px 8px', textAlign: 'left', width: '115px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Mã phiếu/CT</th>
                     <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 800, border: '1px solid #cbd5e1' }}>Nội dung khoản chi phí / Lệnh chi</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', width: '150px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Khoản mục & TK hạch toán</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'left', width: '150px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Khoản mục và TK hạch toán</th>
                     <th style={{ padding: '6px 8px', textAlign: 'center', width: '120px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Đơn vị / Người chi</th>
                     <th style={{ padding: '6px 8px', textAlign: 'center', width: '85px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Ngày chi</th>
                     <th style={{ padding: '6px 8px', textAlign: 'right', width: '125px', fontWeight: 800, border: '1px solid #cbd5e1' }}>Số tiền (VNĐ)</th>
@@ -775,7 +775,7 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
                       <td style={{ padding: '6px 8px', fontWeight: 700, color: '#7c3aed', border: '1px solid #cbd5e1' }}>KH-2026-10</td>
                       <td style={{ padding: '6px 8px', border: '1px solid #cbd5e1' }}>
                         <div style={{ fontWeight: 700, color: '#6b21a8' }}>Chi phí khấu hao tài sản cố định (TSCĐ)</div>
-                        <div style={{ fontSize: '8pt', color: '#7e22ce' }}>Toàn bộ máy móc sản xuất (627), xe vận tải (641) & thiết bị văn phòng (642)</div>
+                        <div style={{ fontSize: '8pt', color: '#7e22ce' }}>Toàn bộ máy móc sản xuất (627), xe vận tải (641) và thiết bị văn phòng (642)</div>
                       </td>
                       <td style={{ padding: '6px 8px', border: '1px solid #cbd5e1', fontSize: '8pt' }}>
                         <div>Khấu hao TSCĐ</div>

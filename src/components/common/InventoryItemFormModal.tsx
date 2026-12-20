@@ -438,7 +438,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
             isLoading={saving}
             onClick={handleSave}
           >
-            Lưu & Hoàn tất
+            Lưu và hoàn tất
           </Button>
           <Button
             variant="ghost"
@@ -604,7 +604,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
                       <CurrencyDollar size={13} />
                     </div>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                      TÀI CHÍNH & KHO VẬN
+                      TÀI CHÍNH VÀ KHO VẬN
                     </span>
                   </div>
 
@@ -676,7 +676,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
                 </div>
 
                 <div className="form-group flex-1 flex flex-col !mb-0">
-                  <label className="form-label">Chi tiết tên gọi kê khai & ghi chú lưu kho</label>
+                  <label className="form-label">Chi tiết tên gọi kê khai và ghi chú lưu kho</label>
                   <textarea
                     value={form.ghiChu}
                     onChange={(e) => setForm((f) => ({ ...f, ghiChu: e.target.value }))}

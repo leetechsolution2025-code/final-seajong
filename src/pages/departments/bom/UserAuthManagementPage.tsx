@@ -24,14 +24,14 @@ export type DepartmentPermissionGroup = {
 export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
   {
     deptCode: 'board',
-    deptName: 'Ban Giám đốc & Điều hành chung',
+    deptName: 'Ban Giám đốc và điều hành chung',
     deptGroupLabel: 'Ban điều hành',
     icon: 'bi-building',
     color: '#0891b2',
     permissions: [
-      { key: 'approve_request', label: 'Duyệt yêu cầu & tờ trình',     icon: 'bi-check2-circle',  color: '#22c55e' },
+      { key: 'approve_request', label: 'Duyệt yêu cầu và tờ trình',     icon: 'bi-check2-circle',  color: '#22c55e' },
       { key: 'plan',            label: 'Lập kế hoạch chiến lược',      icon: 'bi-calendar3',      color: '#f43f5e' },
-      { key: 'task',            label: 'Quản trị & giao công việc',    icon: 'bi-kanban',         color: '#8b5cf6' },
+      { key: 'task',            label: 'Quản trị và giao công việc',    icon: 'bi-kanban',         color: '#8b5cf6' },
       { key: 'report',          label: 'Xem báo cáo tổng hợp',         icon: 'bi-bar-chart-line', color: '#06b6d4' },
       { key: 'chat',            label: 'Nhắn tin nội bộ',              icon: 'bi-chat-dots',      color: '#10b981' },
       { key: 'notify',          label: 'Thông báo hệ thống',           icon: 'bi-bell',           color: '#f59e0b' },
@@ -45,9 +45,9 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     color: '#3b82f6',
     permissions: [
       { key: 'crm',             label: 'Quản lý khách hàng (CRM)',     icon: 'bi-person-heart',   color: '#3b82f6' },
-      { key: 'sales_orders',    label: 'Tạo & quản lý đơn bán hàng',   icon: 'bi-receipt',        color: '#2563eb' },
-      { key: 'oem_sales',       label: 'Bán hàng & hợp đồng OEM',      icon: 'bi-bag-check',      color: '#0ea5e9' },
-      { key: 'view_prices',     label: 'Hiển thị giá & chiết khấu',    icon: 'bi-tag',            color: '#8b5cf6' },
+      { key: 'sales_orders',    label: 'Tạo và quản lý đơn bán hàng',   icon: 'bi-receipt',        color: '#2563eb' },
+      { key: 'oem_sales',       label: 'Bán hàng và hợp đồng OEM',      icon: 'bi-bag-check',      color: '#0ea5e9' },
+      { key: 'view_prices',     label: 'Hiển thị giá và chiết khấu',    icon: 'bi-tag',            color: '#8b5cf6' },
     ],
   },
   {
@@ -57,10 +57,10 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-cash-stack',
     color: '#10b981',
     permissions: [
-      { key: 'approve_budget',   label: 'Duyệt ngân sách & định mức chi', icon: 'bi-cash-coin',              color: '#ef4444' },
-      { key: 'finance_cashflow', label: 'Quản lý dòng tiền & thu chi',    icon: 'bi-wallet2',                color: '#10b981' },
-      { key: 'finance_debts',    label: 'Quản lý công nợ & tạm ứng',      icon: 'bi-journal-check',          color: '#059669' },
-      { key: 'finance_reports',  label: 'Lập & xuất báo cáo tài chính',   icon: 'bi-file-earmark-bar-graph', color: '#0d9488' },
+      { key: 'approve_budget',   label: 'Duyệt ngân sách và định mức chi', icon: 'bi-cash-coin',              color: '#ef4444' },
+      { key: 'finance_cashflow', label: 'Quản lý dòng tiền và thu chi',    icon: 'bi-wallet2',                color: '#10b981' },
+      { key: 'finance_debts',    label: 'Quản lý công nợ và tạm ứng',      icon: 'bi-journal-check',          color: '#059669' },
+      { key: 'finance_reports',  label: 'Lập và xuất báo cáo tài chính',   icon: 'bi-file-earmark-bar-graph', color: '#0d9488' },
     ],
   },
   {
@@ -70,10 +70,10 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-truck',
     color: '#f59e0b',
     permissions: [
-      { key: 'logistics_assign',  label: 'Điều phối & giao việc kho',       icon: 'bi-person-check',      color: '#f59e0b' },
-      { key: 'logistics_in_out',  label: 'Thực hiện xuất / nhập & kiểm kho', icon: 'bi-box-arrow-in-down', color: '#d97706' },
-      { key: 'logistics_picking', label: 'Cấp phát vật tư & gom hàng',      icon: 'bi-boxes',             color: '#ea580c' },
-      { key: 'logistics_print',   label: 'In phiếu kho & in tem nhiệt',     icon: 'bi-printer',           color: '#0284c7' },
+      { key: 'logistics_assign',  label: 'Điều phối và giao việc kho',       icon: 'bi-person-check',      color: '#f59e0b' },
+      { key: 'logistics_in_out',  label: 'Thực hiện xuất / nhập và kiểm kho', icon: 'bi-box-arrow-in-down', color: '#d97706' },
+      { key: 'logistics_picking', label: 'Cấp phát vật tư và gom hàng',      icon: 'bi-boxes',             color: '#ea580c' },
+      { key: 'logistics_print',   label: 'In phiếu kho và in tem nhiệt',     icon: 'bi-printer',           color: '#0284c7' },
     ],
   },
   {
@@ -83,9 +83,9 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-tools',
     color: '#f43f5e',
     permissions: [
-      { key: 'prod_orders',  label: 'Quản lý lệnh sản xuất & lắp ráp', icon: 'bi-gear-wide-connected', color: '#f43f5e' },
+      { key: 'prod_orders',  label: 'Quản lý lệnh sản xuất và lắp ráp', icon: 'bi-gear-wide-connected', color: '#f43f5e' },
       { key: 'prod_bom',     label: 'Xây dựng định mức vật tư (BOM)',  icon: 'bi-diagram-3',           color: '#e11d48' },
-      { key: 'prod_defects', label: 'Xử lý & khắc phục hàng lỗi',      icon: 'bi-wrench-adjustable',   color: '#be123c' },
+      { key: 'prod_defects', label: 'Xử lý và khắc phục hàng lỗi',      icon: 'bi-wrench-adjustable',   color: '#be123c' },
     ],
   },
   {
@@ -97,7 +97,7 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     permissions: [
       { key: 'qa_inspect',   label: 'Kiểm định chất lượng IQC / OQC', icon: 'bi-clipboard2-pulse',     color: '#06b6d4' },
       { key: 'qa_standards', label: 'Thiết lập tiêu chuẩn chất lượng', icon: 'bi-award',               color: '#0891b2' },
-      { key: 'qa_defects',   label: 'Lập biên bản & tổng hợp hàng lỗi', icon: 'bi-exclamation-triangle', color: '#0284c7' },
+      { key: 'qa_defects',   label: 'Lập biên bản và tổng hợp hàng lỗi', icon: 'bi-exclamation-triangle', color: '#0284c7' },
     ],
   },
   {
@@ -107,8 +107,8 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-cart3',
     color: '#8b5cf6',
     permissions: [
-      { key: 'purchase_po',        label: 'Lập & quản lý đơn mua hàng (PO)', icon: 'bi-cart-check',     color: '#8b5cf6' },
-      { key: 'purchase_suppliers', label: 'Quản lý nhà cung cấp & vận chuyển', icon: 'bi-building-check', color: '#7c3aed' },
+      { key: 'purchase_po',        label: 'Lập và quản lý đơn mua hàng (PO)', icon: 'bi-cart-check',     color: '#8b5cf6' },
+      { key: 'purchase_suppliers', label: 'Quản lý nhà cung cấp và vận chuyển', icon: 'bi-building-check', color: '#7c3aed' },
     ],
   },
   {
@@ -118,8 +118,8 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-megaphone',
     color: '#ec4899',
     permissions: [
-      { key: 'mkt_products',  label: 'Quản lý sản phẩm & thương hiệu',    icon: 'bi-box-seam', color: '#ec4899' },
-      { key: 'mkt_campaigns', label: 'Thị trường, sự kiện & đối thủ',     icon: 'bi-bullseye', color: '#db2777' },
+      { key: 'mkt_products',  label: 'Quản lý sản phẩm và thương hiệu',    icon: 'bi-box-seam', color: '#ec4899' },
+      { key: 'mkt_campaigns', label: 'Thị trường, sự kiện và đối thủ',     icon: 'bi-bullseye', color: '#db2777' },
     ],
   },
   {
@@ -129,8 +129,8 @@ export const PERMISSION_GROUPS_BY_DEPT: DepartmentPermissionGroup[] = [
     icon: 'bi-people',
     color: '#0ea5e9',
     permissions: [
-      { key: 'hr_profiles', label: 'Quản lý hồ sơ nhân sự & tuyển dụng', icon: 'bi-person-badge', color: '#0ea5e9' },
-      { key: 'hr_payroll',  label: 'Chấm công, tính lương & bảo hiểm',   icon: 'bi-calculator',   color: '#0284c7' },
+      { key: 'hr_profiles', label: 'Quản lý hồ sơ nhân sự và tuyển dụng', icon: 'bi-person-badge', color: '#0ea5e9' },
+      { key: 'hr_payroll',  label: 'Chấm công, tính lương và bảo hiểm',   icon: 'bi-calculator',   color: '#0284c7' },
     ],
   },
 ];
@@ -164,7 +164,7 @@ const ROLE_OPTIONS = [
   {
     value: 'ADMIN',
     label: 'Quản trị viên',
-    desc: 'Toàn quyền quản lý phân hệ & thiết lập hệ thống',
+    desc: 'Toàn quyền quản lý phân hệ và thiết lập hệ thống',
     icon: 'bi-shield-check',
     color: '#f59e0b',
   },
@@ -846,7 +846,7 @@ export const UserAuthManagementPage: React.FC = () => {
             }`}
           >
             <i className="bi bi-shield-lock" />
-            <span>Vai trò & Quyền hạn</span>
+            <span>Vai trò và quyền hạn</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600">
               {editRole === 'ADMIN' ? 'Toàn quyền' : `${editPerms.length} quyền`}
             </span>
@@ -1247,7 +1247,7 @@ export const UserAuthManagementPage: React.FC = () => {
 
   return (
     <SplitLayoutPage
-      title="Phân quyền người dùng & Tài khoản"
+      title="Phân quyền người dùng và tài khoản"
       description="Quản lý tài khoản đăng nhập, nhóm quyền hạn và phân quyền truy cập 18 phòng ban"
       icon="bi-person-lock"
       color="violet"

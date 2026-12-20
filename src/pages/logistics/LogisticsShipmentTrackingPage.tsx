@@ -84,7 +84,7 @@ const SHIPMENT_STEPS: ModernStepItem[] = [
     id: 'active',
     title: 'Đang vận chuyển',
     mobileTitle: 'Đang giao',
-    desc: 'Vận đơn chờ lấy hàng & đang trên tuyến giao',
+    desc: 'Vận đơn chờ lấy hàng và đang trên tuyến giao',
     badge: 'ĐANG GIAO',
     icon: <Truck size={16} />,
   },
@@ -93,7 +93,7 @@ const SHIPMENT_STEPS: ModernStepItem[] = [
     id: 'completed',
     title: 'Đã giao thành công',
     mobileTitle: 'Hoàn tất',
-    desc: 'Lịch sử vận đơn đã giao hàng & đối soát COD',
+    desc: 'Lịch sử vận đơn đã giao hàng và đối soát COD',
     badge: 'HOÀN TẤT',
     badgeVariant: 'success',
     icon: <CheckCircleFill size={16} />,
@@ -103,7 +103,7 @@ const SHIPMENT_STEPS: ModernStepItem[] = [
     id: 'carriers',
     title: 'Đơn vị vận chuyển',
     mobileTitle: 'Nhà xe',
-    desc: 'Đối tác vận tải, chành xe & đội xe trong hệ thống',
+    desc: 'Đối tác vận tải, chành xe và đội xe trong hệ thống',
     badge: 'ĐỐI TÁC',
     icon: <Building size={16} />,
   },
@@ -1152,7 +1152,7 @@ export const LogisticsShipmentTrackingPage: React.FC = () => {
                     <tr className="text-slate-500 text-[11px] uppercase tracking-[0.06em] font-bold">
                       <th className="py-2.5 px-3.5 w-40">Mã ĐVVC</th>
                       <th className="py-2.5 px-3.5">Đơn vị vận chuyển</th>
-                      <th className="hidden md:table-cell py-2.5 px-3.5">Loại dịch vụ & Tuyến đường</th>
+                      <th className="hidden md:table-cell py-2.5 px-3.5">Loại dịch vụ và tuyến đường</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5">Người liên hệ / SĐT</th>
                       <th className="py-2.5 px-3.5 text-center w-32">Trạng thái</th>
                     </tr>

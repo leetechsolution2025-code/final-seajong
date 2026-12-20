@@ -141,7 +141,7 @@ export function KiemKhoModal({ onClose, onSaved }: KiemKhoModalProps) {
   const [categories, setCategories]   = React.useState<{ id: string; name: string; level?: number; code?: string }[]>([]);
   const [filterCat,  setFilterCat]    = React.useState("");
   const [page, setPage] = React.useState(1);
-  const rowsPerPage = 50;
+  const [rowsPerPage, setRowsPerPage] = React.useState(50);
   const [filterSt,   setFilterSt]     = React.useState("");
   const [searchQ,    setSearchQ]      = React.useState("");
 
@@ -1497,6 +1497,11 @@ export function KiemKhoModal({ onClose, onSaved }: KiemKhoModalProps) {
               totalPages={totalPages}
               itemName="mặt hàng"
               onPageChange={setPage}
+              onPageSizeChange={(newSize) => {
+                setRowsPerPage(newSize);
+                setPage(1);
+              }}
+              pageSizeOptions={[10, 20, 50, 100]}
               style={{ flexShrink: 0, background: "var(--card)" }}
             />
           )}

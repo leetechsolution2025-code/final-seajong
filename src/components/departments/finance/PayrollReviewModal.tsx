@@ -199,8 +199,8 @@ export function PayrollReviewModal({
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="m-0 text-base font-bold text-slate-900">
                 {mode === "director"
-                  ? `Xem xét & Phê duyệt bảng lương Tháng ${String(month).padStart(2, "0")}/${year}`
-                  : `Kiểm tra & Duyệt bảng lương Tháng ${String(month).padStart(2, "0")}/${year}`}
+                  ? `Xem xét và phê duyệt bảng lương Tháng ${String(month).padStart(2, "0")}/${year}`
+                  : `Kiểm tra và duyệt bảng lương Tháng ${String(month).padStart(2, "0")}/${year}`}
               </h2>
               {isDirectorApproved ? (
                 <Badge variant="success">Giám đốc đã duyệt</Badge>

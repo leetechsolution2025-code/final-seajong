@@ -214,7 +214,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
               <Toggle
                 checked={includeCashAssets}
                 onChange={(checked) => setIncludeCashAssets(checked)}
-                label="Bảng kê Tài sản bằng tiền & Tiền gửi"
+                label="Bảng kê Tài sản bằng tiền và tiền gửi"
               />
               <Toggle
                 checked={includeFixedAssets}
@@ -392,7 +392,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                 color: '#475569',
               }}
             >
-              (V/v: Báo cáo quản lý Vốn bằng tiền & Danh mục Tài sản cố định - Cập nhật tính đến {meta.docDate})
+              (V/v: Báo cáo quản lý Vốn bằng tiền và danh mục Tài sản cố định - Cập nhật tính đến {meta.docDate})
             </div>
             <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px' }}>
               Chuẩn mực kế toán doanh nghiệp Việt Nam theo Thông tư 200/2014/TT-BTC
@@ -452,13 +452,13 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                   }}
                 >
                   <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: '#1e40af', textTransform: 'uppercase' }}>
-                    VỐN BẰNG TIỀN & TIỀN GỬI
+                    VỐN BẰNG TIỀN VÀ TIỀN GỬI
                   </div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#1d4ed8', marginTop: '4px' }}>
                     {formatNumberGroup(stats.totalCashAssets)} đ
                   </div>
                   <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '2px' }}>
-                    {cashAssets.length} quỹ & tài khoản NH
+                    {cashAssets.length} quỹ và tài khoản NH
                   </div>
                 </div>
 
@@ -477,7 +477,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                     {formatNumberGroup(stats.totalOriginalPrice)} đ
                   </div>
                   <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '2px' }}>
-                    {fixedAssets.length} máy móc & thiết bị
+                    {fixedAssets.length} máy móc và thiết bị
                   </div>
                 </div>
 
@@ -518,7 +518,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                   justifyContent: 'space-between',
                 }}
               >
-                <span>II. CHI TIẾT VỐN BẰNG TIỀN & TIỀN GỬI NGÂN HÀNG (TK 111, 112, 128)</span>
+                <span>II. CHI TIẾT VỐN BẰNG TIỀN VÀ TIỀN GỬI NGÂN HÀNG (TK 111, 112, 128)</span>
                 <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>
                   Đơn vị tính: Đồng (VNĐ)
                 </span>
@@ -545,13 +545,13 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                       STT
                     </th>
                     <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 800, border: 'none' }}>
-                      Quỹ tiền mặt & Tài khoản ngân hàng
+                      Quỹ tiền mặt và tài khoản ngân hàng
                     </th>
                     <th style={{ padding: '8px 10px', textAlign: 'left', width: '180px', fontWeight: 800, border: 'none' }}>
                       Người phụ trách
                     </th>
                     <th style={{ padding: '8px 10px', textAlign: 'right', width: '200px', fontWeight: 800, border: 'none' }}>
-                      Số dư hiện tại / Kỳ hạn & Lãi suất
+                      Số dư hiện tại / Kỳ hạn và lãi suất
                     </th>
                   </tr>
                 </thead>
@@ -613,7 +613,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                     }}
                   >
                     <td colSpan={3} style={{ padding: '9px 10px', textAlign: 'right', textTransform: 'uppercase', color: '#0f172a', border: 'none' }}>
-                      TỔNG CỘNG VỐN BẰNG TIỀN & TIỀN GỬI (II):
+                      TỔNG CỘNG VỐN BẰNG TIỀN VÀ TIỀN GỬI (II):
                     </td>
                     <td style={{ padding: '9px 10px', textAlign: 'right', color: '#003087', fontSize: '0.875rem', border: 'none' }}>
                       {formatNumberGroup(stats.totalCashAssets)} đ
@@ -639,7 +639,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                   justifyContent: 'space-between',
                 }}
               >
-                <span>III. CHI TIẾT DANH MỤC TÀI SẢN CỐ ĐỊNH & KHẤU HAO (TK 211, 214)</span>
+                <span>III. CHI TIẾT DANH MỤC TÀI SẢN CỐ ĐỊNH VÀ KHẤU HAO (TK 211, 214)</span>
                 <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 400 }}>
                   Đơn vị tính: Đồng (VNĐ)
                 </span>
@@ -666,7 +666,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
                       STT
                     </th>
                     <th style={{ padding: '8px 8px', textAlign: 'left', fontWeight: 800, border: 'none' }}>
-                      Tên tài sản cố định & Đơn vị sử dụng
+                      Tên tài sản cố định và đơn vị sử dụng
                     </th>
                     <th style={{ padding: '8px 10px', textAlign: 'right', width: '230px', fontWeight: 800, border: 'none' }}>
                       Nguyên giá / GT còn lại / Khấu hao

@@ -261,7 +261,7 @@ export const DealerPortalPage: React.FC = () => {
   const [selectedSupportTicket, setSelectedSupportTicket] = useState<any | null>(null);
   const [showSupportFormDrawer, setShowSupportFormDrawer] = useState<boolean>(false);
   const [editingSupportTicketId, setEditingSupportTicketId] = useState<string | null>(null);
-  const [supportFormType, setSupportFormType] = useState<string>('Bảo hành & Linh kiện');
+  const [supportFormType, setSupportFormType] = useState<string>('Bảo hành và linh kiện');
   const [supportFormTitle, setSupportFormTitle] = useState<string>('');
   const [supportFormContent, setSupportFormContent] = useState<string>('');
   const [supportFormOrderCode, setSupportFormOrderCode] = useState<string>('');
@@ -374,7 +374,7 @@ export const DealerPortalPage: React.FC = () => {
 
   const handleOpenCreateSupportTicket = () => {
     setEditingSupportTicketId(null);
-    setSupportFormType('Bảo hành & Linh kiện');
+    setSupportFormType('Bảo hành và linh kiện');
     setSupportFormTitle('');
     setSupportFormContent('');
     setSupportFormOrderCode('');
@@ -392,7 +392,7 @@ export const DealerPortalPage: React.FC = () => {
       .trim();
 
     setEditingSupportTicketId(ticket.id);
-    setSupportFormType(ticket.type || 'Bảo hành & Linh kiện');
+    setSupportFormType(ticket.type || 'Bảo hành và linh kiện');
     setSupportFormTitle(ticket.title || '');
     setSupportFormContent(cleanBody);
     setSupportFormOrderCode(ticket.orderCode || (orderMatch ? orderMatch[1].trim() : ''));
@@ -905,7 +905,7 @@ export const DealerPortalPage: React.FC = () => {
       num: 1,
       id: 'in_progress',
       title: 'Đang thực hiện',
-      desc: 'Bản nháp & chờ duyệt',
+      desc: 'Bản nháp và chờ duyệt',
       badge: inProgressOrders.length > 0 ? `${inProgressOrders.length} đơn` : undefined,
       badgeVariant: 'warning',
       icon: <ClockHistory className="w-4 h-4" />,
@@ -914,7 +914,7 @@ export const DealerPortalPage: React.FC = () => {
       num: 2,
       id: 'completed',
       title: 'Đã hoàn thành',
-      desc: 'Đơn hàng đã nhận & tất toán',
+      desc: 'Đơn hàng đã nhận và tất toán',
       badge: completedOrders.length > 0 ? `${completedOrders.length} đơn` : undefined,
       badgeVariant: 'success',
       icon: <CheckCircle className="w-4 h-4" />,
@@ -927,14 +927,14 @@ export const DealerPortalPage: React.FC = () => {
       num: 1,
       id: 'debt_tracking',
       title: 'Theo dõi công nợ',
-      desc: 'Hạn mức, dư nợ & lịch sử thanh toán',
+      desc: 'Hạn mức, dư nợ và lịch sử thanh toán',
       icon: <CashCoin className="w-4 h-4" />,
     },
     {
       num: 2,
       id: 'reward_calculation',
       title: 'Tính toán điểm thưởng',
-      desc: 'Điểm tích lũy & chính sách chiết khấu',
+      desc: 'Điểm tích lũy và chính sách chiết khấu',
       icon: <Trophy className="w-4 h-4" />,
     },
   ], []);
@@ -957,7 +957,7 @@ export const DealerPortalPage: React.FC = () => {
       num: 1,
       id: 'support_list',
       title: 'Danh sách yêu cầu',
-      desc: 'Yêu cầu chờ tiếp nhận & đang xử lý',
+      desc: 'Yêu cầu chờ tiếp nhận và đang xử lý',
       badge: activeSupportTickets.length > 0 ? `${activeSupportTickets.length} yêu cầu` : undefined,
       badgeVariant: 'warning',
       icon: <Headset className="w-4 h-4" />,
@@ -3028,11 +3028,11 @@ export const DealerPortalPage: React.FC = () => {
               value={supportFormType}
               onChange={(e) => setSupportFormType(e.target.value)}
               options={[
-                { value: 'Bảo hành & Linh kiện', label: 'Bảo hành & Cấp phát linh kiện' },
-                { value: 'Hỗ trợ catalog & POSM', label: 'Hỗ trợ Biển bảng, Kệ trưng bày (POSM) & Catalogue' },
-                { value: 'Cấp phát vật tư & phụ kiện', label: 'Cấp phát vật tư & phụ kiện lắp đặt' },
-                { value: 'Hỗ trợ đơn hàng & giao nhận', label: 'Hỗ trợ Đơn hàng & Giao nhận vận chuyển' },
-                { value: 'Đối soát công nợ & điểm thưởng', label: 'Đối soát Công nợ, Hạn mức & Điểm thưởng' },
+                { value: 'Bảo hành và linh kiện', label: 'Bảo hành và cấp phát linh kiện' },
+                { value: 'Hỗ trợ catalog và POSM', label: 'Hỗ trợ Biển bảng, Kệ trưng bày (POSM) và catalogue' },
+                { value: 'Cấp phát vật tư và phụ kiện', label: 'Cấp phát vật tư và phụ kiện lắp đặt' },
+                { value: 'Hỗ trợ đơn hàng và giao nhận', label: 'Hỗ trợ Đơn hàng và giao nhận vận chuyển' },
+                { value: 'Đối soát công nợ và điểm thưởng', label: 'Đối soát Công nợ, Hạn mức và điểm thưởng' },
                 { value: 'Xin cơ chế giá dự án / công trình', label: 'Xin cơ chế giá Dự án / Công trình' },
               ]}
             />
@@ -3075,7 +3075,7 @@ export const DealerPortalPage: React.FC = () => {
               type="text"
               value={supportFormTitle}
               onChange={(e) => setSupportFormTitle(e.target.value)}
-              placeholder="VD: Xin cấp bổ sung kệ trưng bày sen cây & lõi van bảo hành..."
+              placeholder="VD: Xin cấp bổ sung kệ trưng bày sen cây và lõi van bảo hành..."
               className="form-input"
             />
           </div>
@@ -3880,11 +3880,11 @@ export const DealerPortalPage: React.FC = () => {
                   minWidth: '215px',
                   options: [
                     { value: 'all', label: 'Tất cả phân loại yêu cầu' },
-                    { value: 'Bảo hành & Linh kiện', label: 'Bảo hành & Linh kiện' },
-                    { value: 'Hỗ trợ catalog & POSM', label: 'Hỗ trợ catalog & POSM' },
-                    { value: 'Cấp phát vật tư & phụ kiện', label: 'Cấp phát vật tư & phụ kiện' },
-                    { value: 'Hỗ trợ đơn hàng & giao nhận', label: 'Hỗ trợ đơn hàng & giao nhận' },
-                    { value: 'Đối soát công nợ & điểm thưởng', label: 'Đối soát công nợ & điểm thưởng' },
+                    { value: 'Bảo hành và linh kiện', label: 'Bảo hành và linh kiện' },
+                    { value: 'Hỗ trợ catalog và POSM', label: 'Hỗ trợ catalog và POSM' },
+                    { value: 'Cấp phát vật tư và phụ kiện', label: 'Cấp phát vật tư và phụ kiện' },
+                    { value: 'Hỗ trợ đơn hàng và giao nhận', label: 'Hỗ trợ đơn hàng và giao nhận' },
+                    { value: 'Đối soát công nợ và điểm thưởng', label: 'Đối soát công nợ và điểm thưởng' },
                     { value: 'Xin cơ chế giá dự án / công trình', label: 'Xin cơ chế giá dự án / công trình' },
                   ],
                 },
@@ -3952,7 +3952,7 @@ export const DealerPortalPage: React.FC = () => {
                       <th className="py-2.5 px-2.5 sm:px-3.5 w-[135px] sm:w-[165px]">Mã yêu cầu</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[135px]">Ngày gửi</th>
                       <th className="hidden md:table-cell py-2.5 px-3.5 w-[210px]">Phân loại yêu cầu</th>
-                      <th className="py-2.5 px-2.5 sm:px-3.5">Tiêu đề & Nội dung chi tiết</th>
+                      <th className="py-2.5 px-2.5 sm:px-3.5">Tiêu đề và Nội dung chi tiết</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[190px]">Chuyên viên tiếp nhận</th>
                       <th className="py-2.5 px-2.5 sm:px-3.5 text-center w-[105px] sm:w-[135px]">Trạng thái</th>
                     </tr>
@@ -4178,52 +4178,6 @@ export const DealerPortalPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Nhóm 4: Bộ phân trang & Select số lượng mỗi trang */}
-              <div className="flex items-center gap-2 shrink-0">
-                {/* Bộ phân trang (Pagination) */}
-                <div className="flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5 text-xs text-slate-600 shadow-2xs">
-                  <button
-                    type="button"
-                    disabled={productPage <= 1}
-                    onClick={() => setProductPage(prev => Math.max(1, prev - 1))}
-                    className="w-6 h-6 rounded flex items-center justify-center text-slate-500 hover:text-sky-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer transition-colors"
-                    title="Trang trước"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="px-1.5 font-medium text-[11px] whitespace-nowrap text-slate-600">
-                    <strong className="text-sky-800 font-bold">{productPage}</strong> / {totalProductPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={productPage >= totalProductPages}
-                    onClick={() => setProductPage(prev => Math.min(totalProductPages, prev + 1))}
-                    className="w-6 h-6 rounded flex items-center justify-center text-slate-500 hover:text-sky-700 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 cursor-pointer transition-colors"
-                    title="Trang sau"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Số lượng mỗi trang với icon ChevronDown chuẩn SVG */}
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={productPageSize}
-                    onChange={(e) => {
-                      const newSize = Number(e.target.value);
-                      setProductPageSize(newSize);
-                      setProductPage(1);
-                    }}
-                    className="appearance-none pl-2.5 pr-6 py-1 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 cursor-pointer focus:outline-hidden focus:border-sky-500 shadow-2xs font-medium"
-                    title="Số lượng mỗi trang"
-                  >
-                    <option value={12}>12 / trang</option>
-                    <option value={24}>24 / trang</option>
-                    <option value={48}>48 / trang</option>
-                  </select>
-                  <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 pointer-events-none" />
-                </div>
-              </div>
             </div>
 
             {/* Catalog Sản phẩm & Giỏ hàng */}
@@ -4355,6 +4309,20 @@ export const DealerPortalPage: React.FC = () => {
                     })
                   )}
                 </div>
+
+                <Pagination
+                  currentPage={productPage}
+                  totalItems={filteredProducts.length}
+                  pageSize={productPageSize}
+                  onPageChange={setProductPage}
+                  onPageSizeChange={(newSize) => {
+                    setProductPageSize(newSize);
+                    setProductPage(1);
+                  }}
+                  pageSizeOptions={[12, 24, 48]}
+                  itemName="sản phẩm"
+                  compact
+                />
               </div>
 
               {/* Cột phải: Giỏ hàng & Nút gửi đơn hàng */}

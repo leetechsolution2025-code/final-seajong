@@ -1070,7 +1070,7 @@ export const SalesRoutesPage: React.FC = () => {
               }
             >
               <PlayFill size={15} />
-              <span>{isSubmittingRoute ? 'Đang định tuyến & chốt...' : 'Chốt tuyến & Bắt đầu ca'}</span>
+              <span>{isSubmittingRoute ? 'Đang định tuyến và chốt...' : 'Chốt tuyến và bắt đầu ca'}</span>
             </Button>
           </div>
         }

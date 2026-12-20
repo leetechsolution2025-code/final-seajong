@@ -535,7 +535,7 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
       </div>
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 140 }}>
-        <SLabel>Điều khoản & Ghi chú đơn hàng</SLabel>
+        <SLabel>Điều khoản và ghi chú đơn hàng</SLabel>
         <textarea
           value={localGhiChu}
           onChange={e => setLocalGhiChu(e.target.value)}
@@ -639,7 +639,7 @@ function OrderPrintPreviewModal({ open, onClose, customer, custInfo, items, info
         {/* Thông tin khách hàng */}
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontWeight: 800, fontSize: 13, textTransform: "uppercase", color: "#003087", borderLeft: "3px solid #003087", paddingLeft: 8, marginBottom: 8 }}>
-            Thông tin khách hàng & Giao nhận
+            Thông tin khách hàng và giao nhận
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "5px 24px", fontSize: 12.5 }}>
             <div><strong>Khách hàng / Đơn vị:</strong> {localCustName || "—"}</div>
@@ -2842,7 +2842,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                 className="w-full font-bold text-sm"
                 style={{ height: 42, borderRadius: 8 }}
               >
-                Hoàn tất & Quay lại đơn hàng
+                Hoàn tất và quay lại đơn hàng
               </Button>
             </div>
           </div>
@@ -2988,7 +2988,7 @@ export function TaoDonHangModal({ open, onClose, customer, onSaved, type = "agen
                   <div className="order-modal-mobile-section-title" style={{ display: "none" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <i className="bi bi-box-seam text-sky-600" />
-                      Chọn & Thêm hàng hoá
+                      Chọn và thêm hàng hoá
                     </span>
                     {items.length > 0 && (
                       <button

@@ -476,7 +476,7 @@ export const ChiTietBaoGiaOffcanvas: React.FC<ChiTietBaoGiaOffcanvasProps> = ({
 
           <div className="flex-1 flex flex-col min-h-[140px]">
             <label className="block text-xs font-bold text-slate-700 mb-1.5 shrink-0">
-              Nội dung & Kết quả thương thảo <span className="text-red-500">*</span>
+              Nội dung và kết quả thương thảo <span className="text-red-500">*</span>
             </label>
             <textarea
               required
@@ -676,7 +676,7 @@ export const ChiTietBaoGiaOffcanvas: React.FC<ChiTietBaoGiaOffcanvasProps> = ({
 
           {cleanedNote && (
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-600 text-xs">
-              <span className="font-bold text-slate-700 block mb-1">Điều khoản & Ghi chú:</span>
+              <span className="font-bold text-slate-700 block mb-1">Điều khoản và ghi chú:</span>
               <div className="whitespace-pre-line line-clamp-3" title={cleanedNote}>
                 {cleanedNote}
               </div>

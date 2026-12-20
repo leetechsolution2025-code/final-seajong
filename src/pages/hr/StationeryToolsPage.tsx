@@ -1031,7 +1031,7 @@ const RequestsTab: React.FC<{
       <Modal
         isOpen={showPurchaseModal}
         onClose={() => setShowPurchaseModal(false)}
-        title="Quản lý Mua sắm & Nhập kho văn phòng phẩm"
+        title="Quản lý Mua sắm và nhập kho văn phòng phẩm"
         maxWidth="760px"
         footer={
           <div className="flex justify-between items-center w-full">
@@ -1815,7 +1815,7 @@ const InventoryTab: React.FC<{
 
           <div className="p-3.5 bg-gray-50/70 rounded-xl border border-gray-100 space-y-3">
             <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-              Phân loại & Giá trị
+              Phân loại và giá trị
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Select
@@ -3494,7 +3494,7 @@ export const StationeryToolsPage: React.FC = () => {
     {
       num: 1,
       id: 'requests',
-      title: 'Yêu cầu & Cấp phát',
+      title: 'Yêu cầu và cấp phát',
       desc: 'Phê duyệt và bàn giao',
       icon: <ClipboardCheck size={18} />,
     },

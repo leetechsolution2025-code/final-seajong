@@ -292,7 +292,7 @@ export const DepartmentPage: React.FC<{ deptCode?: string }> = ({ deptCode }) =>
               area: c.address || c.tinhThanh || 'Việt Nam',
               group,
               groupLabel,
-              source: c.sourceLabel || c.nguon || 'Thị trường & Marketing',
+              source: c.sourceLabel || c.nguon || 'Thị trường và marketing',
               status,
               statusLabel,
             };
@@ -435,7 +435,7 @@ export const DepartmentPage: React.FC<{ deptCode?: string }> = ({ deptCode }) =>
                   size="sm"
                   onClick={() => setIsConnectOpen(true)}
                   className="w-8 h-8 !p-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
-                  title="Cấu hình kết nối API & Webhook"
+                  title="Cấu hình kết nối API và webhook"
                 >
                   <i className="bi bi-gear-fill text-slate-500" />
                 </Button>
@@ -839,7 +839,7 @@ export const DepartmentPage: React.FC<{ deptCode?: string }> = ({ deptCode }) =>
                 ],
               },
             ]}
-            onExportExcel={() => alert('Đang xuất danh sách khách hàng & đối tác Seajong ra Excel')}
+            onExportExcel={() => alert('Đang xuất danh sách khách hàng và đối tác Seajong ra Excel')}
             rightActions={
               <Button
                 variant="primary"

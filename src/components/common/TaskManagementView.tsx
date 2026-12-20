@@ -4090,7 +4090,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                   }}
                 >
                   {scope === 'showroom_construction'
-                    ? 'Thi công & Trưng bày'
+                    ? 'Thi công và trưng bày'
                     : `${selectedContractGroup.tasks.length} nhiệm vụ`}
                 </span>
               </div>
@@ -4324,7 +4324,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
             label={scope === 'showroom_construction' ? 'Dự án / Công trình' : 'Nhóm công việc / Kế hoạch'}
             placeholder={
               scope === 'showroom_construction'
-                ? 'Ví dụ: Thi công quầy kệ & trưng bày showroom Seajong...'
+                ? 'Ví dụ: Thi công quầy kệ và trưng bày showroom Seajong...'
                 : 'Ví dụ: Chăm sóc đại lý, Kế hoạch kinh doanh tháng 11...'
             }
             value={newTaskProject}

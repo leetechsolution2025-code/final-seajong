@@ -337,7 +337,7 @@ export const SalesCustomersPage: React.FC = () => {
           });
         }
       })
-      .catch((err) => console.error('Lỗi nạp danh sách khách hàng & đại lý:', err))
+      .catch((err) => console.error('Lỗi nạp danh sách khách hàng và đại lý:', err))
       .finally(() => setLoading(false));
   };
 
@@ -721,7 +721,7 @@ export const SalesCustomersPage: React.FC = () => {
                       className="rounded border-slate-300 text-blue-600 cursor-pointer"
                     />
                   </th>
-                  <th className="py-2.5 px-2.5 sm:px-3.5">Mã, Tên đại lý & Địa chỉ</th>
+                  <th className="py-2.5 px-2.5 sm:px-3.5">Mã, Tên đại lý và địa chỉ</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5">Người đại diện</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5 text-right">Cam kết doanh số</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5 text-right">Hạn mức nợ</th>

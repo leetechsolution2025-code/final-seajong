@@ -36,8 +36,8 @@ import type { ModernStepItem } from '../../types';
 
 const SALARY_STEPS: ModernStepItem[] = [
   { num: 1, id: 'RECEIVING', title: 'Tiếp nhận', desc: 'Rà soát chỉ tiêu', icon: 'bi-envelope-check' },
-  { num: 2, id: 'APPROVAL', title: 'Đã xét duyệt', desc: 'Tờ trình & Phê duyệt', icon: 'bi-file-earmark-person' },
-  { num: 3, id: 'COMPLETION', title: 'Hoàn tất', desc: 'Quyết định & Cập nhật', icon: 'bi-check2-all' },
+  { num: 2, id: 'APPROVAL', title: 'Đã xét duyệt', desc: 'Tờ trình và phê duyệt', icon: 'bi-file-earmark-person' },
+  { num: 3, id: 'COMPLETION', title: 'Hoàn tất', desc: 'Quyết định và cập nhật', icon: 'bi-check2-all' },
 ];
 
 // ─── DATA INTERFACES ──────────────────────────────────────────────────────────
@@ -1048,7 +1048,7 @@ const ProposalSupportOffcanvas: React.FC<ProposalProps> = ({
         disabled={selectedItems.length === 0}
         className="bg-indigo-600 hover:bg-indigo-700 text-white"
       >
-        Xác nhận & Trình phê duyệt
+        Xác nhận và trình phê duyệt
       </Button>
     </div>
   );

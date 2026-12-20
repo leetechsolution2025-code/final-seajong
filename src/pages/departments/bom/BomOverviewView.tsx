@@ -605,8 +605,8 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '14px',
-        padding: '16px 20px 24px 20px',
+        gap: '8px',
+        padding: '8px',
         backgroundColor: 'var(--bg-surface-1)',
         height: '100%',
         maxHeight: '100%',
@@ -814,7 +814,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '12px',
+          gap: '8px',
         }}
       >
         {/* KPI 1: Doanh thu */}
@@ -1097,7 +1097,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
         style={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1.8fr) minmax(0, 1.2fr)',
-          gap: '14px',
+          gap: '8px',
           flex: 1,
           minHeight: '340px',
         }}
@@ -1124,7 +1124,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
               </h3>
               {!isMobileViewport && (
                 <p className="bom-chart-subtitle" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-                  Cơ cấu doanh thu thực hiện qua các tháng: Thương hiệu Seajong & Gia công OEM so với Kế hoạch
+                  Cơ cấu doanh thu thực hiện qua các tháng: Thương hiệu Seajong và gia công OEM so với Kế hoạch
                 </p>
               )}
             </div>

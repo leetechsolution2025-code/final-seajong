@@ -23,15 +23,15 @@ export const InventoryOptimizationPage: React.FC<InventoryOptimizationPageProps>
     {
       num: 2,
       id: 'lot-serial-aging',
-      title: 'Lô, Serial & Tuổi tồn',
-      desc: 'Quy tắc FIFO/FEFO, hạn dùng & hàng đọng',
+      title: 'Lô, Serial và tuổi tồn',
+      desc: 'Quy tắc FIFO/FEFO, hạn dùng và hàng đọng',
       icon: 'bi-upc-scan',
       badge: 'TRUY VẾT',
     },
     {
       num: 3,
       id: 'rop-safety-stock',
-      title: 'Tồn an toàn & ROP',
+      title: 'Tồn an toàn và ROP',
       desc: 'Điểm đặt hàng lại và tự động tạo LSX / PO',
       icon: 'bi-shield-check',
       badge: 'ĐẶT HÀNG LẠI',
@@ -53,14 +53,14 @@ export const InventoryOptimizationPage: React.FC<InventoryOptimizationPageProps>
           text: '<strong>4 SKU</strong> chiếm <strong>20% giá trị</strong> luân chuyển (Giữ tồn định kỳ, nhu cầu biến động vừa)',
         },
         {
-          badge: 'NHÓM C (PHỤ KIỆN & ỐC VÍT)',
+          badge: 'NHÓM C (PHỤ KIỆN VÀ ỐC VÍT)',
           badgeColor: 'bg-slate-100 text-slate-700 border-slate-300',
           text: '<strong>4 SKU</strong> chiếm <strong>7% giá trị</strong> (Phụ kiện, ốc vít, gioăng - Nhập sỉ theo bao/thùng lớn)',
         },
         {
           badge: 'TỔNG GIÁ TRỊ LUÂN CHUYỂN',
           badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-          text: 'Tổng giá trị hàng hoá phân tích đạt: <strong>4.832,2 triệu đồng</strong> (12 SKU chủ lực thiết bị vệ sinh & linh kiện Seajong)',
+          text: 'Tổng giá trị hàng hoá phân tích đạt: <strong>4.832,2 triệu đồng</strong> (12 SKU chủ lực thiết bị vệ sinh và linh kiện Seajong)',
         },
       ];
     }
@@ -79,12 +79,12 @@ export const InventoryOptimizationPage: React.FC<InventoryOptimizationPageProps>
         {
           badge: 'CHẬM LUÂN CHUYỂN (90-180D)',
           badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-          text: '<strong>1 Lô</strong> nằm kho 90-180 ngày (Ưu tiên chỉ định xuất theo nguyên tắc FIFO để tránh lão hóa gioăng & xi mạ)',
+          text: '<strong>1 Lô</strong> nằm kho 90-180 ngày (Ưu tiên chỉ định xuất theo nguyên tắc FIFO để tránh lão hóa gioăng và xi mạ)',
         },
         {
-          badge: 'CẢNH BÁO FEFO & ĐÓNG BĂNG',
+          badge: 'CẢNH BÁO FEFO VÀ ĐÓNG BĂNG',
           badgeColor: 'bg-rose-50 text-rose-700 border-rose-200',
-          text: '<strong>2 Lô</strong> cận hạn sử dụng <60 ngày (Keo silicon & Pin cảm ứng) hoặc tồn đọng >180 ngày cần mở chương trình xả hàng',
+          text: '<strong>2 Lô</strong> cận hạn sử dụng <60 ngày (Keo silicon và pin cảm ứng) hoặc tồn đọng >180 ngày cần mở chương trình xả hàng',
         },
       ];
     }
@@ -93,12 +93,12 @@ export const InventoryOptimizationPage: React.FC<InventoryOptimizationPageProps>
       {
         badge: 'NGUY CẤP',
         badgeColor: 'bg-rose-50 text-rose-700 border-rose-200',
-        text: '<strong>2 SKU</strong> dưới mức tồn an toàn (Bồn cầu SJ-B101 & Van Ceramic Sedal) - Cần tạo Lệnh sản xuất / Đơn mua khẩn cấp!',
+        text: '<strong>2 SKU</strong> dưới mức tồn an toàn (Bồn cầu SJ-B101 và van Ceramic Sedal) - Cần tạo Lệnh sản xuất / Đơn mua khẩn cấp!',
       },
       {
         badge: 'CHẠM NGƯỠNG',
         badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-        text: '<strong>2 SKU</strong> chạm điểm đặt hàng lại (Sen cây SJ-S501 & Keo Silicon) - Sẵn sàng tạo LSX / PO bù tồn',
+        text: '<strong>2 SKU</strong> chạm điểm đặt hàng lại (Sen cây SJ-S501 và keo Silicon) - Sẵn sàng tạo LSX / PO bù tồn',
       },
       {
         badge: 'AN TOÀN',
@@ -117,7 +117,7 @@ export const InventoryOptimizationPage: React.FC<InventoryOptimizationPageProps>
     <StepPage
       className="logistics-mobile-page"
       title="Tối ưu tồn kho"
-      description="Phân tích ma trận ABC/XYZ, kiểm soát tuổi tồn & hạn dùng (FIFO/FEFO), tự động tính toán tồn an toàn và điểm đặt hàng lại (ROP)"
+      description="Phân tích ma trận ABC/XYZ, kiểm soát tuổi tồn và hạn dùng (FIFO/FEFO), tự động tính toán tồn an toàn và điểm đặt hàng lại (ROP)"
       icon="bi-sliders"
       color="blue"
       badge="TỐI ƯU TỒN KHO"

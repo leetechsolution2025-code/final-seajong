@@ -179,8 +179,8 @@ export const PrintPreviewModal: React.FC<PrintPreviewModalProps> = ({
             <button
               type="button"
               onClick={() => setShowSidebar(!showSidebar)}
-              title={showSidebar ? 'Ẩn chữ ký & cài đặt' : 'Chữ ký & cài đặt'}
-              aria-label={showSidebar ? 'Ẩn chữ ký & cài đặt' : 'Chữ ký & cài đặt'}
+              title={showSidebar ? 'Ẩn chữ ký và cài đặt' : 'Chữ ký và cài đặt'}
+              aria-label={showSidebar ? 'Ẩn chữ ký và cài đặt' : 'Chữ ký và cài đặt'}
               className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors text-sm ${
                 showSidebar
                   ? 'bg-blue-50 border-blue-300 text-blue-700'

@@ -4,8 +4,9 @@ import { LaborRulesView } from './LaborRulesView';
 import { HolidayRulesView } from './HolidayRulesView';
 import { IntranetSetupView } from './IntranetSetupView';
 import { SystemParametersView } from './SystemParametersView';
+import { InvoiceEmailConfigView } from './InvoiceEmailConfigView';
 import type { ModernStepItem } from '../../../types';
-import { Book, CalendarCheck, Wifi, Sliders } from 'react-bootstrap-icons';
+import { Book, CalendarCheck, Wifi, Sliders, EnvelopeAt } from 'react-bootstrap-icons';
 import { useToast } from '../../../components/ui/Toast';
 
 export interface LaborRulesPageProps {
@@ -61,6 +62,14 @@ export const LaborRulesPage: React.FC<LaborRulesPageProps> = ({
       desc: 'Tham số hệ thống và API Key',
       icon: <Sliders size={16} />,
     },
+    {
+      num: 5,
+      id: 'invoice-email',
+      title: 'Email hóa đơn',
+      mobileTitle: 'Email HĐ',
+      desc: 'Tự động cào hóa đơn qua IMAP',
+      icon: <EnvelopeAt size={16} />,
+    },
   ];
 
   return (
@@ -84,7 +93,7 @@ export const LaborRulesPage: React.FC<LaborRulesPageProps> = ({
           display: 'flex',
           flexDirection: 'column',
           minHeight: 0,
-          padding: '16px',
+          padding: '8px',
           overflowY: 'auto',
         }}
       >
@@ -99,6 +108,9 @@ export const LaborRulesPage: React.FC<LaborRulesPageProps> = ({
         )}
         {currentStep === 4 && (
           <SystemParametersView onShowToast={handleToast} />
+        )}
+        {currentStep === 5 && (
+          <InvoiceEmailConfigView onShowToast={handleToast} />
         )}
       </div>
     </StepPage>

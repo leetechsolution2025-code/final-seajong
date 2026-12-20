@@ -84,7 +84,7 @@ interface StockLine {
   soLuongYC: number;   // yêu cầu / chứng từ
   soLuong: number;   // thực xuất
   soLuongTon?: number;   // tồn kho tại kho xuất (lấy từ search API)
-  fromWarehouseId?: string; // kho xuất riêng cho từng dòng (hỗ trợ xuất từ cả Kho thương mại & Kho sản xuất lắp ráp)
+  fromWarehouseId?: string; // kho xuất riêng cho từng dòng (hỗ trợ xuất từ cả Kho thương mại và kho sản xuất lắp ráp)
   warehouseStocks?: Array<{
     warehouseId: string;
     warehouseName: string;
@@ -1928,7 +1928,7 @@ export function XuatKhoModal({ onClose, onSaved, initialMode, initialSoId, initi
                 }}
                 title={
                   !canPrint
-                    ? "Chưa được cấp quyền In phiếu kho & in tem nhiệt"
+                    ? "Chưa được cấp quyền In phiếu kho và in tem nhiệt"
                     : isCapPhatVatTu
                     ? "Đã khoá khi cấp phát vật tư — chỉ mở khi xuất thành phẩm"
                     : "In tem sản phẩm"
@@ -1993,7 +1993,7 @@ export function XuatKhoModal({ onClose, onSaved, initialMode, initialSoId, initi
                     color: canSave ? "#f59e0b" : "var(--muted-foreground)",
                   }}
                 >
-                  Xác nhận & In phiếu
+                  Xác nhận và in phiếu
                 </Button>
                 <Button
                   variant="primary"

@@ -975,7 +975,7 @@ export default function XemTruocDonMuaHangModal({
           entityId: targetOrderId || targetOrderCode,
           entityCode: targetOrderCode,
           entityTitle: `Đơn mua hàng ${targetOrderCode} - ${supName}`,
-          department: "Phòng Mua hàng & Cung ứng",
+          department: "Phòng Mua hàng và cung ứng",
           amount: tongCong,
           priority: "high",
           reason: `Trình duyệt đơn mua hàng ${targetOrderCode} cho nhà cung cấp ${supName}${datCocPct > 0 ? ` (Yêu cầu đặt cọc ${datCocPct}% = ${tienDatCoc.toLocaleString("vi-VN")} đ)` : ""}`,
@@ -1075,8 +1075,8 @@ export default function XemTruocDonMuaHangModal({
       <Button
         variant="outline"
         size="icon"
-        title="Lưu & Xuất PDF"
-        aria-label="Lưu & Xuất PDF"
+        title="Lưu và xuất PDF"
+        aria-label="Lưu và xuất PDF"
         isLoading={submitting}
         disabled={submitting || saving || submittingApproval}
         onClick={handleExportPDF}

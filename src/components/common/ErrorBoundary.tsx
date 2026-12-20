@@ -23,6 +23,21 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary bắt được lỗi:', error, errorInfo);
+    const msg = String(error?.message || '');
+    const isChunkErr =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('error loading dynamically imported module') ||
+      msg.includes('Loading chunk') ||
+      msg.includes('ChunkLoadError');
+    if (isChunkErr && typeof window !== 'undefined') {
+      const lastReload = Number(sessionStorage.getItem('seajong_chunk_reload_at') || 0);
+      if (Date.now() - lastReload > 15000) {
+        sessionStorage.setItem('seajong_chunk_reload_at', String(Date.now()));
+        window.location.replace(`${window.location.origin}${window.location.pathname}?_t=${Date.now()}`);
+        return;
+      }
+    }
     this.setState({ errorInfo });
   }
 
@@ -79,7 +94,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleClearCacheAndReload}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer border border-slate-300"
               >
-                Xóa bộ nhớ đệm & Tải lại
+                Xóa bộ nhớ đệm và tải lại
               </button>
               <button
                 type="button"

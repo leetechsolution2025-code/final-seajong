@@ -1459,7 +1459,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
               <th className="!px-2.5 md:!px-[14px] !py-2.5 md:!py-3 whitespace-nowrap">Nội dung yêu cầu</th>
               <th className="hidden md:table-cell" style={{ padding: '12px 14px', width: '150px', minWidth: '140px', whiteSpace: 'nowrap' }}>Thời gian gửi</th>
               <th className="hidden md:table-cell" style={{ padding: '12px 14px', width: '130px', minWidth: '120px', textAlign: 'right', whiteSpace: 'nowrap' }}>Số tiền VND</th>
-              <th className="hidden md:table-cell" style={{ padding: '12px 14px', width: '230px', minWidth: '210px', whiteSpace: 'nowrap' }}>Đơn vị & Người duyệt</th>
+              <th className="hidden md:table-cell" style={{ padding: '12px 14px', width: '230px', minWidth: '210px', whiteSpace: 'nowrap' }}>Đơn vị và người duyệt</th>
               <th className="hidden md:table-cell" style={{ padding: '12px 14px', width: '130px', minWidth: '120px', textAlign: 'center', whiteSpace: 'nowrap' }}>Trạng thái</th>
             </tr>
           </thead>
@@ -1830,11 +1830,11 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
           <span>
             {isMoneyRequest(selectedCreateType) ? (
               <>
-                Nội dung tài chính/tiền: Chuyển <strong>Phòng Tài chính – Kế toán</strong> giải quyết & giải ngân
+                Nội dung tài chính/tiền: Chuyển <strong>Phòng Tài chính – Kế toán</strong> giải quyết và giải ngân
               </>
             ) : (
               <>
-                Nội dung thời gian/nhân sự: Chuyển <strong>Phòng Hành chính - Nhân sự</strong> theo dõi & tính công
+                Nội dung thời gian/nhân sự: Chuyển <strong>Phòng Hành chính - Nhân sự</strong> theo dõi và tính công
               </>
             )}
           </span>
@@ -2499,7 +2499,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Đơn vị xử lý & Thời gian gửi:</div>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Đơn vị xử lý và thời gian gửi:</div>
                   <div style={{ fontWeight: 700, color: isMoneyRequest(viewingRequest.type) ? '#0284c7' : '#7c3aed' }}>
                     {isMoneyRequest(viewingRequest.type) ? 'Phòng Tài chính – Kế toán' : 'Phòng Hành chính - Nhân sự'}
                   </div>
@@ -2530,7 +2530,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
               {viewingRequest.type === 'advance' && (
                 <div style={{ backgroundColor: '#f0f9ff', padding: '10px 14px', borderRadius: '8px', border: '1px solid #bae6fd', fontSize: '0.8125rem' }}>
                   <div style={{ fontWeight: 700, color: '#0369a1', marginBottom: '4px' }}>
-                    Chi tiết tạm ứng & Kế hoạch hoàn ứng:
+                    Chi tiết tạm ứng và kế hoạch hoàn ứng:
                   </div>
                   <div style={{ color: '#0f172a' }}>
                     • Số tiền: <strong>{formatNumberGroup(viewingRequest.advanceAmount)} đ</strong> • Hạn hoàn ứng: <strong>{viewingRequest.advanceDueDate || '—'}</strong>

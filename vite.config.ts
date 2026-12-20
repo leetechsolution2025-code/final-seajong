@@ -3153,6 +3153,9 @@ function autoBackendPlugin(): Plugin {
 
       server.watcher.add(path.join(__dirname, 'server.js'))
       server.watcher.add(path.join(__dirname, 'server', 'financeAccountingRouter.js'))
+      server.watcher.add(path.join(__dirname, 'server', 'financeComplianceRouter.js'))
+      server.watcher.add(path.join(__dirname, 'server', 'invoiceEmailSyncService.js'))
+      server.watcher.add(path.join(__dirname, 'server', 'financialAnomalyEngine.js'))
       server.watcher.add(path.join(__dirname, 'services', 'prismaFinanceSyncService.js'))
       server.watcher.add(path.join(__dirname, 'services', 'journalSyncService.js'))
       server.watcher.add(path.join(__dirname, 'services', 'financialReportEngine.js'))
@@ -3160,6 +3163,9 @@ function autoBackendPlugin(): Plugin {
         if (
           file.endsWith('server.js') ||
           file.endsWith('financeAccountingRouter.js') ||
+          file.endsWith('financeComplianceRouter.js') ||
+          file.endsWith('invoiceEmailSyncService.js') ||
+          file.endsWith('financialAnomalyEngine.js') ||
           file.endsWith('prismaFinanceSyncService.js') ||
           file.endsWith('journalSyncService.js') ||
           file.endsWith('financialReportEngine.js')
@@ -3193,7 +3199,6 @@ export default defineConfig({
           if (id.includes('react-bootstrap-icons') || id.includes('lucide-react')) return 'vendor-icons';
           if (id.includes('apexcharts') || id.includes('react-apexcharts')) return 'vendor-charts';
           if (id.includes('/xlsx/')) return 'vendor-xlsx';
-          if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('html2pdf')) return 'vendor-pdf';
           if (id.includes('framer-motion') || id.includes('motion-dom')) return 'vendor-motion';
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('react-router')) return 'vendor-react';
         },

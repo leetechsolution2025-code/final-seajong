@@ -80,15 +80,15 @@ interface CategoryConfig {
 const ARCHIVE_CATEGORIES: CategoryConfig[] = [
   {
     id: 'executive',
-    label: 'Văn bản điều hành & Quyết định BGĐ',
+    label: 'Văn bản điều hành và quyết định BGĐ',
     shortLabel: 'Văn bản điều hành',
     codePrefix: 'QĐ',
     badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
   },
   {
     id: 'legal_cert',
-    label: 'Hồ sơ Pháp lý & Chứng nhận CO/CQ',
-    shortLabel: 'Pháp lý & CO/CQ',
+    label: 'Hồ sơ Pháp lý và chứng nhận CO/CQ',
+    shortLabel: 'Pháp lý và CO/CQ',
     codePrefix: 'PL',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200/80',
   },
@@ -108,8 +108,8 @@ const ARCHIVE_CATEGORIES: CategoryConfig[] = [
   },
   {
     id: 'technical',
-    label: 'Tài liệu Kỹ thuật & Hướng dẫn lắp đặt',
-    shortLabel: 'Kỹ thuật & Lắp đặt',
+    label: 'Tài liệu Kỹ thuật và hướng dẫn lắp đặt',
+    shortLabel: 'Kỹ thuật và lắp đặt',
     codePrefix: 'KT',
     badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80',
   },
@@ -119,10 +119,10 @@ const DEPARTMENT_OPTIONS: SelectOption[] = [
   { value: 'board', label: 'Ban Giám đốc' },
   { value: 'sales', label: 'Phòng Kinh doanh' },
   { value: 'marketing', label: 'Phòng Marketing' },
-  { value: 'logistics', label: 'Kho vận & Giao nhận' },
+  { value: 'logistics', label: 'Kho vận và giao nhận' },
   { value: 'accounting', label: 'Tài chính - Kế toán' },
   { value: 'hr', label: 'Hành chính - Nhân sự' },
-  { value: 'production', label: 'Xưởng Lắp ráp & Sản xuất' },
+  { value: 'production', label: 'Xưởng Lắp ráp và sản xuất' },
   { value: 'qa', label: 'Đảm bảo chất lượng (QA/QC)' },
   { value: 'general', label: 'Toàn công ty' },
 ];
@@ -145,7 +145,7 @@ const STATUS_FORM_OPTIONS: SelectOption[] = [
 
 const VISIBILITY_FORM_OPTIONS: SelectOption[] = [
   { value: 'company', label: 'Toàn công ty' },
-  { value: 'managers', label: 'Cấp Quản lý & BGĐ' },
+  { value: 'managers', label: 'Cấp Quản lý và BGĐ' },
   { value: 'department', label: 'Nội bộ bộ phận ban hành' },
 ];
 
@@ -720,7 +720,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
       formatVNDate(d.effectiveDate),
       d.status === 'active' ? 'Đang hiệu lực' : 'Hết hiệu lực',
       d.visibility === 'managers'
-        ? 'Cấp Quản lý & BGĐ'
+        ? 'Cấp Quản lý và BGĐ'
         : d.visibility === 'department'
         ? 'Nội bộ bộ phận'
         : 'Toàn công ty',
@@ -901,8 +901,8 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                 <tr>
                   <th style={{ width: '13%', whiteSpace: 'nowrap' }}>Số hiệu</th>
                   <th style={{ width: '35%' }}>Tên văn bản / Tài liệu gốc</th>
-                  <th style={{ width: '18%' }}>Nhóm lưu trữ & Bộ phận</th>
-                  <th style={{ width: '13%', whiteSpace: 'nowrap' }}>Ban hành & Phạm vi</th>
+                  <th style={{ width: '18%' }}>Nhóm lưu trữ và Bộ phận</th>
+                  <th style={{ width: '13%', whiteSpace: 'nowrap' }}>Ban hành và phạm vi</th>
                   <th style={{ width: '10%', whiteSpace: 'nowrap' }}>Hiệu lực</th>
                   <th style={{ width: '11%', textAlign: 'right', whiteSpace: 'nowrap' }}>Thao tác</th>
                 </tr>

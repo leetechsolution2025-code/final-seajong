@@ -332,6 +332,12 @@ function _runSyncAllSubledgersToJournal(db) {
               }
             });
 
+            let txStarted = false;
+            db.serialize(() => {
+            db.run('BEGIN IMMEDIATE', (txErr) => {
+              if (!txErr) txStarted = true;
+            });
+
             const insertEntryStmt = db.prepare(`
               INSERT OR REPLACE INTO accounting_journal_entries (
                 id, entry_number, entry_date, document_date, reference_code,
@@ -370,10 +376,10 @@ function _runSyncAllSubledgersToJournal(db) {
                 const entCode = String(ent.code || '').trim();
                 const entContractVal = Math.round(Number(ent.contractValue ?? ent.totalAmount ?? ent.amount) || 0);
                 const isOpEnt =
+                  ent.entryKind === 'opening' ||
+                  Boolean(ent.isOpeningBalance) ||
                   entCode === 'Dư nợ đầu kỳ' ||
-                  entCode.toLowerCase().includes('dư nợ') ||
-                  entCode.toLowerCase().includes('đầu kỳ') ||
-                  String(ent.title || '').toLowerCase().includes('dư nợ');
+                  ['DK', 'SDDK', 'DNDK'].includes(entCode.toUpperCase());
 
                 if (
                   entCode &&
@@ -441,22 +447,24 @@ function _runSyncAllSubledgersToJournal(db) {
                   if (!pCode || existingCodes.has(pCode)) return;
 
                   const isRecon =
-                    p.isReconciliation || p.type === 'reconciliation' || pCode.startsWith('DS-');
+                    p.txType === 'reconciliation' ||
+                    p.isReconciliation ||
+                    p.type === 'reconciliation' ||
+                    pCode.startsWith('DS-');
                   const isReturnEntry =
                     !isRecon &&
-                    (Boolean(p.isReturn) ||
+                    (p.txType === 'return_deduction' ||
+                      Boolean(p.isReturn) ||
                       p.type === 'return' ||
+                      p.type === 'return_deduction' ||
                       pCode.startsWith('ERR-') ||
                       pCode.startsWith('WR-'));
-                  const pTitleLower = String(p.title || p.note || ent.title || '').toLowerCase();
                   const isCustomerAdvance =
                     !isReturnEntry &&
-                    (Boolean(p.isAdvance || ent.isAdvance) ||
-                      entCode.startsWith('UT-') ||
-                      pTitleLower.includes('ứng trước') ||
-                      pTitleLower.includes('trả trước') ||
-                      pTitleLower.includes('trả tiền trước') ||
-                      pTitleLower.includes('đặt cọc'));
+                    (p.txType === 'advance' ||
+                      ent.entryKind === 'advance' ||
+                      Boolean(p.isAdvance || ent.isAdvance) ||
+                      entCode.startsWith('UT-'));
 
                   const dbhMatch =
                     (entCode.startsWith('DBH-') ? entCode : '') ||
@@ -520,12 +528,12 @@ function _runSyncAllSubledgersToJournal(db) {
                     );
                     syncedCount++;
                   } else if (isRecon) {
-                    const debitAcc = rawAmt >= 0 ? '1121' : '131';
+                    const debitAcc = rawAmt >= 0 ? '811' : '131';
                     const debitName =
-                      rawAmt >= 0 ? 'Tiền gửi ngân hàng (VND)' : 'Phải thu của khách hàng';
-                    const creditAcc = rawAmt >= 0 ? '131' : '1121';
+                      rawAmt >= 0 ? 'Chi phí khác (Điều chỉnh đối soát)' : 'Phải thu của khách hàng';
+                    const creditAcc = rawAmt >= 0 ? '131' : '711';
                     const creditName =
-                      rawAmt >= 0 ? 'Phải thu của khách hàng' : 'Tiền gửi ngân hàng (VND)';
+                      rawAmt >= 0 ? 'Phải thu của khách hàng' : 'Thu nhập khác (Điều chỉnh đối soát)';
 
                     insertEntryStmt.run(
                       payEntryId,
@@ -533,7 +541,7 @@ function _runSyncAllSubledgersToJournal(db) {
                       pDate,
                       pDate,
                       p.refVoucherCode || entCode || rec.code,
-                      'CASH',
+                      'RECONCILIATION',
                       'Đối soát công nợ',
                       p.title || `Đối soát công nợ chứng từ ${p.refVoucherCode || entCode} - KH: ${rec.customer_name}`,
                       absAmt,
@@ -856,15 +864,15 @@ function _runSyncAllSubledgersToJournal(db) {
                   existingCodes.add(peCode);
 
                   const reconEntryId = `JE-PAY-RECON-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
-                  const debitAcc = rawDelta >= 0 ? '331' : '1121';
+                  const debitAcc = rawDelta >= 0 ? '331' : '811';
                   const debitName =
                     rawDelta >= 0
                       ? 'Phải trả cho người bán (Nhà cung cấp)'
-                      : 'Tiền gửi ngân hàng (VND)';
-                  const creditAcc = rawDelta >= 0 ? '1121' : '331';
+                      : 'Chi phí khác (Điều chỉnh đối soát)';
+                  const creditAcc = rawDelta >= 0 ? '711' : '331';
                   const creditName =
                     rawDelta >= 0
-                      ? 'Tiền gửi ngân hàng (VND)'
+                      ? 'Thu nhập khác (Điều chỉnh đối soát)'
                       : 'Phải trả cho người bán (Nhà cung cấp)';
 
                   insertEntryStmt.run(
@@ -873,7 +881,7 @@ function _runSyncAllSubledgersToJournal(db) {
                     pDate,
                     pDate,
                     pe.refVoucherCode || pay.code,
-                    'CASH',
+                    'RECONCILIATION',
                     'Đối soát công nợ',
                     pe.title || `Đối soát công nợ chứng từ ${pe.refVoucherCode || pay.code} - NCC: ${pay.supplier_name}`,
                     absDelta,
@@ -1008,20 +1016,20 @@ function _runSyncAllSubledgersToJournal(db) {
               const entryId = `JE-DS-DEBT-${dsCode.replace(/[^a-zA-Z0-9-]/g, '')}-${dIdx}`;
 
               const debitAcc = isRecType
-                ? rawDelta >= 0 ? '1121' : '131'
-                : rawDelta >= 0 ? '331' : '1121';
+                ? rawDelta >= 0 ? '811' : '131'
+                : rawDelta >= 0 ? '331' : '811';
               const debitName =
-                debitAcc === '1121'
-                  ? 'Tiền gửi ngân hàng (VND)'
+                debitAcc === '811'
+                  ? 'Chi phí khác (Điều chỉnh đối soát)'
                   : debitAcc === '131'
                     ? 'Phải thu của khách hàng'
                     : 'Phải trả cho người bán (Nhà cung cấp)';
               const creditAcc = isRecType
-                ? rawDelta >= 0 ? '131' : '1121'
-                : rawDelta >= 0 ? '1121' : '331';
+                ? rawDelta >= 0 ? '131' : '711'
+                : rawDelta >= 0 ? '711' : '331';
               const creditName =
-                creditAcc === '1121'
-                  ? 'Tiền gửi ngân hàng (VND)'
+                creditAcc === '711'
+                  ? 'Thu nhập khác (Điều chỉnh đối soát)'
                   : creditAcc === '131'
                     ? 'Phải thu của khách hàng'
                     : 'Phải trả cho người bán (Nhà cung cấp)';
@@ -1033,7 +1041,7 @@ function _runSyncAllSubledgersToJournal(db) {
                 pDate,
                 pDate,
                 refVch,
-                'CASH',
+                'RECONCILIATION',
                 'Đối soát công nợ',
                 cleanTitle || `Đối soát công nợ chứng từ ${refVch} - ${partnerName}`,
                 absDelta,
@@ -2477,11 +2485,19 @@ function _runSyncAllSubledgersToJournal(db) {
 
             insertEntryStmt.finalize();
             insertLineStmt.finalize((finErr) => {
-              if (finErr) return reject(finErr);
-              resolve({
-                success: true,
-                syncedCount,
-              });
+              const finish = () => {
+                if (finErr) return reject(finErr);
+                resolve({
+                  success: true,
+                  syncedCount,
+                });
+              };
+              if (txStarted) {
+                db.run(finErr ? 'ROLLBACK' : 'COMMIT', () => finish());
+              } else {
+                finish();
+              }
+            });
             });
           }
         );

@@ -55,21 +55,21 @@ export interface BGMTrack {
 export const BGM_TRACKS: BGMTrack[] = [
   {
     id: 'corporate',
-    name: 'Doanh nghiệp & Đẳng cấp',
+    name: 'Doanh nghiệp và đẳng cấp',
     emoji: '🏢',
     url: '/audio/corporate-promo.mp3',
     desc: 'Âm hưởng cao cấp, uy tín, chuẩn thương hiệu Hàn Quốc',
   },
   {
     id: 'upbeat',
-    name: 'Sôi động & Tươi vui',
+    name: 'Sôi động và tươi vui',
     emoji: '⚡',
     url: '/audio/upbeat-energetic.mp3',
-    desc: 'Nhịp điệu hứng khởi, cuốn hút cho Facebook & TikTok Ads',
+    desc: 'Nhịp điệu hứng khởi, cuốn hút cho Facebook và TikTok Ads',
   },
   {
     id: 'modern',
-    name: 'Hiện đại & Trẻ trung',
+    name: 'Hiện đại và trẻ trung',
     emoji: '💎',
     url: '/audio/modern-tech.mp3',
     desc: 'Lounge hiện đại, phong cách căn hộ thông minh cao cấp',

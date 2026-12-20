@@ -1071,7 +1071,7 @@ export function LogisticsMaterialPicking({ currentStep = 1, onStepChange }: Logi
                               : undefined
                           }
                           disabled={!canPick}
-                          title={!canPick ? "Chưa được cấp quyền Cấp phát vật tư & gom hàng" : hasPendingInput ? "Báo cáo hoàn tất nhặt vật tư cho lệnh này" : "Báo cáo"}
+                          title={!canPick ? "Chưa được cấp quyền Cấp phát vật tư và gom hàng" : hasPendingInput ? "Báo cáo hoàn tất nhặt vật tư cho lệnh này" : "Báo cáo"}
                           aria-label="Báo cáo"
                         >
                           <i className="bi bi-send text-xs md:text-[11px]" />
@@ -1435,7 +1435,7 @@ export function LogisticsMaterialPicking({ currentStep = 1, onStepChange }: Logi
                               boxShadow: "0 0 10px rgba(2, 132, 199, 0.3)",
                             }}
                             disabled={!canPick}
-                            title={!canPick ? "Chưa được cấp quyền Cấp phát vật tư & gom hàng" : "Báo cáo"}
+                            title={!canPick ? "Chưa được cấp quyền Cấp phát vật tư và gom hàng" : "Báo cáo"}
                             aria-label="Báo cáo"
                           >
                             <i className="bi bi-send text-xs" />

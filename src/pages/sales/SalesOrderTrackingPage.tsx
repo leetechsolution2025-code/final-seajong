@@ -185,7 +185,7 @@ const STEP_ITEMS: ModernStepItem[] = [
     num: 1,
     id: 'QUOTATION',
     title: 'Báo giá',
-    desc: 'Lập & quản lý báo giá',
+    desc: 'Lập và quản lý báo giá',
     icon: 'bi-file-text',
   },
   {
@@ -200,7 +200,7 @@ const STEP_ITEMS: ModernStepItem[] = [
     id: 'DEALER_ORDER',
     title: 'Đơn hàng yêu cầu',
     mobileTitle: 'Đơn yêu cầu',
-    desc: 'Đơn đại lý & khách hàng tự lập gửi lên',
+    desc: 'Đơn đại lý và khách hàng tự lập gửi lên',
     icon: 'bi-buildings',
   },
   {
@@ -214,7 +214,7 @@ const STEP_ITEMS: ModernStepItem[] = [
     num: 5,
     id: 'RETURN',
     title: 'Hàng trả về',
-    desc: 'Xử lý hàng trả về & bảo hành',
+    desc: 'Xử lý hàng trả về và bảo hành',
     icon: 'bi-arrow-return-left',
   },
 ];
@@ -1009,27 +1009,27 @@ export const SalesOrderTrackingPage: React.FC = () => {
       {
         badge: 'BÁO GIÁ',
         badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-        text: `Quản lý <b>${qCount}</b> hồ sơ báo giá thiết bị sen vòi Seajong • Tiến độ phê duyệt & chốt đơn thành công đạt 85%`,
+        text: `Quản lý <b>${qCount}</b> hồ sơ báo giá thiết bị sen vòi Seajong • Tiến độ phê duyệt và chốt đơn thành công đạt 85%`,
       },
       {
         badge: 'ĐƠN HÀNG',
         badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        text: `Tiếp nhận <b>${oCount}</b> đơn hàng bán lẻ & dự án • 100% đơn hàng được giám sát tiến độ sản xuất và giao vận chính xác`,
+        text: `Tiếp nhận <b>${oCount}</b> đơn hàng bán lẻ và dự án • 100% đơn hàng được giám sát tiến độ sản xuất và giao vận chính xác`,
       },
       {
         badge: 'BÁN HÀNG ĐA KÊNH',
         badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-        text: `Đồng bộ tự động <b>${omniCount > 0 ? omniCount : 3}</b> đơn hàng sàn TMĐT Shopee, TikTok Shop & Website seajong.com theo thời gian thực`,
+        text: `Đồng bộ tự động <b>${omniCount > 0 ? omniCount : 3}</b> đơn hàng sàn TMĐT Shopee, TikTok Shop và website seajong.com theo thời gian thực`,
       },
       {
-        badge: 'HÀNG TRẢ VỀ & BẢO HÀNH',
+        badge: 'HÀNG TRẢ VỀ VÀ BẢO HÀNH',
         badgeColor: 'bg-rose-50 text-rose-700 border-rose-200',
-        text: `Theo dõi <b>${defectCount > 0 ? defectCount : 4}</b> hồ sơ đổi trả & bảo hành • Chính sách đổi mới 1-1 trong 30 ngày cho lỗi kỹ thuật sản xuất`,
+        text: `Theo dõi <b>${defectCount > 0 ? defectCount : 4}</b> hồ sơ đổi trả và bảo hành • Chính sách đổi mới 1-1 trong 30 ngày cho lỗi kỹ thuật sản xuất`,
       },
       {
         badge: 'MẠNG LƯỚI ĐẠI LÝ',
         badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-        text: 'Mạng lưới <b>343</b> đại lý & showroom độc quyền trên toàn quốc • Hỗ trợ 100% chi phí biển hiệu, kệ mẫu trưng bày và catalogue 2026',
+        text: 'Mạng lưới <b>343</b> đại lý và showroom độc quyền trên toàn quốc • Hỗ trợ 100% chi phí biển hiệu, kệ mẫu trưng bày và catalogue 2026',
       },
     ];
   }, [quotationTotal, quotations.length, orderTotal, orders.length, omnichannelOrders.length, defects.length]);
@@ -1756,7 +1756,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
           )}
 
           {/* ══════════════════════════════════════════════════════════════════════
-            STEP 3: ĐƠN HÀNG YÊU CẦU (DEALER & CUSTOMER PORTAL ORDERS)
+            STEP 3: ĐƠN HÀNG YÊU CẦU (DEALER VÀ CUSTOMER PORTAL ORDERS)
             ══════════════════════════════════════════════════════════════════════ */}
           {currentStep === 3 && (
             <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -1850,7 +1850,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                           />
                         </th>
                         <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-48">Mã đơn yêu cầu</th>
-                        <th className="hidden sm:table-cell py-2.5 px-3.5">Khách hàng / Đại lý & Nhận hàng</th>
+                        <th className="hidden sm:table-cell py-2.5 px-3.5">Khách hàng / Đại lý và nhận hàng</th>
                         <th className="hidden sm:table-cell py-2.5 px-3.5">Nội dung yêu cầu</th>
                         <th className="hidden sm:table-cell py-2.5 px-3.5 w-32">Ngày gửi</th>
                         <th className="hidden sm:table-cell py-2.5 px-3.5 w-32">Ngày giao</th>
@@ -2053,7 +2053,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                       variant="outline"
                       size="sm"
                       className="border-slate-300 text-slate-700 bg-white hover:bg-slate-50"
-                      onClick={() => alert('Cấu hình kết nối API Shopee Open Platform & TikTok Shop Partner')}
+                      onClick={() => alert('Cấu hình kết nối API Shopee Open Platform và TikTok Shop Partner')}
                       title="Cấu hình sàn"
                     >
                       <Sliders className="w-3.5 h-3.5 md:mr-1" />
@@ -2098,7 +2098,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                             }}
                           />
                         </th>
-                        <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-60">Kênh & Mã đơn</th>
+                        <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-60">Kênh và mã đơn</th>
                         <th className="hidden sm:table-cell py-2.5 px-3.5">Khách hàng</th>
                         <th className="hidden sm:table-cell py-2.5 px-3.5 text-right w-36">Tổng tiền</th>
                         <th className="py-2.5 px-2.5 sm:px-3.5 text-center w-28 sm:w-36">Trạng thái</th>
@@ -2259,7 +2259,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
           )}
 
           {/* ══════════════════════════════════════════════════════════════════════
-            STEP 5: HÀNG TRẢ VỀ (RETURN & WARRANTY)
+            STEP 5: HÀNG TRẢ VỀ (RETURN VÀ WARRANTY)
             ══════════════════════════════════════════════════════════════════════ */}
           {currentStep === 5 && (
             <div className="flex-1 flex flex-col h-full overflow-hidden">
@@ -2751,7 +2751,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
           isOpen={showCustomerSelect}
           onClose={() => setShowCustomerSelect(false)}
           title={customerDrawerMode === 'order' ? 'Chọn khách hàng tạo đơn hàng' : 'Chọn khách hàng lập báo giá'}
-          description={`Mạng lưới ${customersList.length} đại lý & khách hàng toàn quốc`}
+          description={`Mạng lưới ${customersList.length} đại lý và khách hàng toàn quốc`}
           icon={null}
           width="400px"
           bodyClassName="p-0 flex flex-col"
@@ -2919,7 +2919,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
         />
 
         {/* ══════════════════════════════════════════════════════════════════════
-          OFFCANVAS: CHI TIẾT BÁO GIÁ & LỊCH SỬ THƯƠNG THẢO (RỘNG 400PX)
+          OFFCANVAS: CHI TIẾT BÁO GIÁ VÀ LỊCH SỬ THƯƠNG THẢO (RỘNG 400PX)
           ══════════════════════════════════════════════════════════════════════ */}
         <ChiTietBaoGiaOffcanvas
           quotation={selectedQuotation}
@@ -3153,7 +3153,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
                 <div>
                   <h3 className="text-base font-bold text-emerald-950 flex items-center gap-2">
                     <Camera className="w-5 h-5 text-emerald-600" />
-                    Quét Đơn Hàng Bằng AI & Camera
+                    Quét Đơn Hàng Bằng AI và camera
                   </h3>
                   <p className="text-xs text-emerald-700">Tự động nhận diện ảnh chụp đơn Zalo, toa hàng viết tay</p>
                 </div>
@@ -3292,7 +3292,7 @@ export const SalesOrderTrackingPage: React.FC = () => {
               </div>
 
               <div className="text-center py-2">
-                <h1 className="text-lg font-black text-slate-900 uppercase tracking-wide">PHIẾU ĐẶT HÀNG & XUẤT KHO</h1>
+                <h1 className="text-lg font-black text-slate-900 uppercase tracking-wide">PHIẾU ĐẶT HÀNG VÀ XUẤT KHO</h1>
               </div>
 
               <div className="text-xs space-y-1 bg-slate-50 p-3 rounded border">

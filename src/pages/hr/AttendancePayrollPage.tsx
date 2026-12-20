@@ -1810,7 +1810,13 @@ export const AttendancePayrollPage: React.FC = () => {
                         >
                           <div>{Math.round(net).toLocaleString('vi-VN')} đ</div>
                           <div className="md:hidden mt-1">
-                            {isDirectorApproved ||
+                            {emp.payrollStatus === 'Đã chi trả' ||
+                            emp.payrollStatus === 'da_chi_tra' ||
+                            emp.payrollStatus === 'da-tra' ? (
+                              <Badge variant="success" style={{ fontWeight: 700 }}>
+                                Đã chi trả
+                              </Badge>
+                            ) : isDirectorApproved ||
                             emp.payrollStatus === 'Đã duyệt' ||
                             emp.payrollStatus === 'Giám đốc đã duyệt' ? (
                               <Badge variant="success" style={{ fontWeight: 700 }}>
@@ -1834,7 +1840,13 @@ export const AttendancePayrollPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="hidden md:table-cell" style={{ padding: '8px 14px', textAlign: 'center' }}>
-                          {isDirectorApproved ||
+                          {emp.payrollStatus === 'Đã chi trả' ||
+                          emp.payrollStatus === 'da_chi_tra' ||
+                          emp.payrollStatus === 'da-tra' ? (
+                            <Badge variant="success" style={{ fontWeight: 700 }}>
+                              Đã chi trả
+                            </Badge>
+                          ) : isDirectorApproved ||
                           emp.payrollStatus === 'Đã duyệt' ||
                           emp.payrollStatus === 'Giám đốc đã duyệt' ? (
                             <Badge variant="success" style={{ fontWeight: 700 }}>
@@ -1952,7 +1964,7 @@ export const AttendancePayrollPage: React.FC = () => {
                       key={emp.id}
                       className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                       onClick={() => setSelectedAttendanceEmp({ emp, deptName: emp.deptName })}
-                      title="Nhấn vào dòng để xem chi tiết chấm công & suất ăn"
+                      title="Nhấn vào dòng để xem chi tiết chấm công và suất ăn"
                     >
                       <td
                         style={{

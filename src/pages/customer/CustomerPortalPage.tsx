@@ -121,7 +121,7 @@ const VOUCHERS = [
   {
     code: 'SEAJONG10',
     label: 'SEAJONG10 - Giảm 10% (Tối đa 500.000 đ)',
-    desc: 'Áp dụng cho mọi đơn hàng thiết bị phòng tắm & nhà bếp',
+    desc: 'Áp dụng cho mọi đơn hàng thiết bị phòng tắm và nhà bếp',
     minOrder: 0,
     calcDiscount: (subtotal: number) => Math.min(500000, Math.round(subtotal * 0.1)),
   },
@@ -220,7 +220,7 @@ export const CustomerPortalPage: React.FC = () => {
   const [supportPageSize, setSupportPageSize] = useState<number>(10);
   const [selectedSupportTicket, setSelectedSupportTicket] = useState<any | null>(null);
   const [showSupportFormDrawer, setShowSupportFormDrawer] = useState<boolean>(false);
-  const [supportFormType, setSupportFormType] = useState<string>('Bảo hành & Linh kiện');
+  const [supportFormType, setSupportFormType] = useState<string>('Bảo hành và linh kiện');
   const [supportFormTitle, setSupportFormTitle] = useState<string>('');
   const [supportFormContent, setSupportFormContent] = useState<string>('');
   const [supportFormOrderCode, setSupportFormOrderCode] = useState<string>('');
@@ -747,7 +747,7 @@ export const CustomerPortalPage: React.FC = () => {
   }, [filteredSupportTickets, supportPage, supportPageSize]);
 
   const handleOpenCreateSupportTicket = (prefillTitle = '', prefillOrderCode = '') => {
-    setSupportFormType('Bảo hành & Linh kiện');
+    setSupportFormType('Bảo hành và linh kiện');
     setSupportFormTitle(prefillTitle);
     setSupportFormContent('');
     setSupportFormOrderCode(prefillOrderCode);
@@ -822,7 +822,7 @@ export const CustomerPortalPage: React.FC = () => {
         id: 'store',
         title: 'Cửa hàng trực tuyến',
         mobileTitle: 'Cửa hàng',
-        desc: 'Chọn thiết bị & đặt mua trực tuyến',
+        desc: 'Chọn thiết bị và đặt mua trực tuyến',
         badge: `${products.length} SP`,
         badgeVariant: 'brand',
         icon: <CartPlus className="w-4 h-4" />,
@@ -832,7 +832,7 @@ export const CustomerPortalPage: React.FC = () => {
         id: 'orders',
         title: 'Đơn hàng đã đặt',
         mobileTitle: 'Đơn hàng',
-        desc: 'Theo dõi giao nhận & thanh toán',
+        desc: 'Theo dõi giao nhận và thanh toán',
         badge: `${orders.length} đơn`,
         badgeVariant: 'warning',
         icon: <BoxSeam className="w-4 h-4" />,
@@ -850,9 +850,9 @@ export const CustomerPortalPage: React.FC = () => {
       {
         num: 4,
         id: 'support',
-        title: 'Hỗ trợ & CSKH',
+        title: 'Hỗ trợ và CSKH',
         mobileTitle: 'Hỗ trợ',
-        desc: 'Yêu cầu bảo hành & kỹ thuật 24/7',
+        desc: 'Yêu cầu bảo hành và kỹ thuật 24/7',
         badge: `${supportTickets.length} phiếu`,
         badgeVariant: 'neutral',
         icon: <Headset className="w-4 h-4" />,
@@ -902,7 +902,7 @@ export const CustomerPortalPage: React.FC = () => {
       icon="bi-bag-heart"
       color="blue"
       badge="KHÁCH HÀNG"
-      description="Mua sắm thiết bị phòng tắm, nhà bếp chính hãng Seajong • Thanh toán trực tuyến & Bảo hành điện tử 5 năm"
+      description="Mua sắm thiết bị phòng tắm, nhà bếp chính hãng Seajong • Thanh toán trực tuyến và bảo hành điện tử 5 năm"
       tickerContext="customer-portal"
       steps={portalSteps}
       currentStep={currentStepNumber}
@@ -931,7 +931,7 @@ export const CustomerPortalPage: React.FC = () => {
                 minWidth: '185px',
                 options: [
                   { value: 'thanh-pham', label: `Thiết bị chính hãng (${productCounts.tp})` },
-                  { value: 'linh-kien', label: `Linh kiện & Phụ tùng (${productCounts.lk})` },
+                  { value: 'linh-kien', label: `Linh kiện và phụ tùng (${productCounts.lk})` },
                   { value: 'all', label: `Tất cả sản phẩm (${productCounts.all})` },
                 ],
               },
@@ -1269,7 +1269,7 @@ export const CustomerPortalPage: React.FC = () => {
                     <th className="py-2.5 px-3.5 text-center hidden sm:table-cell">STT</th>
                     <th className="py-2.5 px-3.5">Mã đơn hàng</th>
                     <th className="py-2.5 px-3.5 hidden sm:table-cell">Ngày đặt</th>
-                    <th className="py-2.5 px-3.5">Người nhận & Giao hàng</th>
+                    <th className="py-2.5 px-3.5">Người nhận và giao hàng</th>
                     <th className="py-2.5 px-3.5 text-right">Giá trị đơn</th>
                     <th className="py-2.5 px-3.5 text-right hidden sm:table-cell">Đã trả trước</th>
                     <th className="py-2.5 px-3.5 text-center">Trạng thái</th>
@@ -1460,9 +1460,9 @@ export const CustomerPortalPage: React.FC = () => {
                 },
                 options: [
                   { label: 'Tất cả phân loại', value: 'all' },
-                  { label: 'Bảo hành & Linh kiện', value: 'Bảo hành & Linh kiện' },
-                  { label: 'Kỹ thuật & Lắp đặt', value: 'Kỹ thuật & Lắp đặt' },
-                  { label: 'Đơn hàng & Giao vận', value: 'Đơn hàng & Giao vận' },
+                  { label: 'Bảo hành và linh kiện', value: 'Bảo hành và linh kiện' },
+                  { label: 'Kỹ thuật và lắp đặt', value: 'Kỹ thuật và lắp đặt' },
+                  { label: 'Đơn hàng và giao vận', value: 'Đơn hàng và giao vận' },
                 ],
               },
             ]}
@@ -1610,7 +1610,7 @@ export const CustomerPortalPage: React.FC = () => {
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          OFFCANVAS GIỎ HÀNG & THANH TOÁN (RỘNG 400PX, GỒM 2 SLIDE CHUẨN OFFCANVAS.TSX)
+          OFFCANVAS GIỎ HÀNG VÀ THANH TOÁN (RỘNG 400PX, GỒM 2 SLIDE CHUẨN OFFCANVAS.TSX)
           - Slide 1: Thông tin chung, giá trị đơn hàng, giá trị trả trước...
           - Slide 2 (slidePanel): Chi tiết các hàng hoá đã chọn (thêm, bớt, xoá)
       ═══════════════════════════════════════════════════════════════════════ */}
@@ -1620,11 +1620,11 @@ export const CustomerPortalPage: React.FC = () => {
           setMobileCartOpen(false);
           setIsCartItemsSlideOpen(false);
         }}
-        title={`Giỏ hàng & Thanh toán (${cartItemCount})`}
+        title={`Giỏ hàng và thanh toán (${cartItemCount})`}
         description={
           isCartItemsSlideOpen
             ? `Slide 2/2 • Chi tiết ${cart.length} mặt hàng (${cartItemCount} sản phẩm)`
-            : 'Slide 1/2 • Thông tin chung & giá trị thanh toán đơn hàng'
+            : 'Slide 1/2 • Thông tin chung và giá trị thanh toán đơn hàng'
         }
         icon={<CartPlus size={20} />}
         width="400px"
@@ -1857,7 +1857,7 @@ export const CustomerPortalPage: React.FC = () => {
                 onClick={handleInitiateCheckout}
               >
                 {paymentMethod === 'vietqr' || paymentMethod === 'vnpay'
-                  ? 'Đặt hàng & Thanh toán'
+                  ? 'Đặt hàng và thanh toán'
                   : 'Hoàn tất Đặt hàng'}
               </Button>
             </div>
@@ -1968,7 +1968,7 @@ export const CustomerPortalPage: React.FC = () => {
           {/* Bảng tổng hợp Giá trị đơn hàng, Giá trị trả trước & Còn lại */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5">
             <div className="font-bold text-slate-800 text-xs uppercase tracking-wide pb-1.5 border-b border-slate-200 flex items-center justify-between">
-              <span>Giá trị đơn hàng & Thanh toán</span>
+              <span>Giá trị đơn hàng và thanh toán</span>
               <Badge variant="brand">{cartItemCount} SP</Badge>
             </div>
 
@@ -2415,7 +2415,7 @@ export const CustomerPortalPage: React.FC = () => {
       <Offcanvas
         isOpen={showSupportFormDrawer}
         onClose={() => setShowSupportFormDrawer(false)}
-        title="Gửi yêu cầu Bảo hành & CSKH"
+        title="Gửi yêu cầu Bảo hành và CSKH"
         icon={<Headset size={18} />}
         width="400px"
         footer={
@@ -2438,10 +2438,10 @@ export const CustomerPortalPage: React.FC = () => {
             value={supportFormType}
             onChange={(e) => setSupportFormType(e.target.value)}
             options={[
-              { value: 'Bảo hành & Linh kiện', label: 'Bảo hành sản phẩm & Linh kiện' },
-              { value: 'Kỹ thuật & Lắp đặt', label: 'Hỗ trợ kỹ thuật & Hướng dẫn lắp đặt' },
-              { value: 'Đơn hàng & Giao vận', label: 'Tra cứu đơn hàng & Giao nhận' },
-              { value: 'Góp ý dịch vụ', label: 'Tư vấn sản phẩm & Góp ý dịch vụ' },
+              { value: 'Bảo hành và linh kiện', label: 'Bảo hành sản phẩm và linh kiện' },
+              { value: 'Kỹ thuật và lắp đặt', label: 'Hỗ trợ kỹ thuật và hướng dẫn lắp đặt' },
+              { value: 'Đơn hàng và giao vận', label: 'Tra cứu đơn hàng và giao nhận' },
+              { value: 'Góp ý dịch vụ', label: 'Tư vấn sản phẩm và góp ý dịch vụ' },
             ]}
           />
 

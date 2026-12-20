@@ -24,12 +24,18 @@ export interface ReceiptOrderOffcanvasProps {
   onSuccess?: () => void;
 }
 
-const BANK_ACCOUNTS = [
-  { value: '1121-BIDV', label: 'BIDV - 12010000123456 (VND)' },
-  { value: '1121-TCB', label: 'Techcombank - 190367890123 (VND)' },
-  { value: '1121-VCB', label: 'Vietcombank - 0011004567890 (VND)' },
-  { value: '1121-MB', label: 'MB Bank - 0888123456789 (VND)' },
-];
+interface CashAssetOption {
+  id: string;
+  name?: string;
+  type?: string;
+  bankName?: string;
+  accountNumber?: string;
+  branch?: string;
+  currency?: string;
+}
+
+const formatCashAssetLabel = (acc: CashAssetOption) =>
+  [acc.bankName, acc.accountNumber, acc.branch].filter(Boolean).join(' - ') || acc.name || acc.accountNumber || '';
 
 export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
   isOpen,
@@ -42,11 +48,41 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
   const [payAmount, setPayAmount] = useState<number>(0);
   const [paymentDate, setPaymentDate] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'cash'>('transfer');
-  const [bankAccount, setBankAccount] = useState<string>(BANK_ACCOUNTS[0].value);
+  const [bankAccounts, setBankAccounts] = useState<CashAssetOption[]>([]);
+  const [bankAccountId, setBankAccountId] = useState<string>('');
+  const [bankAccount, setBankAccount] = useState<string>('');
   const [bankRef, setBankRef] = useState<string>('');
   const [payerName, setPayerName] = useState<string>('');
   const [payerAddress, setPayerAddress] = useState<string>('');
   const [paymentNote, setPaymentNote] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    const loadCashAssets = async () => {
+      try {
+        const res = await fetch('/api/finance/cash-assets');
+        if (!res.ok || !active) return;
+        const rows = await res.json();
+        const banks: CashAssetOption[] = Array.isArray(rows)
+          ? rows.filter((r: CashAssetOption) => r.type === 'bank' || Boolean(r.accountNumber))
+          : [];
+        if (!active) return;
+        setBankAccounts(banks);
+        if (banks.length > 0) {
+          setBankAccountId((prev) => (prev && banks.some((b) => b.id === prev) ? prev : banks[0].id));
+          setBankAccount((prev) => prev || formatCashAssetLabel(banks[0]));
+        }
+      } catch (err) {
+        console.error('Lỗi tải tài khoản ngân hàng:', err);
+      }
+    };
+    if (isOpen) loadCashAssets();
+    window.addEventListener('seajong_finance_updated', loadCashAssets);
+    return () => {
+      active = false;
+      window.removeEventListener('seajong_finance_updated', loadCashAssets);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !data) return;
@@ -67,7 +103,13 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
     setPaymentNote(`Thu hồi công nợ khách hàng ${customer} - ${code}`);
     setBankRef(`FT${Date.now().toString().slice(-6)}`);
     setPaymentMethod('transfer');
-    setBankAccount(BANK_ACCOUNTS[0].value);
+    if (bankAccounts.length > 0) {
+      setBankAccountId(bankAccounts[0].id);
+      setBankAccount(formatCashAssetLabel(bankAccounts[0]));
+    } else {
+      setBankAccountId('');
+      setBankAccount('');
+    }
     setIsSubmitting(false);
   }, [isOpen, data]);
 
@@ -113,6 +155,7 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
           paymentNote: paymentNote.trim(),
           debitAccount: isBank ? '1121' : '1111',
           creditAccount: '131',
+          bankAccountId: isBank ? bankAccountId : '',
           bankAccount: isBank ? bankAccount : '',
           bankRef: isBank ? bankRef : '',
           payerName: payerName.trim(),
@@ -343,8 +386,12 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
                 Tài khoản ngân hàng nhận tiền
               </label>
               <select
-                value={bankAccount}
-                onChange={(e) => setBankAccount(e.target.value)}
+                value={bankAccountId}
+                onChange={(e) => {
+                  const selected = bankAccounts.find((b) => b.id === e.target.value);
+                  setBankAccountId(e.target.value);
+                  setBankAccount(selected ? formatCashAssetLabel(selected) : '');
+                }}
                 style={{
                   width: '100%',
                   height: '34px',
@@ -357,11 +404,15 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
                   marginBottom: '8px',
                 }}
               >
-                {BANK_ACCOUNTS.map((b) => (
-                  <option key={b.value} value={b.value}>
-                    {b.label}
-                  </option>
-                ))}
+                {bankAccounts.length > 0 ? (
+                  bankAccounts.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {formatCashAssetLabel(b)} ({b.currency || 'VND'})
+                    </option>
+                  ))
+                ) : (
+                  <option value="">-- Chưa có tài khoản ngân hàng trong Danh mục Tài sản --</option>
+                )}
               </select>
               <Input
                 placeholder="Mã giao dịch / Số tham chiếu ngân hàng"

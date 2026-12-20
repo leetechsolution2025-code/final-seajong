@@ -93,7 +93,7 @@ export function isLegacyMockCalendarEvent(item: Partial<PlannerItem> | null | un
     'đơn hàng Anh Thạo',
     'đại lý Anh Tính',
     'DBH-20261007-02',
-    'Duyệt ngân sách Marketing & POSM hỗ trợ đại lý mở mới',
+    'Duyệt ngân sách Marketing và POSM hỗ trợ đại lý mở mới',
   ];
   return legacyPhrases.some((phrase) => title.includes(phrase));
 }

@@ -565,8 +565,8 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: isMobileView ? '8px' : '14px',
-        padding: isMobileView ? '8px' : '16px 20px 20px 20px',
+        gap: '8px',
+        padding: '8px',
         backgroundColor: 'var(--bg-surface-1)',
         height: '100%',
         maxHeight: '100%',
@@ -802,7 +802,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                   id: 'refresh-sales-data',
                   icon: <ArrowRepeat className="text-emerald-600 text-[15px] shrink-0" />,
                   title: 'Làm mới dữ liệu',
-                  description: 'Đồng bộ doanh số, đơn hàng & công nợ thực tế',
+                  description: 'Đồng bộ doanh số, đơn hàng và công nợ thực tế',
                   onClick: () => {
                     fetchSalesStats();
                     loadUserEvents();
@@ -831,7 +831,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
         style={{
           display: 'grid',
           gridTemplateColumns: isMobileView ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: isMobileView ? '8px' : '12px',
+          gap: '8px',
           flexShrink: 0,
         }}
       >
@@ -850,7 +850,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
             cursor: onNavigate ? 'pointer' : 'default',
             minWidth: 0,
           }}
-          title={onNavigate ? 'Nhấp để xem theo dõi đơn hàng & hợp đồng' : undefined}
+          title={onNavigate ? 'Nhấp để xem theo dõi đơn hàng và hợp đồng' : undefined}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
             <span style={{ fontSize: isMobileView ? '0.6875rem' : '0.78125rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1150,7 +1150,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
         style={{
           display: 'grid',
           gridTemplateColumns: isMobileView ? 'minmax(0, 1fr)' : 'minmax(0, 1.6fr) minmax(0, 1fr)',
-          gap: isMobileView ? '8px' : '14px',
+          gap: '8px',
           flex: 1,
           minHeight: 0,
         }}
@@ -1179,7 +1179,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
               </h3>
               {!isMobileView && (
                 <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
-                  Đơn vị: tỷ đồng • Phân rã kênh thương hiệu Seajong & Gia công OEM từ CSDL
+                  Đơn vị: tỷ đồng • Phân rã kênh thương hiệu Seajong và gia công OEM từ CSDL
                 </p>
               )}
             </div>

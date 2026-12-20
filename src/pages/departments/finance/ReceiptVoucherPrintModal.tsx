@@ -166,32 +166,33 @@ export const ReceiptVoucherPrintModal: React.FC<ReceiptVoucherPrintModalProps> =
     return '';
   }, []);
 
-  // Tìm Giám đốc / Đại diện pháp luật từ DB
+  // Tìm Giám đốc / Đại diện pháp luật từ DB bằng departmentCode / role
   const defaultDirector = useMemo(() => {
     const found = dbUsers.find(
-      (u) =>
-        u.position?.toLowerCase().includes('giám đốc') ||
-        u.department?.toLowerCase().includes('ban giám đốc')
+      (u: any) =>
+        String(u.departmentCode || '').toLowerCase() === 'board' ||
+        String(u.role || '').toUpperCase() === 'DIRECTOR'
     );
     return found?.name || company.legal_rep || 'Lê Công Vụ';
   }, [dbUsers, company.legal_rep]);
 
-  // Tìm Trưởng phòng Tài chính / Kế toán trưởng từ DB
+  // Tìm Trưởng phòng Tài chính / Kế toán trưởng từ DB bằng departmentCode / role / level
   const defaultAccountant = useMemo(() => {
     const found = dbUsers.find(
-      (u) =>
-        (u.department?.toLowerCase().includes('tài chính') || u.department?.toLowerCase().includes('kế toán')) &&
-        (u.position?.toLowerCase().includes('trưởng phòng') || u.position?.toLowerCase().includes('kế toán trưởng'))
+      (u: any) =>
+        ['finance', 'accounting'].includes(String(u.departmentCode || '').toLowerCase()) &&
+        (String(u.role || '').toUpperCase() === 'MANAGER' ||
+          ['manager', 'head', 'chief_accountant'].includes(String(u.level || '').toLowerCase()))
     );
     return found?.name || '';
   }, [dbUsers]);
 
-  // Tìm Kế toán viên từ DB
+  // Tìm Kế toán viên từ DB bằng departmentCode
   const defaultStaffAccountant = useMemo(() => {
     const found = dbUsers.find(
-      (u) =>
-        (u.department?.toLowerCase().includes('tài chính') || u.department?.toLowerCase().includes('kế toán')) &&
-        u.position?.toLowerCase().includes('kế toán')
+      (u: any) =>
+        ['finance', 'accounting'].includes(String(u.departmentCode || '').toLowerCase()) &&
+        String(u.role || '').toUpperCase() !== 'MANAGER'
     );
     return found?.name || 'Nguyễn Thị Tuyết';
   }, [dbUsers]);
@@ -356,7 +357,7 @@ export const ReceiptVoucherPrintModal: React.FC<ReceiptVoucherPrintModalProps> =
           <div className="print-sidebar-section">
             <div className="print-sidebar-section-title">
               <Person size={14} />
-              <span>Khách hàng & Người nộp tiền</span>
+              <span>Khách hàng và người nộp tiền</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -406,7 +407,7 @@ export const ReceiptVoucherPrintModal: React.FC<ReceiptVoucherPrintModalProps> =
           <div className="print-sidebar-section">
             <div className="print-sidebar-section-title">
               <FileEarmarkText size={14} />
-              <span>Nội dung & Chứng từ kèm theo</span>
+              <span>Nội dung và chứng từ kèm theo</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -512,7 +513,7 @@ export const ReceiptVoucherPrintModal: React.FC<ReceiptVoucherPrintModalProps> =
           <div className="print-sidebar-section">
             <div className="print-sidebar-section-title">
               <People size={14} />
-              <span>Chữ ký & Họ tên</span>
+              <span>Chữ ký và họ tên</span>
             </div>
 
             <div className="print-sidebar-toggle-card" style={{ marginBottom: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>

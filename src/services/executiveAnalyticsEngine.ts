@@ -87,7 +87,7 @@ export const VERIFIED_BIDDING_PIPELINE: BiddingPackageItem[] = [
   },
   {
     code: 'HD-2026/SHOWROOM-TT-02',
-    projectName: 'Showroom Thiên Thuận Lạng Sơn & Khu vực Đông Bắc',
+    projectName: 'Showroom Thiên Thuận Lạng Sơn và khu vực Đông Bắc',
     clientName: 'Showroom Thiên Thuận Lạng Sơn',
     clientShort: 'Thiên Thuận',
     packageType: 'Combo thiết bị phòng tắm, sen vòi đồng thau mạ PVD Seajong',
@@ -98,7 +98,7 @@ export const VERIFIED_BIDDING_PIPELINE: BiddingPackageItem[] = [
   },
   {
     code: 'HD-2026/OEM-PARTNER-03',
-    projectName: 'Hợp đồng Sản xuất & Gia công OEM Thiết bị Phòng tắm',
+    projectName: 'Hợp đồng Sản xuất và gia công OEM Thiết bị Phòng tắm',
     clientName: 'Khối Đối tác OEM Chiến lược Seajong',
     clientShort: 'Khối OEM',
     packageType: 'Gia công lắp ráp sen vòi, chậu rửa inox 304 và phụ kiện đồng bộ',
@@ -109,7 +109,7 @@ export const VERIFIED_BIDDING_PIPELINE: BiddingPackageItem[] = [
   },
   {
     code: 'HD-2026/DL-MIENBAC-04',
-    projectName: 'Mạng lưới Đại lý Thiết bị Vệ sinh Hà Nội & Bắc Ninh',
+    projectName: 'Mạng lưới Đại lý Thiết bị Vệ sinh Hà Nội và Bắc Ninh',
     clientName: 'Hệ thống Đại lý Cấp 1 Miền Bắc',
     clientShort: 'Đại lý Miền Bắc',
     packageType: 'Thiết bị vệ sinh sứ, gương LED thông minh và phụ kiện phòng tắm',
@@ -596,7 +596,7 @@ export function generateFactualExecutiveReport(facts: ComputedExecutiveFacts): {
 
   const sectionIV_Feasibility = gapToTarget.feasibilityAssessment;
 
-  const sectionV_ProductIntro = `Cơ cấu giá trị xuất kho và sản lượng thực tế trong kỳ được phân bổ theo các nhóm sản phẩm chính từ Danh mục sản phẩm Seajong trong CSDL: Sen tắm cây cao cấp, Vòi chậu Lavabo & Bếp, Bồn cầu & Sứ vệ sinh, và Phụ kiện đồng bộ Seajong:`;
+  const sectionV_ProductIntro = `Cơ cấu giá trị xuất kho và sản lượng thực tế trong kỳ được phân bổ theo các nhóm sản phẩm chính từ Danh mục sản phẩm Seajong trong CSDL: Sen tắm cây cao cấp, Vòi chậu Lavabo và bếp, Bồn cầu và sứ vệ sinh, và Phụ kiện đồng bộ Seajong:`;
 
   const sectionVI_BiddingIntro = biddingPipeline.conversionNarrative;
 

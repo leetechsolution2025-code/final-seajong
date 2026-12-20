@@ -110,11 +110,12 @@ export function NhapKhoModal({
 
   const isInitialReturn = (
     initialMode === "return" ||
-    (initialItems && initialItems.some((it: any) => 
-      it.loaiNhapKho === "Nhập kho hàng trả lại" ||
+    (initialItems && initialItems.some((it: any) =>
+      it.ticketType === "RETURN_IMPORT" ||
       it.isReturn ||
-      (typeof it.name === "string" && (it.name.toLowerCase().includes("trả lại") || it.name.includes("ERR-"))) ||
-      (typeof it.tenHang === "string" && (it.tenHang.toLowerCase().includes("trả lại") || it.tenHang.includes("ERR-")))
+      Boolean(it.defectCode) ||
+      it.warehouseCode === "KHO-LOI" ||
+      String(it.code || "").startsWith("ERR-")
     ))
   );
 
@@ -138,11 +139,11 @@ export function NhapKhoModal({
       return matchErr ? `${initialItems[0].loaiNhapKho} theo hồ sơ lỗi ${matchErr}` : initialItems[0].loaiNhapKho;
     }
     if (isInitialReturn) return "Nhập kho hàng trả lại";
-    const isDefect = initialItems && initialItems.some((it: any) => 
-      it.type === "Kho Hàng Lỗi" || 
-      it.warehouseCode === "KHO-LOI" || 
-      (typeof it.name === "string" && it.name.includes("(Hàng lỗi)")) ||
-      (typeof it.tenHang === "string" && it.tenHang.includes("(Hàng lỗi)"))
+    const isDefect = initialItems && initialItems.some((it: any) =>
+      it.ticketType === "DEFECT_TRANSFER" ||
+      it.warehouseCode === "KHO-LOI" ||
+      Boolean(it.defectCode) ||
+      String(it.code || "").startsWith("ERR-")
     );
     if (isDefect) return "Nhập kho hàng lỗi";
     return initialItems && initialItems.length > 0 ? "Nhập kho thành phẩm OQC" : "Nhập kho hàng hoá";
@@ -201,14 +202,15 @@ export function NhapKhoModal({
 
   const filteredWOList = React.useMemo(() => {
     if (mode === "return") {
-      const returns = woList.filter(t => {
-        const titleLower = (t.title || "").toLowerCase();
-        return titleLower.includes("hàng trả lại") || 
-               titleLower.includes("trả lại") || 
-               t.title.includes("ERR-") ||
-               titleLower.includes("hàng lỗi") ||
-               (t.actualResult && (t.actualResult.includes("Nhập kho hàng trả lại") || t.actualResult.includes("KHO-LOI")));
-      });
+      const returns = woList.filter(t =>
+        t.ticketType === "RETURN_IMPORT" ||
+        t.ticketType === "DEFECT_TRANSFER" ||
+        Boolean(t.isReturn) ||
+        Boolean(t.defectCode) ||
+        t.warehouseCode === "KHO-LOI" ||
+        String(t.code || "").startsWith("ERR-") ||
+        String(t.title || "").includes("ERR-")
+      );
       return returns.length > 0 ? returns : woList;
     }
     return woList;

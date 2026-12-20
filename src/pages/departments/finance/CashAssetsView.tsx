@@ -125,9 +125,9 @@ const ACCOUNT_TYPE_OPTIONS: AccountTypeOption[] = [
 // Danh mục ngân hàng phổ biến tại Việt Nam phục vụ gợi ý nhập liệu
 const POPULAR_VN_BANKS = [
   { shortName: 'Vietcombank', fullName: 'Ngân hàng TMCP Ngoại thương Việt Nam' },
-  { shortName: 'BIDV', fullName: 'Ngân hàng TMCP Đầu tư & Phát triển Việt Nam' },
+  { shortName: 'BIDV', fullName: 'Ngân hàng TMCP Đầu tư và phát triển Việt Nam' },
   { shortName: 'VietinBank', fullName: 'Ngân hàng TMCP Công thương Việt Nam' },
-  { shortName: 'Agribank', fullName: 'Ngân hàng Nông nghiệp & PT Nông thôn' },
+  { shortName: 'Agribank', fullName: 'Ngân hàng Nông nghiệp và PT Nông thôn' },
   { shortName: 'Techcombank', fullName: 'Ngân hàng TMCP Kỹ thương Việt Nam' },
   { shortName: 'MBBank', fullName: 'Ngân hàng TMCP Quân đội' },
   { shortName: 'VPBank', fullName: 'Ngân hàng TMCP Việt Nam Thịnh Vượng' },
@@ -676,7 +676,7 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
               <th style={{ padding: '10px 14px' }}>Tên tài sản / Tài khoản</th>
               <th className="hidden sm:table-cell" style={{ minWidth: '220px', padding: '10px 14px', whiteSpace: 'nowrap' }}>Số tài khoản / Chi nhánh</th>
               <th style={{ width: '130px', padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>Số dư hiện tại</th>
-              <th className="hidden sm:table-cell" style={{ width: '180px', padding: '10px 14px', whiteSpace: 'nowrap' }}>Kỳ hạn & Lãi suất</th>
+              <th className="hidden sm:table-cell" style={{ width: '180px', padding: '10px 14px', whiteSpace: 'nowrap' }}>Kỳ hạn và lãi suất</th>
             </tr>
           </thead>
           <tbody>
@@ -1216,7 +1216,7 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
           {formType === 'term_deposit' && (
             <div style={{ backgroundColor: 'var(--bg-surface-2)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--border-default)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#6f42c1' }}>
-                Thông số kỳ hạn & Lãi suất
+                Thông số kỳ hạn và lãi suất
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <div>
@@ -1399,7 +1399,7 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
               {selectedItem.type === 'term_deposit' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border-default)', paddingBottom: '8px' }}>
-                    <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>Kỳ hạn & Lãi suất:</span>
+                    <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>Kỳ hạn và lãi suất:</span>
                     <span
                       style={{
                         padding: '2px 8px',

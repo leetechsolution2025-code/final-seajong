@@ -102,7 +102,7 @@ export function DefectProcessModal({ defectId, onClose, onRefresh }: DefectProce
     const finalNote =
       note ||
       defect?.repairPlan ||
-      (action === 'TIẾP TỤC XỬ LÝ' || action === 'NHẬN LINH KIỆN & XỬ LÝ'
+      (action === 'TIẾP TỤC XỬ LÝ' || action === 'NHẬN LINH KIỆN VÀ XỬ LÝ'
         ? 'Tiếp tục xử lý sau khi kho xuất vật tư'
         : action === 'HOÀN THÀNH'
         ? 'Hoàn tất xử lý và chuyển QC kiểm tra'
@@ -134,7 +134,7 @@ export function DefectProcessModal({ defectId, onClose, onRefresh }: DefectProce
         toast.success(
           'Thành công',
           isMaterialRepair
-            ? 'Đã tạo lệnh sản xuất sửa chữa & yêu cầu cấp phát vật tư (Chờ vật tư)!'
+            ? 'Đã tạo lệnh sản xuất sửa chữa và yêu cầu cấp phát vật tư (Chờ vật tư)!'
             : isDecision
             ? requireQc && (resolution === 'Nhập lại kho' || resolution === 'Sửa chữa tại chỗ')
               ? 'Đã chuyển thông tin sang phòng QA/QC kiểm tra và cập nhật trạng thái Đã xử lý!'
@@ -691,7 +691,7 @@ export function DefectProcessModal({ defectId, onClose, onRefresh }: DefectProce
                                 level: 'Mức 4',
                                 badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
                                 title: 'Huỷ bỏ thay thế bằng hàng hoá mới',
-                                description: 'Nhập Kho Lỗi & cấp mới thành phẩm',
+                                description: 'Nhập Kho Lỗi và cấp mới thành phẩm',
                               },
                               {
                                 level: 'Mức 5',
@@ -910,11 +910,11 @@ export function DefectProcessModal({ defectId, onClose, onRefresh }: DefectProce
                                       }
                                       onClick={() =>
                                         isReturnResolution
-                                          ? handleProcess('HOÀN THÀNH & CHUYỂN QC', 'WAITING_QC')
+                                          ? handleProcess('HOÀN THÀNH VÀ CHUYỂN QC', 'WAITING_QC')
                                           : handleProcess('TIẾP TỤC XỬ LÝ', 'PROCESSING')
                                       }
                                     >
-                                      {isReturnResolution ? 'Hoàn tất nhập kho & Chuyển QC' : 'Tiếp tục xử lý'}
+                                      {isReturnResolution ? 'Hoàn tất nhập kho và chuyển QC' : 'Tiếp tục xử lý'}
                                     </Button>
                                     {!defect.qcInspection && (
                                       <Button
@@ -1027,9 +1027,9 @@ export function DefectProcessModal({ defectId, onClose, onRefresh }: DefectProce
                                 className="w-full"
                                 disabled={isSubmitting || !isProdAdmin}
                                 leftIcon={<Check2Circle size={16} />}
-                                onClick={() => handleProcess('HOÀN THÀNH & CHUYỂN QC', 'WAITING_QC')}
+                                onClick={() => handleProcess('HOÀN THÀNH VÀ CHUYỂN QC', 'WAITING_QC')}
                               >
-                                Hoàn thành & Chuyển QC nghiệm thu
+                                Hoàn thành và chuyển QC nghiệm thu
                               </Button>
                               <Button
                                 variant="outline"

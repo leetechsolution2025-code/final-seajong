@@ -82,8 +82,8 @@ export const RopDetailOffcanvas: React.FC<RopDetailOffcanvasProps> = ({
       width="400px"
       zIndex={1500}
       icon={<ShieldCheck size={20} className="text-blue-600" />}
-      title="Tồn Kho An Toàn & Điểm ROP"
-      description="Công thức toán học & mô hình tính toán tự động"
+      title="Tồn Kho An Toàn và điểm ROP"
+      description="Công thức toán học và mô hình tính toán tự động"
       footer={
         <div className="flex items-center justify-between w-full">
           <div className="text-[11px] text-slate-500">
@@ -147,7 +147,7 @@ export const RopDetailOffcanvas: React.FC<RopDetailOffcanvasProps> = ({
               <div>
                 Nguồn cấp:{' '}
                 <strong className="text-indigo-700">
-                  {selectedItem.replenishmentSource === 'LSX' ? 'SX & Lắp ráp' : 'Mua ngoài'}
+                  {selectedItem.replenishmentSource === 'LSX' ? 'SX và lắp ráp' : 'Mua ngoài'}
                 </strong>
               </div>
             </div>
@@ -168,7 +168,7 @@ export const RopDetailOffcanvas: React.FC<RopDetailOffcanvasProps> = ({
           <div className="flex items-center justify-between mb-2">
             <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1">
               <TrendingUp size={13} className="text-blue-600" />
-              Đồ thị mức tồn kho & Điểm đặt lại (ROP)
+              Đồ thị mức tồn kho và điểm đặt lại (ROP)
             </span>
           </div>
 

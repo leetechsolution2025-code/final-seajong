@@ -6,6 +6,6 @@
   "retentionDays": 30,
   "maxBackups": 30,
   "cleanupScope": "all",
-  "lastAutoBackupSlot": "2026-12-07_weekly_02:00",
-  "updatedAt": "2026-12-07T00:23:32.046Z"
+  "lastAutoBackupSlot": "2026-12-14_weekly_02:00",
+  "updatedAt": "2026-12-14T07:08:46.386Z"
 }

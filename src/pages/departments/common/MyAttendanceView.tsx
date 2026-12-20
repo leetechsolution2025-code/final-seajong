@@ -2179,6 +2179,7 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
+        window.dispatchEvent(new Event('seajong_notifications_updated'));
 
         // Tải lại bảng chấm công thực tế từ CSDL để đồng bộ ngay lập tức
         const realUid = currentEmployee.id || dbUser?.employeeId || dbUser?.id || activeUser?.id || 'lecongvu@seajong.com';
@@ -5547,7 +5548,7 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
                   {explanationReasonType === 'overtime_request'
                     ? 'Nội dung công việc làm thêm giờ'
                     : explanationReasonType === 'leave_request'
-                      ? 'Lý do xin nghỉ phép & bàn giao công việc'
+                      ? 'Lý do xin nghỉ phép và bàn giao công việc'
                       : 'Lý do chi tiết giải trình'}
                 </label>
                 <textarea
@@ -5704,7 +5705,7 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                OT & Ăn ca
+                OT và ăn ca
               </button>
               <button
                 type="button"
@@ -5715,7 +5716,7 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Nghỉ lễ & Phép
+                Nghỉ lễ và phép
               </button>
             </div>
           </div>
@@ -5983,7 +5984,7 @@ export const MyTimekeepingView: React.FC<MyTimekeepingViewProps> = ({
                         </div>
                       </div>
                       <div className="p-2 rounded-lg bg-purple-50 border border-purple-200">
-                        <div className="text-[10px] font-bold text-purple-700">Lễ & Tết</div>
+                        <div className="text-[10px] font-bold text-purple-700">Lễ và tết</div>
                         <div className="font-mono font-bold text-purple-800 text-sm mt-0.5">
                           {overtimeRule.holidayRatePercent || 300}%
                         </div>

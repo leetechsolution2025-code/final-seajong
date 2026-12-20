@@ -62,14 +62,14 @@ export const DealerOverviewView: React.FC<DealerOverviewViewProps> = ({
     // 2. Tín dụng & Hạn mức công nợ gối đầu
     if (customer?.hanMucCongNo && customer.hanMucCongNo > 0) {
       policies.push({
-        title: 'Tín dụng & Hạn mức công nợ gối đầu',
+        title: 'Tín dụng và hạn mức công nợ gối đầu',
         badge: formatVND(customer.hanMucCongNo),
         badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
         desc: 'Hạn mức mua hàng gối đầu được phê duyệt trong hệ thống, chu kỳ thanh toán linh hoạt 30 ngày.',
       });
     } else {
       policies.push({
-        title: 'Chính sách công nợ & Thanh toán',
+        title: 'Chính sách công nợ và thanh toán',
         badge: 'Thanh toán từng đơn',
         badgeColor: 'bg-slate-100 text-slate-600 border-slate-200',
         desc: 'Chưa cấp hạn mức nợ gối đầu. Đơn hàng áp dụng thanh toán theo từng đơn phát sinh trước khi xuất kho.',
@@ -108,15 +108,15 @@ export const DealerOverviewView: React.FC<DealerOverviewViewProps> = ({
 
     // 6. Bảo hành chính hãng
     policies.push({
-      title: 'Bảo hành chính hãng & Đổi mới 1:1',
+      title: 'Bảo hành chính hãng và đổi mới 1:1',
       badge: 'Đổi mới 30 ngày',
       badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-      desc: 'Bảo hành 5 năm sen vòi & thân vỏ, đổi mới 1:1 lỗi kỹ thuật, cấp linh kiện thay thế chính hãng.',
+      desc: 'Bảo hành 5 năm sen vòi và thân vỏ, đổi mới 1:1 lỗi kỹ thuật, cấp linh kiện thay thế chính hãng.',
     });
 
     // 7. Hỗ trợ Showroom & Nhận diện Marketing
     policies.push({
-      title: 'Hỗ trợ Showroom & Nhận diện Marketing',
+      title: 'Hỗ trợ Showroom và nhận diện Marketing',
       badge: ((customer?.hanMucCongNo || 0) > 0 || (customer?.doanhSoCamKet || 0) > 0) ? 'Tài trợ 100%' : 'Theo phê duyệt',
       badgeColor: 'bg-rose-50 text-rose-700 border-rose-200',
       desc: 'Hỗ trợ biển bạt đại lý ủy quyền, kệ mẫu trưng bày trải nghiệm và tài liệu catalogue Seajong.',
@@ -531,7 +531,7 @@ export const DealerOverviewView: React.FC<DealerOverviewViewProps> = ({
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
-                Hợp đồng & Chiết khấu
+                Hợp đồng và chiết khấu
               </span>
               <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
                 <ShieldCheck className="w-4 h-4" />
@@ -568,7 +568,7 @@ export const DealerOverviewView: React.FC<DealerOverviewViewProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Diễn biến nhập hàng & Mục tiêu năm 2026
+                  Diễn biến nhập hàng và mục tiêu năm 2026
                 </h3>
                 {hasAnnualTarget && (
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10.5px] font-bold shadow-2xs">
@@ -962,7 +962,7 @@ export const DealerOverviewView: React.FC<DealerOverviewViewProps> = ({
               onClick={() => onNavigateTab('debts')}
               className="text-blue-600 hover:text-blue-800 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>Xem chi tiết công nợ & điểm thưởng</span>
+              <span>Xem chi tiết công nợ và điểm thưởng</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>

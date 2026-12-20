@@ -947,8 +947,8 @@ export const HolidayRulesView: React.FC<HolidayRulesViewProps> = ({ onShowToast 
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '12px',
-        padding: '12px 16px 18px',
+        gap: '8px',
+        padding: '8px',
         fontFamily: "'Roboto Condensed', sans-serif",
       }}
     >

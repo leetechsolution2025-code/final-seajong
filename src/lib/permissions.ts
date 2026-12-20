@@ -341,7 +341,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'labor-policy' || key === 'labor-rules' || key === 'labor_policy') {
     return {
       keys: ['hr_profiles'],
-      label: 'Quản lý hồ sơ nhân sự & Nội quy lao động',
+      label: 'Quản lý hồ sơ nhân sự và Nội quy lao động',
     };
   }
 
@@ -349,7 +349,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'approvals' || key === 'requests_approvals' || key === 'hr_requests_approvals') {
     return {
       keys: ['approve_request'],
-      label: 'Duyệt yêu cầu & tờ trình',
+      label: 'Duyệt yêu cầu và tờ trình',
     };
   }
 
@@ -362,7 +362,7 @@ export function getRequiredPermissionsForMenu(
   ) {
     return {
       keys: ['task'],
-      label: 'Quản trị & giao công việc',
+      label: 'Quản trị và giao công việc',
     };
   }
 
@@ -392,7 +392,7 @@ export function getRequiredPermissionsForMenu(
     if (dept === 'dealer') return null;
     return {
       keys: ['sales_orders', 'oem_sales'],
-      label: 'Tạo & quản lý đơn bán hàng / OEM',
+      label: 'Tạo và quản lý đơn bán hàng / OEM',
     };
   }
   if (key === 'dealer-support' || key === 'dealer_support') {
@@ -404,13 +404,13 @@ export function getRequiredPermissionsForMenu(
   if (key === 'partners' || key === 'customers' || key === 'routes' || key === 'sales-routes' || (key === 'dealers' && dept === 'sales')) {
     return {
       keys: ['crm'],
-      label: 'Quản lý khách hàng (CRM) & Tuyến thị trường',
+      label: 'Quản lý khách hàng (CRM) và tuyến thị trường',
     };
   }
   if (key === 'pricing') {
     return {
       keys: ['view_prices'],
-      label: 'Hiển thị giá & chiết khấu',
+      label: 'Hiển thị giá và chiết khấu',
     };
   }
   if (key === 'business-results' || key === 'internal-reports' || key === 'sales-reports') {
@@ -424,29 +424,38 @@ export function getRequiredPermissionsForMenu(
   if (key === 'cashflow' || key === 'cashflow-tracking') {
     return {
       keys: ['finance_cashflow'],
-      label: 'Quản lý dòng tiền & thu chi',
+      label: 'Quản lý dòng tiền và thu chi',
     };
   }
   if (key === 'debts' || key === 'debt-cost-mgmt') {
     if (dept === 'dealer') return null;
     return {
       keys: ['finance_debts', 'approve_budget'],
-      label: 'Quản lý công nợ & tạm ứng',
+      label: 'Quản lý công nợ và tạm ứng',
     };
   }
   if (key === 'advances' || key === 'advance-payment' || key === 'refund-advance') {
     return {
       keys: ['finance_debts', 'approve_budget', 'finance_cashflow'],
-      label: 'Quản lý công nợ & tạm ứng / Duyệt ngân sách',
+      label: 'Quản lý công nợ và tạm ứng / Duyệt ngân sách',
     };
   }
   if (key === 'assets' && dept === 'finance') {
     return {
       keys: ['approve_budget', 'finance_debts', 'finance_cashflow'],
-      label: 'Quản lý tài chính & tài sản',
+      label: 'Quản lý tài chính và tài sản',
     };
   }
-  if (key === 'journal-entries' || key === 'general-journal' || key === 'initial-declaration') {
+  if (
+      key === 'journal-entries' ||
+      key === 'general-journal' ||
+      key === 'accounting-ledgers' ||
+      key === 'initial-declaration' ||
+      key === 'internal-controls' ||
+      key === 'tax-invoices' ||
+      key === 'tax-declarations' ||
+      key === 'compliance-tax'
+    ) {
     return {
       keys: ['finance_cashflow', 'finance_debts', 'finance_reports'],
       label: 'Nghiệp vụ Kế toán nội bộ',
@@ -455,7 +464,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'financial-reports' || (key === 'reports' && dept === 'finance')) {
     return {
       keys: ['finance_reports', 'report'],
-      label: 'Lập & xuất báo cáo tài chính',
+      label: 'Lập và xuất báo cáo tài chính',
     };
   }
 
@@ -463,31 +472,31 @@ export function getRequiredPermissionsForMenu(
   if (key === 'system' || key === 'warehouses' || key === 'warehouse-system') {
     return {
       keys: ['logistics_assign', 'logistics_in_out'],
-      label: 'Điều phối kho / Thực hiện xuất nhập & kiểm kho',
+      label: 'Điều phối kho / Thực hiện xuất nhập và kiểm kho',
     };
   }
   if (key === 'inbound') {
     return {
       keys: ['logistics_in_out', 'logistics_assign'],
-      label: 'Thực hiện xuất / nhập & kiểm kho',
+      label: 'Thực hiện xuất / nhập và kiểm kho',
     };
   }
   if (key === 'material-picking') {
     return {
       keys: ['logistics_picking', 'logistics_assign'],
-      label: 'Cấp phát vật tư & gom hàng',
+      label: 'Cấp phát vật tư và gom hàng',
     };
   }
   if (key === 'batch-packing') {
     return {
       keys: ['logistics_picking', 'logistics_print', 'logistics_assign'],
-      label: 'Cấp phát vật tư & gom hàng / In tem nhiệt',
+      label: 'Cấp phát vật tư và gom hàng / In tem nhiệt',
     };
   }
   if (key === 'shipment-tracking') {
     return {
       keys: ['logistics_assign', 'logistics_in_out', 'logistics_picking', 'logistics_print'],
-      label: 'Theo dõi vận đơn & vận chuyển hàng hoá',
+      label: 'Theo dõi vận đơn và vận chuyển hàng hoá',
     };
   }
   if (
@@ -499,7 +508,7 @@ export function getRequiredPermissionsForMenu(
   ) {
     return {
       keys: ['report', 'logistics_assign', 'logistics_in_out', 'finance_reports'],
-      label: 'Xem báo cáo tổng hợp / Báo cáo kho & Tối ưu tồn kho',
+      label: 'Xem báo cáo tổng hợp / Báo cáo kho và tối ưu tồn kho',
     };
   }
   if (
@@ -517,7 +526,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'defects') {
     return {
       keys: ['prod_defects'],
-      label: 'Xử lý & khắc phục hàng lỗi',
+      label: 'Xử lý và khắc phục hàng lỗi',
     };
   }
   if (key === 'bom') {
@@ -537,7 +546,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'defects-summary' || key === 'defects_summary') {
     return {
       keys: ['qa_defects', 'qa_inspect'],
-      label: 'Lập biên bản & tổng hợp hàng lỗi / Kiểm định QC',
+      label: 'Lập biên bản và tổng hợp hàng lỗi / Kiểm định QC',
     };
   }
 
@@ -545,7 +554,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'suppliers' || key === 'carriers' || key === 'purchasing') {
     return {
       keys: ['purchase_suppliers', 'purchase_po'],
-      label: 'Quản lý nhà cung cấp & đơn mua hàng (PO)',
+      label: 'Quản lý nhà cung cấp và đơn mua hàng (PO)',
     };
   }
 
@@ -553,7 +562,7 @@ export function getRequiredPermissionsForMenu(
   if (key === 'products' || key === 'product' || key === 'brand' || key === 'brand-identity') {
     return {
       keys: ['mkt_products'],
-      label: 'Quản lý sản phẩm & thương hiệu',
+      label: 'Quản lý sản phẩm và thương hiệu',
     };
   }
   if (
@@ -564,7 +573,7 @@ export function getRequiredPermissionsForMenu(
   ) {
     return {
       keys: ['mkt_campaigns'],
-      label: 'Thị trường, sự kiện & đối thủ',
+      label: 'Thị trường, sự kiện và đối thủ',
     };
   }
 
@@ -581,7 +590,7 @@ export function getRequiredPermissionsForMenu(
   ) {
     return {
       keys: ['hr_profiles'],
-      label: 'Quản lý hồ sơ nhân sự & tuyển dụng',
+      label: 'Quản lý hồ sơ nhân sự và tuyển dụng',
     };
   }
   if (
@@ -592,7 +601,7 @@ export function getRequiredPermissionsForMenu(
   ) {
     return {
       keys: ['hr_payroll'],
-      label: 'Chấm công, tính lương & bảo hiểm',
+      label: 'Chấm công, tính lương và bảo hiểm',
     };
   }
 

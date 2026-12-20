@@ -160,8 +160,8 @@ export const MarketingDealersPage: React.FC = () => {
         const json = await res.json();
         if (Array.isArray(json.data)) {
           const catLabels: Record<string, string> = {
-            posm: 'Kệ trưng bày & POSM',
-            catalog: 'Ấn phẩm & Catalogue',
+            posm: 'Kệ trưng bày và POSM',
+            catalog: 'Ấn phẩm và catalogue',
             training: 'Đào tạo sản phẩm',
             discount: 'Chính sách chiết khấu',
             other: 'Hỗ trợ khác',
@@ -277,7 +277,7 @@ export const MarketingDealersPage: React.FC = () => {
       num: 1,
       id: 'step_overview',
       title: 'Tổng quan',
-      desc: 'Chỉ số & KPI đại lý',
+      desc: 'Chỉ số và KPI đại lý',
       icon: <Grid1x2 size={14} />,
     },
     {
@@ -291,7 +291,7 @@ export const MarketingDealersPage: React.FC = () => {
       num: 3,
       id: 'step_support',
       title: 'Hỗ trợ đại lý',
-      desc: 'POSM & chính sách',
+      desc: 'POSM và chính sách',
       icon: <Headset size={14} />,
     },
   ];
@@ -401,8 +401,8 @@ export const MarketingDealersPage: React.FC = () => {
     if (!ticketTitle.trim() || !ticketDealerName.trim()) return;
 
     const catLabels: Record<string, string> = {
-      posm: 'Kệ trưng bày & POSM',
-      catalog: 'Ấn phẩm & Catalogue',
+      posm: 'Kệ trưng bày và POSM',
+      catalog: 'Ấn phẩm và catalogue',
       training: 'Đào tạo sản phẩm',
       discount: 'Chính sách chiết khấu',
       other: 'Hỗ trợ khác',
@@ -647,7 +647,7 @@ export const MarketingDealersPage: React.FC = () => {
                 {realPosmCount} <span className="text-xs text-slate-400 font-medium">điểm bán</span>
               </div>
               <div className="mt-1 text-[11px] text-indigo-600 font-semibold">
-                Đã trang bị kệ mẫu & biển hiệu
+                Đã trang bị kệ mẫu và biển hiệu
               </div>
             </div>
 
@@ -917,7 +917,7 @@ export const MarketingDealersPage: React.FC = () => {
 
       {/* ── BƯỚC 2: DANH SÁCH ĐẠI LÝ (CHỈ LỌC LOẠI ĐẠI LÝ) ── */}
       {currentStep === 2 && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* TableToolbar */}
           <TableToolbar
             searchPlaceholder="Tìm mã ĐL, tên đại lý, người đại diện, số điện thoại, địa chỉ..."
@@ -987,7 +987,7 @@ export const MarketingDealersPage: React.FC = () => {
                         className="rounded border-slate-300 text-indigo-600 cursor-pointer"
                       />
                     </th>
-                    <th className="py-2.5 px-3.5">Mã, Tên đại lý & Địa chỉ</th>
+                    <th className="py-2.5 px-3.5">Mã, Tên đại lý và địa chỉ</th>
                     <th className="py-2.5 px-3.5">Người đại diện</th>
                     <th className="py-2.5 px-3.5 text-right">Cam kết doanh số</th>
                     <th className="py-2.5 px-3.5 text-right">Hạn mức nợ</th>
@@ -1121,7 +1121,7 @@ export const MarketingDealersPage: React.FC = () => {
           {/* Support Actions Toolbar */}
           <div className="bg-white rounded-xl border border-slate-200/80 p-3.5 shadow-xs flex items-center justify-between flex-wrap gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 m-0">Phiếu yêu cầu & Hỗ trợ kỹ thuật Đại lý</h3>
+              <h3 className="text-sm font-bold text-slate-900 m-0">Phiếu yêu cầu và hỗ trợ kỹ thuật Đại lý</h3>
               <p className="text-xs text-slate-500 m-0 mt-0.5">Tiếp nhận và xử lý yêu cầu quầy kệ POSM, ấn phẩm truyền thông, chính sách chiết khấu</p>
             </div>
             <button
@@ -1242,7 +1242,7 @@ export const MarketingDealersPage: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <div className="font-bold text-slate-900 border-b pb-1">Chính sách & Hạn mức</div>
+              <div className="font-bold text-slate-900 border-b pb-1">Chính sách và hạn mức</div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Cam kết doanh số:</span>
                 <span className="font-bold text-slate-900">{formatVND(selectedDealer.doanhSoCamKet)}</span>
@@ -1416,10 +1416,10 @@ export const MarketingDealersPage: React.FC = () => {
               value={ticketCategory}
               onChange={(e) => setTicketCategory(e.target.value)}
               options={[
-                { value: 'posm', label: 'Kệ trưng bày & Showroom (POSM)' },
-                { value: 'catalog', label: 'Ấn phẩm & Catalogue' },
-                { value: 'training', label: 'Đào tạo sản phẩm & Bán hàng' },
-                { value: 'discount', label: 'Chính sách chiết khấu & Thưởng' },
+                { value: 'posm', label: 'Kệ trưng bày và showroom (POSM)' },
+                { value: 'catalog', label: 'Ấn phẩm và catalogue' },
+                { value: 'training', label: 'Đào tạo sản phẩm và bán hàng' },
+                { value: 'discount', label: 'Chính sách chiết khấu và thưởng' },
                 { value: 'other', label: 'Yêu cầu hỗ trợ khác' },
               ]}
             />

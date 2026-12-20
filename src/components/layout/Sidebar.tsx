@@ -45,7 +45,7 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
     sections: [
       { id: 'orders', label: 'Đơn mua hàng', icon: 'bi-bag-check', flat: true },
       { id: 'warranty', label: 'Bảo hành điện tử', icon: 'bi-shield-check', flat: true },
-      { id: 'support', label: 'Hỗ trợ & CSKH', icon: 'bi-headset', flat: true },
+      { id: 'support', label: 'Hỗ trợ và CSKH', icon: 'bi-headset', flat: true },
     ],
   },
 
@@ -124,6 +124,7 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
         items: [
           { id: 'assets', name: 'Quản lý tài sản' },
           { id: 'debts', name: 'Quản lý công nợ và chi phí' },
+          { id: 'advances', name: 'Tạm ứng và hoàn tạm ứng' },
         ],
       },
       {
@@ -143,8 +144,18 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
         icon: 'bi-journal-text',
         items: [
           { id: 'journal-entries', name: 'Sổ nhật ký chung' },
+          { id: 'accounting-ledgers', name: 'Sổ cái và sổ quỹ' },
           { id: 'initial-declaration', name: 'Khai báo số dư đầu kỳ' },
-          { id: 'advances', name: 'Tạm ứng và hoàn tạm ứng' },
+          { id: 'internal-controls', name: 'Khóa kỳ và kiểm soát nội bộ' },
+        ],
+      },
+      {
+        id: 'tax-accounting',
+        label: 'Kế toán thuế',
+        icon: 'bi-shield-check',
+        items: [
+          { id: 'tax-invoices', name: 'Hóa đơn điện tử và GTGT' },
+          { id: 'tax-declarations', name: 'Kê khai và nghĩa vụ thuế' },
         ],
       },
       {
@@ -335,7 +346,7 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
         items: [
           { id: 'access', name: 'Ra vào' },
           { id: 'cameras', name: 'Camera giám sát' },
-          { id: 'visitors', name: 'Khách & xe' },
+          { id: 'visitors', name: 'Khách và xe' },
         ],
       },
     ],
@@ -405,7 +416,7 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
         items: [
           { id: 'assets', name: 'Thiết bị' },
           { id: 'tickets', name: 'Yêu cầu hỗ trợ' },
-          { id: 'access', name: 'Tài khoản & Quyền' },
+          { id: 'access', name: 'Tài khoản và quyền' },
           { id: 'security', name: 'Backup & Security' },
         ],
       },
@@ -529,7 +540,7 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
           { id: 'assets', name: 'Tài sản cố định' },
           { id: 'inventory', name: 'Hàng hoá trong kho' },
           { id: 'purchasing', name: 'Mua hàng' },
-          { id: 'payroll', name: 'Chấm công & lương' },
+          { id: 'payroll', name: 'Chấm công và lương' },
         ],
       },
       {

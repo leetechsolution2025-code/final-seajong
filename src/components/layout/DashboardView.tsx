@@ -3,10 +3,36 @@ import { useDepartment } from '../../context/DepartmentContext';
 import { useAuth } from '../../context/AuthContext';
 import { canAccessDepartment, isMenuLocked, getMenuLockReason } from '../../lib/permissions';
 
+const isChunkLoadError = (err: unknown): boolean => {
+  const msg = String((err as any)?.message || err || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('ChunkLoadError')
+  );
+};
+
 const lazyNamed = <T extends React.ComponentType<any>>(
   loader: () => Promise<Record<string, any>>,
   exportName: string
-) => lazy(() => loader().then((m) => ({ default: m[exportName] as T })));
+) =>
+  lazy(() =>
+    loader()
+      .then((m) => ({ default: m[exportName] as T }))
+      .catch((err) => {
+        if (isChunkLoadError(err) && typeof window !== 'undefined') {
+          const lastReload = Number(sessionStorage.getItem('seajong_chunk_reload_at') || 0);
+          if (Date.now() - lastReload > 15000) {
+            sessionStorage.setItem('seajong_chunk_reload_at', String(Date.now()));
+            window.location.replace(`${window.location.origin}${window.location.pathname}?_t=${Date.now()}`);
+            return new Promise<never>(() => {});
+          }
+        }
+        throw err;
+      })
+  );
 
 const BoardPage = lazyNamed(() => import('../../pages/BoardPage'), 'BoardPage');
 const DepartmentPage = lazyNamed(() => import('../../pages/DepartmentPage'), 'DepartmentPage');
@@ -50,6 +76,10 @@ const FinanceAssetsPage = lazyNamed(() => import('../../pages/finance/FinanceAss
 const FinanceReportsPage = lazyNamed(() => import('../../pages/finance/FinanceReportsPage'), 'FinanceReportsPage');
 const FinanceJournalPage = lazyNamed(() => import('../../pages/finance/FinanceJournalPage'), 'FinanceJournalPage');
 const FinanceDeclarationPage = lazyNamed(() => import('../../pages/finance/FinanceDeclarationPage'), 'FinanceDeclarationPage');
+const InternalControlView = lazyNamed(() => import('../../pages/departments/finance/InternalControlView'), 'InternalControlView');
+const InvoicesTaxView = lazyNamed(() => import('../../pages/departments/finance/InvoicesTaxView'), 'InvoicesTaxView');
+const TaxDeclarationsView = lazyNamed(() => import('../../pages/departments/finance/TaxDeclarationsView'), 'TaxDeclarationsView');
+const AccountingLedgersView = lazyNamed(() => import('../../pages/departments/finance/AccountingLedgersView'), 'AccountingLedgersView');
 const FinanceAdvancesPage = lazyNamed(() => import('../../pages/finance/FinanceAdvancesPage'), 'FinanceAdvancesPage');
 
 const LogisticsOverviewPage = lazyNamed(() => import('../../pages/logistics/LogisticsOverviewPage'), 'LogisticsOverviewPage');
@@ -231,8 +261,20 @@ const DashboardViewContent: React.FC = () => {
     if (activeMenuKey === 'journal-entries' || activeMenuKey === 'general-journal') {
       return <FinanceJournalPage />;
     }
+    if (activeMenuKey === 'accounting-ledgers') {
+      return <AccountingLedgersView />;
+    }
     if (activeMenuKey === 'initial-declaration') {
       return <FinanceDeclarationPage />;
+    }
+    if (activeMenuKey === 'internal-controls') {
+      return <InternalControlView />;
+    }
+    if (activeMenuKey === 'tax-invoices') {
+      return <InvoicesTaxView />;
+    }
+    if (activeMenuKey === 'tax-declarations' || activeMenuKey === 'compliance-tax') {
+      return <TaxDeclarationsView />;
     }
     if (activeMenuKey === 'overview' || !activeMenuKey) {
       return <FinanceOverviewPage />;

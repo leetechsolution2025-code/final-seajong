@@ -294,6 +294,23 @@ export async function syncPersonalRequestAdvanceToFinance(requestId, prismaInsta
         ? 'Trừ tạm ứng vào lương'
         : '';
 
+    // Chỉ chuyển sang bộ phận Kế toán (advance_payments) khi đã được Nhân sự Phê duyệt (APPROVED/COMPLETED)
+    if (statusUpper !== 'APPROVED' && statusUpper !== 'COMPLETED') {
+      await runQuery(
+        db,
+        `DELETE FROM advance_payments WHERE (id = ? OR id = ? OR code = ? OR code = ?) AND status = 'pending'`,
+        [reqRecord.id, legacyAdvId, itemCode, legacyAdvCode]
+      ).catch(() => {});
+      return;
+    }
+
+    const existingAdvRow = await getQuery(
+      db,
+      `SELECT id, status, review_status, approved_amount, approved_date, reject_reason, rejected_date, approver
+       FROM advance_payments WHERE id = ? OR code = ? LIMIT 1`,
+      [reqRecord.id, itemCode]
+    ).catch(() => null);
+
     // Dọn bản ghi trùng mã cũ (ADV- / TU-) nếu có để thống nhất dùng reqRecord.id và itemCode
     await runQuery(
       db,
@@ -301,29 +318,26 @@ export async function syncPersonalRequestAdvanceToFinance(requestId, prismaInsta
       [reqRecord.id, legacyAdvId, itemCode, legacyAdvCode]
     ).catch(() => {});
 
+    // Khi Nhân sự mới duyệt chuyển sang Kế toán: trạng thái tại Kế toán bắt đầu là 'pending' (Chờ kế toán duyệt),
+    // trừ khi Kế toán/Giám đốc đã xử lý trước đó thì giữ nguyên kết quả xử lý.
     const mappedStatus =
-      statusUpper === 'APPROVED' || statusUpper === 'COMPLETED'
-        ? 'approved'
-        : statusUpper === 'REJECTED' || statusUpper === 'CANCELLED'
-        ? 'rejected'
+      existingAdvRow && (existingAdvRow.status === 'approved' || existingAdvRow.status === 'rejected')
+        ? existingAdvRow.status
         : 'pending';
 
     const mappedReviewStatus =
-      mappedStatus === 'approved'
-        ? 'approved'
-        : mappedStatus === 'rejected'
-        ? 'rejected'
-        : details.reviewStatus || 'unprocessed';
+      existingAdvRow?.review_status ||
+      (mappedStatus === 'approved' ? 'approved' : mappedStatus === 'rejected' ? 'rejected' : 'unprocessed');
 
-    // 1. Luôn đồng bộ ngay lập tức vào bảng advance_payments (kể cả khi vừa khởi tạo ở trạng thái PENDING)
+    // 1. Đồng bộ vào bảng advance_payments sau khi đã qua bước Nhân sự phê duyệt
     await runQuery(
       db,
       `INSERT INTO advance_payments (
         id, code, employee_name, employee_code, department, purpose, project,
-        amount, requested_date, payment_method, bank_name, bank_account, bank_account_name,
+        amount, approved_amount, requested_date, payment_method, bank_name, bank_account, bank_account_name,
         status, review_status, approver, approved_date, reject_reason, rejected_date,
         deadline_refund, note, attached_docs_count, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       [
         reqRecord.id,
         itemCode,
@@ -333,6 +347,7 @@ export async function syncPersonalRequestAdvanceToFinance(requestId, prismaInsta
         purpose,
         projectLabel,
         amount,
+        existingAdvRow?.approved_amount ?? null,
         requestedDate,
         paymentMethod,
         isCash ? null : bankName,
@@ -340,10 +355,10 @@ export async function syncPersonalRequestAdvanceToFinance(requestId, prismaInsta
         isCash ? null : bankAccountName,
         mappedStatus,
         mappedReviewStatus,
-        approver,
-        mappedStatus === 'approved' ? approvedDate : null,
-        mappedStatus === 'rejected' ? details.rejectionReason || details.rejectReason || reqRecord.hrNote || null : null,
-        mappedStatus === 'rejected' ? approvedDate : null,
+        mappedStatus === 'pending' ? null : (existingAdvRow?.approver || approver),
+        mappedStatus === 'approved' ? (existingAdvRow?.approved_date || approvedDate) : null,
+        mappedStatus === 'rejected' ? (existingAdvRow?.reject_reason || details.rejectionReason || details.rejectReason || reqRecord.hrNote || null) : null,
+        mappedStatus === 'rejected' ? (existingAdvRow?.rejected_date || approvedDate) : null,
         deadlineRefund,
         note,
       ]

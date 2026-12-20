@@ -516,8 +516,7 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
       doc.docType === 'advance' ||
       String(doc.entityType || '').toLowerCase().includes('advance') ||
       String(doc.code || '').startsWith('YC-') ||
-      String(doc.code || '').startsWith('YCU-') ||
-      String(doc.title || '').toLowerCase().includes('tạm ứng');
+      String(doc.code || '').startsWith('YCU-');
 
     // Nếu Giám đốc nhấn Phê duyệt từ trong Offcanvas tạm ứng (đã có ô Số tiền phê duyệt), thực thi phê duyệt ngay
     if (isAdvDoc && approvedAmountFromSlide !== undefined) {
@@ -555,8 +554,7 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
       doc.docType === 'advance' ||
       String(doc.entityType || '').toLowerCase().includes('advance') ||
       String(doc.code || '').startsWith('YC-') ||
-      String(doc.code || '').startsWith('YCU-') ||
-      String(doc.title || '').toLowerCase().includes('tạm ứng');
+      String(doc.code || '').startsWith('YCU-');
 
     if (isAdvDoc && directFromOffcanvas) {
       executeApprovalAction(
@@ -994,7 +992,7 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
       } else if (isPaymentReqDoc) {
         onShowToast?.(
           'success',
-          'Phê duyệt & Tạo lệnh chi thành công',
+          'Phê duyệt và tạo lệnh chi thành công',
           `Đã phê duyệt ${targetDoc.code} với số tiền ${finalApprovedAmount.toLocaleString('vi-VN')} đ và tự động sinh Lệnh chi tiền vào danh sách trang Tổng quan.`
         );
       } else {

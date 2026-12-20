@@ -228,7 +228,7 @@ export function AddCarrierModal({ onClose, onSaved, carrierId, onDelete }: AddCa
                 )}
               </div>
               <div className="text-muted small" style={{ fontSize: "11px" }}>
-                {carrierId ? "Cập nhật thông tin đối tác vận chuyển" : "Đối tác vận tải & giao nhận hàng hóa"}
+                {carrierId ? "Cập nhật thông tin đối tác vận chuyển" : "Đối tác vận tải và giao nhận hàng hóa"}
               </div>
             </div>
           </div>

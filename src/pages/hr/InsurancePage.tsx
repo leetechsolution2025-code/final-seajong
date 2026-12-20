@@ -59,7 +59,7 @@ export const InsurancePage: React.FC = () => {
 
   return (
     <StepPage
-      title="Bảo hiểm xã hội & Y tế"
+      title="Bảo hiểm xã hội và Y tế"
       description="Hồ sơ trích đóng BHXH, BHYT, BHTN và giải quyết chế độ ốm đau, thai sản"
       icon="bi-shield-check"
       color="rose"

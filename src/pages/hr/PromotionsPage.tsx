@@ -31,8 +31,8 @@ import type { ModernStepItem } from '../../types';
 
 const PROMOTION_STEPS: ModernStepItem[] = [
   { num: 1, id: 'RECEIVING', title: 'Tiếp nhận', desc: 'Phòng nhân sự phê duyệt', icon: 'bi-envelope-check' },
-  { num: 2, id: 'INTERVIEWING', title: 'Phỏng vấn', desc: 'Đánh giá & Trình giám đốc', icon: 'bi-chat-quote' },
-  { num: 3, id: 'CONCLUSION', title: 'Kết luận', desc: 'Ban hành & Cập nhật dữ liệu', icon: 'bi-file-earmark-check' },
+  { num: 2, id: 'INTERVIEWING', title: 'Phỏng vấn', desc: 'Đánh giá và trình giám đốc', icon: 'bi-chat-quote' },
+  { num: 3, id: 'CONCLUSION', title: 'Kết luận', desc: 'Ban hành và cập nhật dữ liệu', icon: 'bi-file-earmark-check' },
 ];
 
 // ─── DATA INTERFACES ──────────────────────────────────────────────────────────
@@ -449,7 +449,7 @@ export const PromotionsPage: React.FC = () => {
                     </th>
                   )}
                   <th style={{ width: currentStep === 2 ? '24%' : '26%' }}>Nhân viên</th>
-                  <th style={{ width: currentStep === 2 ? '22%' : '24%' }}>Loại yêu cầu & Lộ trình</th>
+                  <th style={{ width: currentStep === 2 ? '22%' : '24%' }}>Loại yêu cầu và lộ trình</th>
                   <th style={{ width: currentStep === 2 ? '14%' : '14%', whiteSpace: 'nowrap' }}>
                     {currentStep === 2 ? 'Phỏng vấn' : currentStep === 3 ? 'Quyết định' : 'Người đề xuất'}
                   </th>
@@ -776,7 +776,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
               onClick={() => onUpdate(data.id, { status: 'INTERVIEWING', hrApproved: true })}
               isLoading={loading}
             >
-              Tiếp nhận & Lên lịch PV
+              Tiếp nhận và lên lịch PV
             </Button>
           </>
         )}
@@ -816,7 +816,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
             isLoading={loading}
             className="bg-emerald-600 hover:bg-emerald-700 text-white"
           >
-            Phê duyệt & Đồng bộ
+            Phê duyệt và đồng bộ
           </Button>
         )}
       </div>
@@ -828,7 +828,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       width="400px"
-      title="Chi tiết điều chuyển & đề bạt"
+      title="Chi tiết điều chuyển và đề bạt"
       description="Xem xét lộ trình và thực hiện các bước quy trình"
       icon={<ArrowUpRightCircle size={18} />}
       footer={footer}

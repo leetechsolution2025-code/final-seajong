@@ -1144,7 +1144,7 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = () => {
                 ════════════════════════════════════════════════════════════════════ */}
             <div className="lg:col-span-5 flex flex-col min-h-0 h-full bg-slate-50/40 p-2.5 gap-2.5 overflow-y-auto">
               {/* ──────────────────────────────────────────────────────────────────
-                  BIỂU ĐỒ TRÊN: DOANH SỐ BÁN HÀNG 6 THÁNG GẦN NHẤT (SEAJONG & OEM + AOV)
+                  BIỂU ĐỒ TRÊN: DOANH SỐ BÁN HÀNG 6 THÁNG GẦN NHẤT (SEAJONG VÀ OEM + AOV)
                   ────────────────────────────────────────────────────────────────── */}
               <div className="flex-1 min-h-[250px] bg-white border border-slate-200/90 rounded-xl p-3 flex flex-col justify-between shadow-2xs">
                 {/* Header biểu đồ trên */}
@@ -1158,7 +1158,7 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = () => {
                         Doanh số bán hàng 6 tháng gần nhất
                       </h3>
                       <p className="text-[11px] text-slate-500 m-0">
-                        So sánh kênh Seajong & OEM kèm đường giá trị trung bình đơn hàng
+                        So sánh kênh Seajong và OEM kèm đường giá trị trung bình đơn hàng
                       </p>
                     </div>
                   </div>

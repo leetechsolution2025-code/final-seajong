@@ -512,7 +512,7 @@ export const MarketingCompetitorsPage: React.FC = () => {
                       <div>
                         <h4 className="text-[11px] font-bold mb-2.5 uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
                           <i className="bi bi-broadcast text-indigo-600" />
-                          <span>Hoạt động truyền thông & kênh phân phối</span>
+                          <span>Hoạt động truyền thông và kênh phân phối</span>
                         </h4>
                         <div className="space-y-2">
                           {Object.entries(metrics).map(([channel, activity]) => {
@@ -603,7 +603,7 @@ export const MarketingCompetitorsPage: React.FC = () => {
           </div>
 
           <div className="border-t border-slate-100 pt-3 space-y-2.5">
-            <label className="font-bold text-slate-700 block">Kênh mạng xã hội & sàn TMĐT</label>
+            <label className="font-bold text-slate-700 block">Kênh mạng xã hội và sàn TMĐT</label>
             <div>
               <span className="text-[11px] text-slate-500 mb-1 block">Facebook URL:</span>
               <input

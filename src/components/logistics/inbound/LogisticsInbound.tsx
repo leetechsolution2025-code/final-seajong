@@ -48,6 +48,7 @@ export function LogisticsInbound({ onStatsChange }: { onStatsChange?: (stats: an
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [filteredCount, setFilteredCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const toast = useToast();
@@ -66,7 +67,7 @@ export function LogisticsInbound({ onStatsChange }: { onStatsChange?: (stats: an
       if (filterCategory) params.append("categoryId", filterCategory);
       if (filterWarehouse) params.append("warehouseId", filterWarehouse);
       params.append("page", page.toString());
-      params.append("limit", "50");
+      params.append("limit", pageSize.toString());
 
       const res = await fetch(`/api/logistics/inventory?${params}`);
       const data = await res.json();
@@ -84,7 +85,7 @@ export function LogisticsInbound({ onStatsChange }: { onStatsChange?: (stats: an
 
   useEffect(() => {
     fetchItems();
-  }, [search, filterCategory, filterWarehouse, page]);
+  }, [search, filterCategory, filterWarehouse, page, pageSize]);
 
   const handleOpenInOutModal = (modal: "nhap" | "xuat" | "luan-chuyen") => {
     if (!isThuKho) {
@@ -308,8 +309,13 @@ export function LogisticsInbound({ onStatsChange }: { onStatsChange?: (stats: an
       <Pagination
         currentPage={page}
         totalItems={filteredCount}
-        pageSize={50}
+        pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={(newSize) => {
+          setPageSize(newSize);
+          setPage(1);
+        }}
+        pageSizeOptions={[10, 20, 50, 100]}
         itemName="mặt hàng"
       />
 

@@ -191,7 +191,7 @@ const INITIAL_ABC_DATA: AbcItem[] = [
   {
     id: "abc-3",
     sku: "SJ-NR88",
-    name: "Nắp bàn cầu thông minh sưởi ấm & khử mùi điện tử",
+    name: "Nắp bàn cầu thông minh sưởi ấm và khử mùi điện tử",
     category: "Thiết bị thông minh",
     unit: "Chiếc",
     costPrice: 4200000,
@@ -625,7 +625,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
           b.qcStatus,
         ]),
       });
-      toast.success("Đã xuất báo cáo Lô & Tuổi tồn kho ra tệp Excel thành công!");
+      toast.success("Đã xuất báo cáo Lô và tuổi tồn kho ra tệp Excel thành công!");
     } else {
       exportStandardReportExcel({
         fileName: `BaoCao_TonKho_AnToan_ROP_${new Date().toISOString().slice(0, 10)}`,
@@ -676,7 +676,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
           r.estimatedCost,
         ]),
       });
-      toast.success("Đã xuất báo cáo Tồn kho an toàn & ROP ra tệp Excel thành công!");
+      toast.success("Đã xuất báo cáo Tồn kho an toàn và ROP ra tệp Excel thành công!");
     }
   };
 
@@ -737,9 +737,9 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
                     <th className="py-2.5 px-3 text-center w-10">STT</th>
-                    <th className="py-2.5 px-3">TÊN HÀNG HÓA & PHÂN LOẠI</th>
-                    <th className="py-2.5 px-3 text-right w-32">GIÁ VỐN & XUẤT</th>
-                    <th className="py-2.5 px-3 text-right w-48">GIÁ TRỊ & TỶ TRỌNG</th>
+                    <th className="py-2.5 px-3">TÊN HÀNG HÓA VÀ PHÂN LOẠI</th>
+                    <th className="py-2.5 px-3 text-right w-32">GIÁ VỐN VÀ XUẤT</th>
+                    <th className="py-2.5 px-3 text-right w-48">GIÁ TRỊ VÀ TỶ TRỌNG</th>
                     <th className="py-2.5 px-3 text-center w-44">PHÂN HẠNG MA TRẬN</th>
                     <th className="py-2.5 px-3 w-72">HƯỚNG DẪN VỊ TRÍ SẮP XẾP</th>
                   </tr>
@@ -875,11 +875,11 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
                     <th className="py-2.5 px-3 text-center w-10">STT</th>
-                    <th className="py-2.5 px-3 w-56">SỐ LÔ & DẢI SERIAL</th>
-                    <th className="py-2.5 px-3">HÀNG HÓA & VỊ TRÍ KHO</th>
+                    <th className="py-2.5 px-3 w-56">SỐ LÔ VÀ DẢI SERIAL</th>
+                    <th className="py-2.5 px-3">HÀNG HÓA VÀ VỊ TRÍ KHO</th>
                     <th className="py-2.5 px-3 text-right w-28">SL TỒN</th>
-                    <th className="py-2.5 px-3 text-center w-36">TUỔI TỒN & NGÀY NHẬP</th>
-                    <th className="py-2.5 px-3 text-center w-40">QUY TẮC & HSD</th>
+                    <th className="py-2.5 px-3 text-center w-36">TUỔI TỒN VÀ NGÀY NHẬP</th>
+                    <th className="py-2.5 px-3 text-center w-40">QUY TẮC VÀ HSD</th>
                     <th className="py-2.5 px-3 text-center w-28 min-w-[90px]">THAO TÁC</th>
                   </tr>
                 </thead>
@@ -1086,10 +1086,10 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
                     <th className="py-2.5 px-3 text-center w-10">STT</th>
-                    <th className="py-2.5 px-3">TÊN SẢN PHẨM & PHÂN LOẠI</th>
-                    <th className="py-2.5 px-3 text-right w-36">TỒN THỰC & KHẢ DỤNG</th>
-                    <th className="py-2.5 px-3 text-right w-36">NHU CẦU & LEAD TIME</th>
-                    <th className="py-2.5 px-3 text-right w-36">ROP & TỒN AN TOÀN</th>
+                    <th className="py-2.5 px-3">TÊN SẢN PHẨM VÀ PHÂN LOẠI</th>
+                    <th className="py-2.5 px-3 text-right w-36">TỒN THỰC VÀ KHẢ DỤNG</th>
+                    <th className="py-2.5 px-3 text-right w-36">NHU CẦU VÀ LEAD TIME</th>
+                    <th className="py-2.5 px-3 text-right w-36">ROP VÀ TỒN AN TOÀN</th>
                     <th className="py-2.5 px-3 text-right w-32">ĐỀ XUẤT BÙ (EOQ)</th>
                     <th className="py-2.5 px-3 text-center w-36">TRẠNG THÁI TỒN KHO</th>
                   </tr>
@@ -1100,7 +1100,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                       key={item.id}
                       onClick={() => handleOpenRopDetail(item)}
                       className="hover:bg-blue-50/60 transition-colors cursor-pointer group"
-                      title="Nhấn để xem chi tiết công thức tính ROP, Safety Stock & Đồ thị mức tồn kho"
+                      title="Nhấn để xem chi tiết công thức tính ROP, Safety Stock và đồ thị mức tồn kho"
                     >
                       <td className="py-2 px-3 text-center text-xs text-slate-500 font-mono">
                         {(ropPage - 1) * ropPageSize + idx + 1}
@@ -1118,7 +1118,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                               handleOpenRopDetail(item);
                             }}
                             className="text-[10px] text-blue-600 hover:text-white hover:bg-blue-600 font-medium whitespace-nowrap bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 transition-colors flex-shrink-0"
-                            title="Nhấn để xem chi tiết công thức toán học & đồ thị ROP"
+                            title="Nhấn để xem chi tiết công thức toán học và đồ thị ROP"
                           >
                             Chi tiết ROP
                           </button>
@@ -1178,7 +1178,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 font-sans">
                           {item.replenishmentSource === "LSX" ? (
-                            <span className="text-blue-700 font-semibold">SX & lắp ráp</span>
+                            <span className="text-blue-700 font-semibold">SX và lắp ráp</span>
                           ) : (
                             <span className="text-emerald-700 font-semibold">Mua ngoài</span>
                           )}
@@ -1236,7 +1236,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
       <Offcanvas
         isOpen={isBatchDetailOpen}
         onClose={() => setIsBatchDetailOpen(false)}
-        title="Truy vết Lô & Serial"
+        title="Truy vết Lô và serial"
         width="400px"
         footer={
           <div className="flex items-center justify-end w-full gap-2">

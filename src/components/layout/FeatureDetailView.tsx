@@ -115,7 +115,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
           groupName: 'CÔNG VIỆC CÁ NHÂN',
           icon: 'bi-clock-history',
           color: 'blue',
-          desc: `Dữ liệu chấm công máy quét vân tay & GPS phân xưởng Seajong tháng ${new Date().getMonth() + 1}/${new Date().getFullYear()}`,
+          desc: `Dữ liệu chấm công máy quét vân tay và GPS phân xưởng Seajong tháng ${new Date().getMonth() + 1}/${new Date().getFullYear()}`,
           badge: 'CÔNG CA',
         };
       case 'my_requests':
@@ -140,7 +140,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'meetings':
       case 'meeting_minutes':
         return {
-          title: 'Nội dung & Biên bản cuộc họp',
+          title: 'Nội dung và biên bản cuộc họp',
           groupName: 'LƯU TRỮ HỆ THỐNG',
           icon: 'bi-calendar-event',
           color: 'cyan',
@@ -160,7 +160,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'users':
         return {
-          title: 'Phân quyền người dùng & Tài khoản',
+          title: 'Phân quyền người dùng và tài khoản',
           groupName: 'QUẢN TRỊ HỆ THỐNG',
           icon: 'bi-person-badge',
           color: 'violet',
@@ -169,7 +169,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'labor-policy':
         return {
-          title: 'Nội quy & Chính sách lao động',
+          title: 'Nội quy và Chính sách lao động',
           groupName: 'QUẢN TRỊ HỆ THỐNG',
           icon: 'bi-book',
           color: 'violet',
@@ -200,7 +200,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'recruitment_req':
         return {
           title: 'Yêu cầu và duyệt yêu cầu',
-          groupName: 'ĐỀ XUẤT & PHÊ DUYỆT',
+          groupName: 'ĐỀ XUẤT VÀ PHÊ DUYỆT',
           icon: 'bi-clipboard2-check',
           color: 'rose',
           desc: 'Quản trị luồng đề xuất, tờ trình phê duyệt ngân sách và kiến nghị nghiệp vụ phòng ban',
@@ -219,7 +219,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'interviews':
         return {
-          title: 'Phỏng vấn & Đánh giá ứng viên',
+          title: 'Phỏng vấn và đánh giá ứng viên',
           groupName: 'TUYỂN DỤNG',
           icon: 'bi-chat-quote',
           color: 'rose',
@@ -229,7 +229,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'training':
         return {
           title: 'Kế hoạch đào tạo nội bộ',
-          groupName: 'ĐÀO TẠO & THỬ VIỆC',
+          groupName: 'ĐÀO TẠO VÀ THỬ VIỆC',
           icon: 'bi-mortarboard',
           color: 'rose',
           desc: 'Chương trình đào tạo an toàn lao động, công nghệ mạ PVD và tiêu chuẩn sen vòi Hàn Quốc',
@@ -238,7 +238,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'probation':
         return {
           title: 'Theo dõi nhân viên thử việc',
-          groupName: 'ĐÀO TẠO & THỬ VIỆC',
+          groupName: 'ĐÀO TẠO VÀ THỬ VIỆC',
           icon: 'bi-hourglass-split',
           color: 'rose',
           desc: 'Đánh giá năng lực sau 60 ngày thử việc và đề xuất ký kết Hợp đồng lao động chính thức',
@@ -255,7 +255,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'promotions':
         return {
-          title: 'Điều chuyển & Đề bạt chức vụ',
+          title: 'Điều chuyển và đề bạt chức vụ',
           groupName: 'NHÂN SỰ',
           icon: 'bi-graph-up-arrow',
           color: 'rose',
@@ -264,7 +264,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'terminations':
         return {
-          title: 'Sa thải & Thủ tục thôi việc',
+          title: 'Sa thải và thủ tục thôi việc',
           groupName: 'NHÂN SỰ',
           icon: 'bi-person-x',
           color: 'rose',
@@ -273,7 +273,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'attendance-payroll':
         return {
-          title: 'Chấm công & Tính lương tổng hợp',
+          title: 'Chấm công và tính lương tổng hợp',
           groupName: 'PHÚC LỢI',
           icon: 'bi-cash-coin',
           color: 'rose',
@@ -282,7 +282,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'insurance':
         return {
-          title: 'Bảo hiểm xã hội & Y tế',
+          title: 'Bảo hiểm xã hội và Y tế',
           groupName: 'PHÚC LỢI',
           icon: 'bi-shield-check',
           color: 'rose',
@@ -320,7 +320,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'debts':
         return {
-          title: 'Quản lý công nợ & Chi phí',
+          title: 'Quản lý công nợ và chi phí',
           groupName: 'QUẢN LÝ TÀI CHÍNH',
           icon: 'bi-receipt',
           color: 'emerald',
@@ -361,7 +361,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
           groupName: 'BÁO CÁO VÀ THỐNG KÊ',
           icon: 'bi-sliders',
           color: 'blue',
-          desc: 'Phân tích ma trận ABC/XYZ, kiểm soát tuổi tồn & hạn dùng (FIFO/FEFO), tự động tính toán tồn an toàn và điểm đặt hàng lại (ROP)',
+          desc: 'Phân tích ma trận ABC/XYZ, kiểm soát tuổi tồn và hạn dùng (FIFO/FEFO), tự động tính toán tồn an toàn và điểm đặt hàng lại (ROP)',
           badge: 'TỐI ƯU TỒN KHO',
         };
       case 'journal-entries':
@@ -375,7 +375,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'advances':
         return {
-          title: 'Tạm ứng & Chi phí công tác',
+          title: 'Tạm ứng và chi phí công tác',
           groupName: 'KẾ TOÁN NỘI BỘ',
           icon: 'bi-cash',
           color: 'emerald',
@@ -387,7 +387,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'partners':
         return {
           title: 'Phát triển mạng lưới đại lý',
-          groupName: 'KHÁCH HÀNG & ĐẠI LÝ',
+          groupName: 'KHÁCH HÀNG VÀ ĐẠI LÝ',
           icon: 'bi-person-badge',
           color: 'blue',
           desc: 'Mở rộng hệ thống đại lý độc quyền thiết bị vệ sinh Seajong tại 63 tỉnh thành',
@@ -395,8 +395,8 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'customers':
         return {
-          title: 'Danh sách đại lý & Khách hàng dự án',
-          groupName: 'KHÁCH HÀNG & ĐẠI LÝ',
+          title: 'Danh sách đại lý và khách hàng dự án',
+          groupName: 'KHÁCH HÀNG VÀ ĐẠI LÝ',
           icon: 'bi-people',
           color: 'blue',
           desc: 'Hồ sơ năng lực, hợp đồng phân phối và doanh số tích luỹ của từng đại lý',
@@ -404,12 +404,12 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'pricing':
         return {
-          title: 'Chính sách bán hàng & Chiết khấu',
-          groupName: 'KHÁCH HÀNG & ĐẠI LÝ',
+          title: 'Chính sách bán hàng và chiết khấu',
+          groupName: 'KHÁCH HÀNG VÀ ĐẠI LÝ',
           icon: 'bi-tags',
           color: 'blue',
           desc: 'Bảng giá niêm yết, chính sách thưởng theo tháng, quý và hỗ trợ trưng bày',
-          badge: 'GIÁ & CHIẾT KHẤU',
+          badge: 'GIÁ VÀ CHIẾT KHẤU',
         };
       case 'sales_plan':
         return {
@@ -423,7 +423,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'business-results':
         return {
           title: 'Kết quả kinh doanh theo thời gian thực',
-          groupName: 'BÁO CÁO & PHÂN TÍCH',
+          groupName: 'BÁO CÁO VÀ PHÂN TÍCH',
           icon: 'bi-graph-up-arrow',
           color: 'blue',
           desc: 'Tổng hợp doanh thu đơn hàng xuất kho, tỷ lệ hoàn thành KPI tháng',
@@ -452,7 +452,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'inbound':
         return {
-          title: 'Nhập, xuất & Kiểm định kho',
+          title: 'Nhập, xuất và kiểm định kho',
           groupName: 'VẬN HÀNH KHO',
           icon: 'bi-arrow-down-left-square',
           color: 'cyan',
@@ -498,7 +498,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'defects':
       case 'defects-summary':
         return {
-          title: 'Kiểm soát & Xử lý hàng lỗi (QA/QC)',
+          title: 'Kiểm soát và xử lý hàng lỗi (QA/QC)',
           groupName: 'CHẤT LƯỢNG',
           icon: 'bi-exclamation-octagon',
           color: 'rose',
@@ -518,7 +518,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       // ── Bảo vệ & An ninh ──
       case 'shifts':
         return {
-          title: 'Lịch trực & Ca gác an ninh 24/7',
+          title: 'Lịch trực và ca gác an ninh 24/7',
           groupName: 'BẢO VỆ – AN NINH',
           icon: 'bi-clock',
           color: 'indigo',
@@ -554,18 +554,18 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'visitors':
         return {
-          title: 'Sổ theo dõi khách & Phương tiện',
+          title: 'Sổ theo dõi khách và phương tiện',
           groupName: 'KIỂM SOÁT AN NINH',
           icon: 'bi-person-badge',
           color: 'indigo',
           desc: 'Đăng ký thông tin khách ra vào, cấp phát thẻ đeo và kiểm tra xe chở hàng',
-          badge: 'KHÁCH & XE',
+          badge: 'KHÁCH VÀ XE',
         };
 
       // ── IT, Pháp chế, Hành chính, v.v. ──
       case 'systems':
         return {
-          title: 'Quản trị hệ thống máy chủ & ERP',
+          title: 'Quản trị hệ thống máy chủ và ERP',
           groupName: 'CÔNG NGHỆ THÔNG TIN',
           icon: 'bi-hdd-stack',
           color: 'cyan',
@@ -583,7 +583,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'contracts':
         return {
-          title: 'Hợp đồng kinh tế & Pháp lý',
+          title: 'Hợp đồng kinh tế và pháp lý',
           groupName: 'PHÁP CHẾ',
           icon: 'bi-file-earmark-text',
           color: 'indigo',
@@ -593,7 +593,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'documents_admin':
       case 'admin_docs':
         return {
-          title: 'Quản lý công văn & Văn bản đến/đi',
+          title: 'Quản lý công văn và văn bản đến/đi',
           groupName: 'HÀNH CHÍNH VĂN PHÒNG',
           icon: 'bi-file-earmark-ruled',
           color: 'blue',
@@ -602,7 +602,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'stamps':
         return {
-          title: 'Quản lý con dấu & Đóng dấu văn bản',
+          title: 'Quản lý con dấu và đóng dấu văn bản',
           groupName: 'HÀNH CHÍNH VĂN PHÒNG',
           icon: 'bi-stamp',
           color: 'rose',
@@ -611,8 +611,8 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'suppliers':
         return {
-          title: 'Danh bạ nhà cung cấp & Vận chuyển',
-          groupName: 'MUA HÀNG & CUNG ỨNG',
+          title: 'Danh bạ nhà cung cấp và vận chuyển',
+          groupName: 'MUA HÀNG VÀ CUNG ỨNG',
           icon: 'bi-truck',
           color: 'amber',
           desc: 'Hồ sơ đánh giá NCC phôi đồng hợp kim, hóa chất mạ PVD và đối tác vận tải hàng',
@@ -621,7 +621,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
       case 'crm':
       case 'fac_crm':
         return {
-          title: 'Chăm sóc khách hàng & Bảo hành sen vòi',
+          title: 'Chăm sóc khách hàng và bảo hành sen vòi',
           groupName: 'CHĂM SÓC KHÁCH HÀNG',
           icon: 'bi-headset',
           color: 'indigo',
@@ -630,7 +630,7 @@ export const FeatureDetailView: React.FC<FeatureDetailViewProps> = ({ menuKey, d
         };
       case 'complaints':
         return {
-          title: 'Xử lý khiếu nại & Hậu mãi',
+          title: 'Xử lý khiếu nại và hậu mãi',
           groupName: 'CHĂM SÓC KHÁCH HÀNG',
           icon: 'bi-chat-dots',
           color: 'rose',

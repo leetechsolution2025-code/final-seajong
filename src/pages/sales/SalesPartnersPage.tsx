@@ -162,10 +162,10 @@ export interface PartnerItem {
 }
 
 const PARTNER_STEPS: ModernStepItem[] = [
-  { num: 1, id: 'care', title: 'Chăm sóc khách hàng', mobileTitle: 'Chăm sóc', desc: 'Liên hệ & Tư vấn', icon: 'bi-chat-left-dots' },
+  { num: 1, id: 'care', title: 'Chăm sóc khách hàng', mobileTitle: 'Chăm sóc', desc: 'Liên hệ và tư vấn', icon: 'bi-chat-left-dots' },
   { num: 2, id: 'quote', title: 'Quản lý báo giá', mobileTitle: 'Báo giá', desc: 'Thoả thuận', icon: 'bi-currency-dollar' },
-  { num: 3, id: 'contract', title: 'Theo dõi hợp đồng', mobileTitle: 'Hợp đồng', desc: 'Ký kết & Hạn mức', icon: 'bi-file-earmark-text' },
-  { num: 4, id: 'construction', title: 'Kế hoạch thi công', mobileTitle: 'Thi công', desc: 'Thiết kế & Trưng bày', icon: 'bi-tools' },
+  { num: 3, id: 'contract', title: 'Theo dõi hợp đồng', mobileTitle: 'Hợp đồng', desc: 'Ký kết và hạn mức', icon: 'bi-file-earmark-text' },
+  { num: 4, id: 'construction', title: 'Kế hoạch thi công', mobileTitle: 'Thi công', desc: 'Thiết kế và trưng bày', icon: 'bi-tools' },
 ];
 
 export const SalesPartnersPage: React.FC = () => {
@@ -939,8 +939,8 @@ export const SalesPartnersPage: React.FC = () => {
                   </th>
                   {currentStep === 2 ? (
                     <>
-                      <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[280px]">Mã hồ sơ & Tên đại lý</th>
-                      <th className="hidden sm:table-cell py-2.5 px-3.5 w-[190px]">Mã & Loại báo giá</th>
+                      <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[280px]">Mã hồ sơ và tên đại lý</th>
+                      <th className="hidden sm:table-cell py-2.5 px-3.5 w-[190px]">Mã và loại báo giá</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[160px] text-right">Giá trị dự kiến</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[110px] text-center">Chiết khấu</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[170px] text-center">Trạng thái</th>
@@ -948,8 +948,8 @@ export const SalesPartnersPage: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[290px]">Mã hồ sơ & Tên đại lý</th>
-                      <th className="hidden sm:table-cell py-2.5 px-3.5 w-[220px]">Đại diện & Liên hệ</th>
+                      <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[290px]">Mã hồ sơ và tên đại lý</th>
+                      <th className="hidden sm:table-cell py-2.5 px-3.5 w-[220px]">Đại diện và liên hệ</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5">Nhu cầu hợp tác</th>
                       <th className="hidden sm:table-cell py-2.5 px-3.5 w-[230px]">Phụ trách</th>
                     </>
@@ -1289,7 +1289,7 @@ export const SalesPartnersPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="text-[10.5px] text-slate-500 line-clamp-1">
-                          {p.notes || 'Tư vấn chính sách đại lý & trưng bày mẫu'}
+                          {p.notes || 'Tư vấn chính sách đại lý và trưng bày mẫu'}
                         </div>
                       </div>
                     </td>
@@ -1308,7 +1308,7 @@ export const SalesPartnersPage: React.FC = () => {
                     </td>
                     <td className="hidden sm:table-cell py-2.5 px-3 text-slate-700 text-xs">
                       <div className="line-clamp-2 leading-relaxed">
-                        {p.notes || 'Tư vấn chính sách đại lý & trưng bày mẫu'}
+                        {p.notes || 'Tư vấn chính sách đại lý và trưng bày mẫu'}
                       </div>
                     </td>
                     <td className="hidden sm:table-cell py-2.5 px-3">
@@ -1707,7 +1707,7 @@ export const SalesPartnersPage: React.FC = () => {
                       <span>
                         Nhu cầu hợp tác:{' '}
                         <strong className="text-slate-800">
-                          {selectedPartner.notes || 'Tư vấn chính sách đại lý & trưng bày mẫu'}
+                          {selectedPartner.notes || 'Tư vấn chính sách đại lý và trưng bày mẫu'}
                         </strong>
                       </span>
                     </div>

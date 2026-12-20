@@ -383,7 +383,7 @@ export const WarehouseAuditLogsView: React.FC<WarehouseAuditLogsViewProps> = ({
     },
     {
       key: 'thoiGian',
-      title: 'Thời gian & Hoạt động',
+      title: 'Thời gian và hoạt động',
       width: '175px',
       render: (it: AuditLogItem) => (
         <div className="flex flex-col items-start gap-1 text-xs text-slate-700">
@@ -424,7 +424,7 @@ export const WarehouseAuditLogsView: React.FC<WarehouseAuditLogsViewProps> = ({
             badgeLabel = badgeLabel || 'Nhà cung cấp';
           } else if (isProductionIn) {
             resolvedType = 'internal';
-            resolvedName = it.partnerName || 'Phân xưởng sản xuất & lắp ráp';
+            resolvedName = it.partnerName || 'Phân xưởng sản xuất và lắp ráp';
             resolvedAddress = '';
             badgeLabel = 'Nội bộ sản xuất';
           } else if (resolvedName && isReturnIn) {
@@ -441,7 +441,7 @@ export const WarehouseAuditLogsView: React.FC<WarehouseAuditLogsViewProps> = ({
             badgeLabel = badgeLabel || 'Khách hàng';
           } else if (!resolvedName && /phân xưởng|sản xuất/i.test(it.lyDo || '')) {
             resolvedType = 'internal';
-            resolvedName = 'Phân xưởng sản xuất & lắp ráp';
+            resolvedName = 'Phân xưởng sản xuất và lắp ráp';
             badgeLabel = 'Xuất sản xuất';
           }
         }

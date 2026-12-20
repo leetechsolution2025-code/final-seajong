@@ -85,7 +85,7 @@ const BRAND_COLORS = [
 const TYPOGRAPHY = [
   {
     name: 'Montserrat',
-    role: 'Font Heading (Tiêu đề, Tên sản phẩm & Tên thương hiệu)',
+    role: 'Font Heading (Tiêu đề, Tên sản phẩm và tên thương hiệu)',
     weights: [
       { name: '800 — ExtraBold', weight: 800, sample: 'SEAJONG THIẾT BỊ VỆ SINH' },
       { name: '700 — Bold', weight: 700, sample: 'Sen Cây Phím Đàn SJ-SH0004S' },
@@ -96,7 +96,7 @@ const TYPOGRAPHY = [
   },
   {
     name: 'Inter / Open Sans',
-    role: 'Font Body (Văn bản nội dung, Mô tả thông số & Hồ sơ hợp đồng)',
+    role: 'Font Body (Văn bản nội dung, Mô tả thông số và hồ sơ hợp đồng)',
     weights: [
       { name: '600 — SemiBold', weight: 600, sample: 'Vật liệu đồng thau đúc tiêu chuẩn Châu Âu' },
       { name: '500 — Medium', weight: 500, sample: 'Chính sách bảo hành sen vòi chính hãng lên đến 5 năm' },
@@ -229,7 +229,7 @@ const SAMPLE_MESSAGES = [
     text: 'Bộ sưu tập Sen cây phím đàn Seajong SJ-SH0004S sở hữu lõi đúc đồng thau 59-1 nguyên khối, lớp phủ mạ PVD chống bám cặn vôi, mang lại trải nghiệm tắm thư giãn chuẩn spa ngay tại ngôi nhà của bạn.',
   },
   {
-    category: 'Chăm sóc & Hỗ trợ kỹ thuật',
+    category: 'Chăm sóc và hỗ trợ kỹ thuật',
     text: 'Cảm ơn Quý khách đã tin chọn Seajong. Chúng tôi luôn sẵn sàng hỗ trợ kiểm tra và bảo hành tận nơi trong 24h đối với toàn bộ các sản phẩm chính hãng theo chính sách 5 năm vàng.',
   },
 ];
@@ -546,7 +546,7 @@ export const BrandIdentityPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900 mb-0">
-                      Quy chuẩn sử dụng Logo (Do & Don't Guidelines)
+                      Quy chuẩn sử dụng Logo (Do và don't Guidelines)
                     </h3>
                     <span className="text-[11px] text-slate-500">
                       Các nguyên tắc bất di bất dịch nhằm duy trì tính toàn vẹn thương hiệu
@@ -637,7 +637,7 @@ export const BrandIdentityPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900 mb-0">
-                      Tính cách & Giọng điệu thương hiệu (Voice & Tone)
+                      Tính cách và giọng điệu thương hiệu (Voice và tone)
                     </h3>
                     <span className="text-[11px] text-slate-500">
                       Quy chuẩn cách truyền tải thông điệp trên các kênh truyền thông, catalogue và CSKH

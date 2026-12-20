@@ -1324,7 +1324,7 @@ export const HopDongModal: React.FC<HopDongModalProps> = ({
             {/* 1. THÔNG TIN CHUNG & BÊN A */}
             <div className="space-y-2.5">
               <div className="font-extrabold text-[11.5px] uppercase text-blue-700 tracking-wider border-b border-slate-200 pb-1">
-                1. Thông tin hợp đồng & Bên A
+                1. Thông tin hợp đồng và bên A
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <Input
@@ -1435,7 +1435,7 @@ export const HopDongModal: React.FC<HopDongModalProps> = ({
             {/* 4. CHỈ TIÊU DOANH SỐ & ĐỘC QUYỀN */}
             <div className="space-y-2.5">
               <div className="font-extrabold text-[11.5px] uppercase text-slate-800 tracking-wider border-b border-slate-200 pb-1">
-                4. Chỉ tiêu doanh số & Độc quyền
+                4. Chỉ tiêu doanh số và độc quyền
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <Input

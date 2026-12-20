@@ -94,9 +94,9 @@ export const INFLOW_CREDIT_ACCOUNTS = [
 ];
 
 export const INFLOW_OPERATION_TYPES = [
-  { id: 'thu_no_khach', label: 'Thu hồi công nợ đại lý & hợp đồng dự án', debit: '1121', credit: '131', method: 'ngan_hang' as const },
+  { id: 'thu_no_khach', label: 'Thu hồi công nợ đại lý và hợp đồng dự án', debit: '1121', credit: '131', method: 'ngan_hang' as const },
   { id: 'ban_le', label: 'Thu tiền mặt bán lẻ trực tiếp tại Showroom', debit: '1111', credit: '511', method: 'tien_mat' as const },
-  { id: 'hoan_ung', label: 'Thu hoàn ứng tạm ứng công tác & mua sắm nhân viên', debit: '1111', credit: '141', method: 'tien_mat' as const },
+  { id: 'hoan_ung', label: 'Thu hoàn ứng tạm ứng công tác và mua sắm nhân viên', debit: '1111', credit: '141', method: 'tien_mat' as const },
   { id: 'vay_ngan_hang', label: 'Rút vốn vay hạn mức tín dụng tài trợ sản xuất', debit: '1121', credit: '341', method: 'ngan_hang' as const },
   { id: 'lai_tien_gui', label: 'Thu lãi tiền gửi ngân hàng định kỳ', debit: '1121', credit: '515', method: 'ngan_hang' as const },
 ];
@@ -455,7 +455,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
 
   const handlePayoutBankAccountChange = (bankId: string) => {
     setPayoutBankAccountId(bankId);
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === bankId);
+    const bankItem = companyAccounts.find((b) => b.id === bankId);
     if (!bankItem) return;
     if (bankItem.type === 'bank') {
       setPayoutMethod('unc_ngan_hang');
@@ -522,7 +522,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
   // Modal tạo phiếu thu tiền mới (Bước 3)
   const [showCreateInflowModal, setShowCreateInflowModal] = useState<boolean>(false);
   const [newInflowPayer, setNewInflowPayer] = useState<string>('');
-  const [newInflowSourceTitle, setNewInflowSourceTitle] = useState<string>('Thu hồi công nợ bán hàng đại lý & dự án');
+  const [newInflowSourceTitle, setNewInflowSourceTitle] = useState<string>('Thu hồi công nợ bán hàng đại lý và dự án');
   const [newInflowAmount, setNewInflowAmount] = useState<string>('');
   const [newInflowMethod, setNewInflowMethod] = useState<'ngan_hang' | 'tien_mat'>('ngan_hang');
   const [newInflowDebitAccount, setNewInflowDebitAccount] = useState<string>('1121');
@@ -533,7 +533,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
 
   const handleInflowBankAccountChange = (bankId: string) => {
     setInflowBankAccountId(bankId);
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === bankId);
+    const bankItem = companyAccounts.find((b) => b.id === bankId);
     if (!bankItem) return;
     if (bankItem.type === 'bank') {
       setInflowMethod('ngan_hang');
@@ -590,7 +590,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
   const handleExecuteInflow = (inflowItem: CashInflowItem) => {
     const isCash = inflowMethod === 'tien_mat';
     const voucherNum = inflowItem.voucherCode || (isCash ? `PT-${Date.now().toString().slice(-6)}` : `BC-${Date.now().toString().slice(-6)}`);
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === inflowBankAccountId);
+    const bankItem = companyAccounts.find((b) => b.id === inflowBankAccountId);
     const debitAccObj = INFLOW_DEBIT_ACCOUNTS.find((a) => a.code === inflowDebitAccount);
     const creditAccObj = INFLOW_CREDIT_ACCOUNTS.find((a) => a.code === inflowCreditAccount);
 
@@ -651,7 +651,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
     }
     const isCash = newInflowMethod === 'tien_mat';
     const newCode = `PT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-2)}`;
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === newInflowBankAccountId);
+    const bankItem = companyAccounts.find((b) => b.id === newInflowBankAccountId);
     const debitAccObj = INFLOW_DEBIT_ACCOUNTS.find((a) => a.code === newInflowDebitAccount);
     const creditAccObj = INFLOW_CREDIT_ACCOUNTS.find((a) => a.code === newInflowCreditAccount);
 
@@ -747,7 +747,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
 
   const handleNewBankAccountChange = (bankId: string) => {
     setSelectedBankAccountId(bankId);
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === bankId);
+    const bankItem = companyAccounts.find((b) => b.id === bankId);
     if (!bankItem) return;
     if (bankItem.type === 'bank') {
       setNewMethod('unc_ngan_hang');
@@ -818,6 +818,72 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
   const [reconcileCashflowAmount, setReconcileCashflowAmount] = useState<number>(0);
   const [reconcileCashflowNote, setReconcileCashflowNote] = useState<string>('');
   const [reconcileCashflowSaving, setReconcileCashflowSaving] = useState<boolean>(false);
+  const [accountingSingleLimit, setAccountingSingleLimit] = useState<number>(3000000);
+  const [accountingDailyLimit, setAccountingDailyLimit] = useState<number>(100000000);
+  const [accountingAutoEnabled, setAccountingAutoEnabled] = useState<boolean>(true);
+  const [companyAccounts, setCompanyAccounts] = useState<CompanyBankAccount[]>(COMPANY_BANK_ACCOUNTS);
+
+  useEffect(() => {
+    const loadCompanyCashAssets = async () => {
+      try {
+        const res = await fetch('/api/finance/cash-assets');
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const mapped: CompanyBankAccount[] = rows.map((r: any) => {
+          const isCash = r.type === 'cash';
+          const shortName = isCash ? 'Tiền mặt' : (r.bank_name || r.name || 'Ngân hàng');
+          const accNum = r.account_number || (isCash ? 'TK-1111' : 'TK-1121');
+          const branch = r.branch || '';
+          return {
+            id: String(r.id),
+            bankName: r.bank_name || r.name || shortName,
+            bankShortName: shortName,
+            accountNumber: accNum,
+            branch,
+            accountingCode: isCash ? '1111' : '1121',
+            type: isCash ? 'cash' : 'bank',
+            label: isCash
+              ? `${r.name || 'Quỹ tiền mặt'} (${accNum})`
+              : `${shortName} - STK: ${accNum}${branch ? ` (${branch})` : ''}`,
+          };
+        });
+        const offsetAcc = COMPANY_BANK_ACCOUNTS.find((a) => a.id === 'offset');
+        if (offsetAcc && !mapped.some((a) => a.id === 'offset')) {
+          mapped.push(offsetAcc);
+        }
+        setCompanyAccounts(mapped);
+      } catch {}
+    };
+    loadCompanyCashAssets();
+    window.addEventListener('seajong_finance_updated', loadCompanyCashAssets);
+    return () => window.removeEventListener('seajong_finance_updated', loadCompanyCashAssets);
+  }, []);
+
+  useEffect(() => {
+    const syncAccountingSettings = async () => {
+      try {
+        const res = await fetch('/api/system-settings');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === 'object') {
+            if (Number(data.accounting_single_limit) > 0) {
+              setAccountingSingleLimit(Number(data.accounting_single_limit));
+            }
+            if (Number(data.accounting_daily_limit) > 0) {
+              setAccountingDailyLimit(Number(data.accounting_daily_limit));
+            }
+            if (data.accounting_auto_enabled !== undefined) {
+              setAccountingAutoEnabled(Boolean(data.accounting_auto_enabled));
+            }
+          }
+        }
+      } catch {}
+    };
+    syncAccountingSettings();
+    window.addEventListener('seajong_settings_saved', syncAccountingSettings);
+    return () => window.removeEventListener('seajong_settings_saved', syncAccountingSettings);
+  }, []);
   useEffect(() => {
     setSearchTerm('');
     setFilter1('all');
@@ -917,11 +983,12 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               meta = typeof r.metadata === 'string' ? JSON.parse(r.metadata) : r.metadata || {};
             } catch {}
             const ent = String(r.entityType || '').toLowerCase();
-            const titleLower = String(r.entityTitle || '').toLowerCase();
+            const metaType = String(meta?.type || '').toLowerCase();
+            const entCodeUpper = String(r.entityCode || '').toUpperCase();
             let reqType: RequestApprovalItem['type'] = 'hanh_chinh';
-            if (ent.includes('purchase') || ent.includes('vat_tu')) reqType = 'vat_tu';
-            else if (ent.includes('advance') || meta?.type?.includes('advance') || titleLower.includes('tạm ứng')) reqType = 'tam_ung';
-            else if (ent.includes('business_trip') || meta?.type?.includes('trip')) reqType = 'cong_tac';
+            if (ent.includes('purchase') || ent.includes('vat_tu') || entCodeUpper.startsWith('PR-') || entCodeUpper.startsWith('PO-')) reqType = 'vat_tu';
+            else if (ent.includes('advance') || metaType.includes('advance') || entCodeUpper.startsWith('YC-') || entCodeUpper.startsWith('YCU-')) reqType = 'tam_ung';
+            else if (ent.includes('business_trip') || metaType.includes('trip')) reqType = 'cong_tac';
 
             const amt = Number(meta?.totalAmount || meta?.soTien || meta?.details?.amount || meta?.amount || 0);
             const rawSt = String(r.status || 'pending').toLowerCase();
@@ -1031,16 +1098,17 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               Boolean(o.voucherId);
 
             let cat: CashOutflowItem['category'] = 'no_ncc';
-            const titleLower = String(o.title || o.purpose || o.description || '').toLowerCase();
-            const refTypeLower = String(o.refType || '').toLowerCase();
+            const refTypeLower = String(o.refType || o.ref_type || '').toLowerCase();
+            const refCodeUpper = String(o.refCode || o.ref_code || o.orderCode || '').toUpperCase();
+            const debitAcc = String(o.debitAccount || o.debit_account || '');
 
-            if (titleLower.includes('tạm ứng') || refTypeLower.includes('advance')) {
+            if (refTypeLower.includes('advance') || debitAcc === '141' || refCodeUpper.startsWith('YC-') || refCodeUpper.startsWith('YCU-')) {
               cat = 'tam_ung';
-            } else if (titleLower.includes('lương') || refTypeLower.includes('payroll')) {
+            } else if (refTypeLower.includes('payroll') || debitAcc === '334' || refCodeUpper.startsWith('LUONG-')) {
               cat = 'luong_van_hanh';
-            } else if (titleLower.includes('pvd') || refTypeLower.includes('pvd')) {
+            } else if (refTypeLower.includes('pvd')) {
               cat = 'ma_pvd';
-            } else if (titleLower.includes('thầu') || refTypeLower.includes('tender')) {
+            } else if (refTypeLower.includes('tender')) {
               cat = 'dong_thau';
             }
 
@@ -1478,7 +1546,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
       notifyFinanceUpdated();
       onShowToast?.(
         'success',
-        'Giải ngân & Hạch toán thành công',
+        'Giải ngân và hạch toán thành công',
         `Đã xuất quỹ ${formatVND(outflowItem.amount)} bởi ${payoutExecutor}, tự động lập Phiếu chi ${voucherNum} và ghi sổ kép Nhật ký chung.`
       );
       return voucherNum;
@@ -1500,16 +1568,20 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
       return;
     }
     const newCode = `LC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-2)}`;
-    const autoLimit = Number(localStorage.getItem('seajong_accounting_single_limit') || 20000000);
-    const isAutoEnabled = localStorage.getItem('seajong_accounting_auto_enabled') !== 'false';
+    const autoLimit = accountingSingleLimit;
+    const isAutoEnabled = accountingAutoEnabled;
     const numAmount = Number(newAmount);
-    const isOverLimit = numAmount > autoLimit;
+    const todayStr = new Date().toLocaleDateString('vi-VN');
+    const todayDisbursedTotal = outflows
+      .filter((o) => String(o.dueDate || '').includes(todayStr) && o.status === 'da_chi')
+      .reduce((s, o) => s + (Number(o.amount) || 0), 0);
+    const isOverLimit = numAmount > autoLimit || (todayDisbursedTotal + numAmount > accountingDailyLimit);
     const mustSubmitApproval = !isAutoEnabled || isOverLimit;
     const willSubmitForApproval = mustSubmitApproval || isSubmitForApproval;
 
     const debitAccObj = STANDARD_DEBIT_ACCOUNTS.find((a) => a.code === selectedDebitAccount);
     const creditAccObj = ACCOUNTING_CREDIT_ACCOUNTS.find((a) => a.code === selectedCreditAccount);
-    const bankItem = COMPANY_BANK_ACCOUNTS.find((b) => b.id === selectedBankAccountId);
+    const bankItem = companyAccounts.find((b) => b.id === selectedBankAccountId);
 
     const accountCreditDisplay = bankItem && bankItem.type === 'bank'
       ? `TK ${selectedCreditAccount} (${bankItem.bankShortName} - STK ${bankItem.accountNumber})`
@@ -1700,7 +1772,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
             { value: 'all', label: 'Tất cả loại yêu cầu' },
             { value: 'vat_tu', label: 'Mua vật tư đồng thau' },
             { value: 'tam_ung', label: 'Tạm ứng công tác' },
-            { value: 'hanh_chinh', label: 'Bảo trì & Vận hành' },
+            { value: 'hanh_chinh', label: 'Bảo trì và vận hành' },
           ],
         },
       ];
@@ -2714,7 +2786,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               {fetchingOrderDetails ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
                   <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-blue-500 border-t-transparent mb-2" />
-                  <p className="text-xs">Đang kiểm tra tồn kho & định mức vật tư...</p>
+                  <p className="text-xs">Đang kiểm tra tồn kho và định mức vật tư...</p>
                 </div>
               ) : orderDetails.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
@@ -3157,7 +3229,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               {/* KHỐI 2: THÔNG TIN DUYỆT & TIẾN ĐỘ */}
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
-                  Thông tin duyệt & Điều phối
+                  Thông tin duyệt và điều phối
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '0.8rem' }}>
@@ -3292,7 +3364,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               {/* KHỐI 4: GHI CHÚ & VẬT TƯ SẢN XUẤT */}
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
                 <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
-                  Vật tư sản xuất & Linh kiện
+                  Vật tư sản xuất và linh kiện
                 </div>
                 <div className="flex items-center justify-between text-xs py-1">
                   <span className="text-slate-600">Trạng thái linh kiện:</span>
@@ -3387,8 +3459,8 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           title={`Lệnh chi tiền: ${selectedOutflow.code}`}
           description={
             selectedOutflow.status === 'da_chi'
-              ? 'Đã giải ngân & hạch toán Sổ nhật ký chung'
-              : 'Chờ Kế toán trưởng giải ngân & ghi sổ kép tự động'
+              ? 'Đã giải ngân và hạch toán Sổ nhật ký chung'
+              : 'Chờ Kế toán trưởng giải ngân và ghi sổ kép tự động'
           }
           subHeader={
             <div className="px-4 py-2 bg-slate-50 flex items-center justify-between gap-2 border-b border-slate-200 text-xs">
@@ -3719,13 +3791,13 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   value={payoutBankAccountId}
                   onChange={(e) => handlePayoutBankAccountChange(e.target.value)}
                   disabled={selectedOutflow.status === 'da_chi'}
-                  options={COMPANY_BANK_ACCOUNTS.map((acc) => ({
+                  options={companyAccounts.map((acc) => ({
                     value: acc.id,
                     label: acc.label,
                   }))}
                 />
                 {(() => {
-                  const selectedBank = COMPANY_BANK_ACCOUNTS.find((b) => b.id === payoutBankAccountId);
+                  const selectedBank = companyAccounts.find((b) => b.id === payoutBankAccountId);
                   if (!selectedBank) return null;
                   return (
                     <div className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/70 mt-1.5 flex flex-col gap-0.5">
@@ -3810,8 +3882,8 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           title={`Phiếu thu tiền: ${selectedInflow.code}`}
           description={
             selectedInflow.status !== 'cho_thu'
-              ? 'Đã thu vào quỹ & hạch toán Sổ nhật ký chung'
-              : 'Chờ Thủ quỹ / Kế toán xác nhận thu tiền vào quỹ & ghi sổ kép tự động'
+              ? 'Đã thu vào quỹ và hạch toán Sổ nhật ký chung'
+              : 'Chờ Thủ quỹ / Kế toán xác nhận thu tiền vào quỹ và ghi sổ kép tự động'
           }
           subHeader={
             <div className="px-4 py-2 bg-slate-50 flex items-center justify-between gap-2 border-b border-slate-200 text-xs">
@@ -4146,13 +4218,13 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   value={inflowBankAccountId}
                   onChange={(e) => handleInflowBankAccountChange(e.target.value)}
                   disabled={selectedInflow.status !== 'cho_thu'}
-                  options={COMPANY_BANK_ACCOUNTS.map((acc) => ({
+                  options={companyAccounts.map((acc) => ({
                     value: acc.id,
                     label: acc.label,
                   }))}
                 />
                 {(() => {
-                  const selectedBank = COMPANY_BANK_ACCOUNTS.find((b) => b.id === inflowBankAccountId);
+                  const selectedBank = companyAccounts.find((b) => b.id === inflowBankAccountId);
                   if (!selectedBank) return null;
                   return (
                     <div className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/70 mt-1.5 flex flex-col gap-0.5">
@@ -4382,7 +4454,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                 onChange={(e) => {
                   const bId = e.target.value;
                   setNewInflowBankAccountId(bId);
-                  const b = COMPANY_BANK_ACCOUNTS.find((item) => item.id === bId);
+                  const b = companyAccounts.find((item) => item.id === bId);
                   if (b?.type === 'bank') {
                     setNewInflowMethod('ngan_hang');
                     setNewInflowDebitAccount('1121');
@@ -4391,7 +4463,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                     setNewInflowDebitAccount('1111');
                   }
                 }}
-                options={COMPANY_BANK_ACCOUNTS.map((acc) => ({
+                options={companyAccounts.map((acc) => ({
                   value: acc.id,
                   label: acc.label,
                 }))}
@@ -4427,10 +4499,14 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
 
       {/* ── OFFCANVAS TẠO LỆNH CHI MỚI RỘNG 400PX (BƯỚC 4) ── */}
       {(() => {
-        const autoLimit = Number(localStorage.getItem('seajong_accounting_single_limit') || 20000000);
-        const isAutoEnabled = localStorage.getItem('seajong_accounting_auto_enabled') !== 'false';
+        const autoLimit = accountingSingleLimit;
+        const isAutoEnabled = accountingAutoEnabled;
         const numAmount = Number(newAmount) || 0;
-        const isExceeded = numAmount > autoLimit;
+        const todayStr = new Date().toLocaleDateString('vi-VN');
+        const todayDisbursedTotal = outflows
+          .filter((o) => String(o.dueDate || '').includes(todayStr) && o.status === 'da_chi')
+          .reduce((s, o) => s + (Number(o.amount) || 0), 0);
+        const isExceeded = numAmount > autoLimit || (todayDisbursedTotal + numAmount > accountingDailyLimit);
         const isMustSubmitApproval = numAmount > 0 && (!isAutoEnabled || isExceeded);
         const isEligibleAutoApprove = isAutoEnabled && numAmount > 0 && !isExceeded;
         const willSubmit = isMustSubmitApproval || isSubmitForApproval;
@@ -4473,7 +4549,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                 required
                 value={newBeneficiary}
                 onChange={(e) => setNewBeneficiary(e.target.value)}
-                placeholder="Ví dụ: Công ty CP Đúc Đồng & Kim Khí Minh Phát hoặc Nhà máy Sứ Vệ Sinh Tân Á..."
+                placeholder="Ví dụ: Công ty CP Đúc Đồng và kim Khí Minh Phát hoặc Nhà máy Sứ Vệ Sinh Tân Á..."
               />
 
               {/* 2. LOẠI NGHIỆP VỤ CHI (GIAO DIỆN THEO CHUẨN THIẾT KẾ ĐÍNH KÈM) */}
@@ -4641,10 +4717,14 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   onChange={(e) => {
                     const val = e.target.value;
                     setNewAmount(val);
-                    const limit = Number(localStorage.getItem('seajong_accounting_single_limit') || 20000000);
-                    const enabled = localStorage.getItem('seajong_accounting_auto_enabled') !== 'false';
+                    const limit = accountingSingleLimit;
+                    const enabled = accountingAutoEnabled;
                     const num = Number(val) || 0;
-                    if (num > limit || !enabled) {
+                    const todayStr = new Date().toLocaleDateString('vi-VN');
+                    const todayDisbursedTotal = outflows
+                      .filter((o) => String(o.dueDate || '').includes(todayStr) && o.status === 'da_chi')
+                      .reduce((s, o) => s + (Number(o.amount) || 0), 0);
+                    if (num > limit || (todayDisbursedTotal + num > accountingDailyLimit) || !enabled) {
                       setIsSubmitForApproval(true);
                     } else {
                       setIsSubmitForApproval(false);
@@ -4672,13 +4752,13 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   required
                   value={selectedBankAccountId}
                   onChange={(e) => handleNewBankAccountChange(e.target.value)}
-                  options={COMPANY_BANK_ACCOUNTS.map((acc) => ({
+                  options={companyAccounts.map((acc) => ({
                     value: acc.id,
                     label: acc.label,
                   }))}
                 />
                 {(() => {
-                  const selectedBank = COMPANY_BANK_ACCOUNTS.find((b) => b.id === selectedBankAccountId);
+                  const selectedBank = companyAccounts.find((b) => b.id === selectedBankAccountId);
                   if (!selectedBank) return null;
                   return (
                     <div className="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg border border-slate-200/70 mt-1 flex flex-col gap-0.5">
@@ -4824,7 +4904,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           : (isUNC ? 'ỦY NHIỆM CHI (UNC)' : 'PHIẾU CHI TIỀN MẶT');
 
         const getBankInfo = (bankAccId?: string, code?: string) => {
-          const found = COMPANY_BANK_ACCOUNTS.find((b) => b.id === bankAccId);
+          const found = companyAccounts.find((b) => b.id === bankAccId);
           if (found && found.type === 'bank') {
             return {
               bankName: found.bankName,

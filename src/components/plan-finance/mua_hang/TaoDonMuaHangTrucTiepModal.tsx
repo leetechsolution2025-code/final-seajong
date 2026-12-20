@@ -439,7 +439,7 @@ export function TaoDonMuaHangTrucTiepModal({
             entityId: createdOrder.id,
             entityCode: poCode,
             entityTitle: `Đơn mua hàng ${poCode} - ${supName}`,
-            department: "Phòng Mua hàng & Cung ứng",
+            department: "Phòng Mua hàng và cung ứng",
             amount: tongTien,
             priority: "high",
             reason: `Trình Giám đốc phê duyệt đơn mua hàng ${poCode} cho nhà cung cấp ${supName}`,
@@ -559,7 +559,7 @@ export function TaoDonMuaHangTrucTiepModal({
               disabled={saving}
               onClick={handleSave}
             >
-              {isEdit ? "Lưu cập nhật" : isReplacementPo ? "Tạo đơn bù hàng lỗi" : "Tạo đơn & Trình duyệt"}
+              {isEdit ? "Lưu cập nhật" : isReplacementPo ? "Tạo đơn bù hàng lỗi" : "Tạo đơn và trình duyệt"}
             </Button>
           )}
           <Button variant="ghost" size="icon" onClick={onClose} disabled={saving} aria-label="Đóng" title="Đóng">
@@ -778,7 +778,7 @@ export function TaoDonMuaHangTrucTiepModal({
                     <>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexShrink: 0 }}>
                         <span style={{ fontSize: "0.72rem", fontWeight: 600, color: "#b45309" }}>
-                          Chọn mặt hàng & số lượng gửi bù:
+                          Chọn mặt hàng và số lượng gửi bù:
                         </span>
                         <Button
                           variant="outline"

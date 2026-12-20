@@ -203,7 +203,7 @@ export const SalesDealerSupportPage: React.FC = () => {
         num: 1,
         id: 'pending-support',
         title: 'Danh sách yêu cầu',
-        desc: 'Tiếp nhận & đang xử lý yêu cầu từ đại lý',
+        desc: 'Tiếp nhận và đang xử lý yêu cầu từ đại lý',
         icon: 'bi-headset',
         badge: activeTicketsCount > 0 ? `${activeTicketsCount}` : undefined,
         badgeVariant: 'warning',
@@ -265,7 +265,7 @@ export const SalesDealerSupportPage: React.FC = () => {
       {
         badge: 'HỖ TRỢ ĐẠI LÝ',
         badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-        text: `Đang có <b>${activeTicketsCount}</b> yêu cầu hỗ trợ từ đại lý chờ tiếp nhận & xử lý • Cam kết phản hồi trong vòng 2 giờ làm việc`,
+        text: `Đang có <b>${activeTicketsCount}</b> yêu cầu hỗ trợ từ đại lý chờ tiếp nhận và xử lý • Cam kết phản hồi trong vòng 2 giờ làm việc`,
       },
       {
         badge: 'ĐÃ HOÀN TẤT',
@@ -313,11 +313,11 @@ export const SalesDealerSupportPage: React.FC = () => {
               minWidth: '215px',
               options: [
                 { value: 'all', label: 'Tất cả phân loại yêu cầu' },
-                { value: 'Bảo hành & Linh kiện', label: 'Bảo hành & Linh kiện' },
-                { value: 'Hỗ trợ catalog & POSM', label: 'Hỗ trợ catalog & POSM' },
-                { value: 'Cấp phát vật tư & phụ kiện', label: 'Cấp phát vật tư & phụ kiện' },
-                { value: 'Hỗ trợ đơn hàng & giao nhận', label: 'Hỗ trợ đơn hàng & giao nhận' },
-                { value: 'Đối soát công nợ & điểm thưởng', label: 'Đối soát công nợ & điểm thưởng' },
+                { value: 'Bảo hành và linh kiện', label: 'Bảo hành và linh kiện' },
+                { value: 'Hỗ trợ catalog và POSM', label: 'Hỗ trợ catalog và POSM' },
+                { value: 'Cấp phát vật tư và phụ kiện', label: 'Cấp phát vật tư và phụ kiện' },
+                { value: 'Hỗ trợ đơn hàng và giao nhận', label: 'Hỗ trợ đơn hàng và giao nhận' },
+                { value: 'Đối soát công nợ và điểm thưởng', label: 'Đối soát công nợ và điểm thưởng' },
                 { value: 'Xin cơ chế giá dự án / công trình', label: 'Xin cơ chế giá dự án / công trình' },
               ],
             },
@@ -400,10 +400,10 @@ export const SalesDealerSupportPage: React.FC = () => {
                       className="rounded border-slate-300 text-sky-600 cursor-pointer"
                     />
                   </th>
-                  <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[270px]">Mã yêu cầu & Đại lý gửi</th>
+                  <th className="py-2.5 px-2.5 sm:px-3.5 sm:w-[270px]">Mã yêu cầu và đại lý gửi</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5 w-[125px]">Ngày gửi</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5 w-[205px]">Phân loại yêu cầu</th>
-                  <th className="hidden sm:table-cell py-2.5 px-3.5">Tiêu đề & Nội dung chi tiết</th>
+                  <th className="hidden sm:table-cell py-2.5 px-3.5">Tiêu đề và Nội dung chi tiết</th>
                   <th className="hidden sm:table-cell py-2.5 px-3.5 w-[180px]">Người phụ trách</th>
                   <th className="py-2.5 px-2.5 sm:px-3.5 text-center w-[105px] sm:w-[135px]">Trạng thái</th>
                 </tr>
@@ -564,7 +564,7 @@ export const SalesDealerSupportPage: React.FC = () => {
       <Offcanvas
         isOpen={Boolean(selectedTicket)}
         onClose={() => !savingResponse && setSelectedTicket(null)}
-        title="Tiếp nhận & Xử lý yêu cầu"
+        title="Tiếp nhận và xử lý yêu cầu"
         description={
           selectedTicket
             ? `${selectedTicket.code} • ${selectedTicket.customer?.name || selectedTicket.dealerName}`
@@ -597,7 +597,7 @@ export const SalesDealerSupportPage: React.FC = () => {
               className="flex-1 justify-center gap-1.5 font-bold text-[13.5px]"
             >
               <Send className="w-4 h-4" />
-              <span>{savingResponse ? 'Đang lưu...' : 'Cập nhật & Phản hồi'}</span>
+              <span>{savingResponse ? 'Đang lưu...' : 'Cập nhật và phản hồi'}</span>
             </Button>
           </div>
         }

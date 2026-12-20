@@ -1,0 +1,1292 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import * as XLSX from 'xlsx';
+import {
+  FileEarmarkText,
+  CalendarCheck,
+  People,
+  Plus,
+  Trash,
+  Printer,
+  Check2Circle,
+  ChevronDown,
+  ChevronRight,
+} from 'react-bootstrap-icons';
+import {
+  TableToolbar,
+  FullWidthTable,
+  Offcanvas,
+  ConfirmDialog,
+  Badge,
+  Button,
+  Input,
+  Select,
+  PrintPreviewModal,
+  YearStepper,
+} from '../../../components/common';
+import { StepPage } from '../../../components/common/StepPage';
+import { NumberInput } from '../../../components/common/NumberInput';
+import { useToast } from '../../../components/ui/Toast';
+
+const fmtMoney = (n?: number | null) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} đ`;
+
+/** Hạn nộp 01/GTGT theo Luật Quản lý thuế 38/2019/QH14 (Điều 44 & Điều 55) */
+function computeVatDueDate(year: number, quarter: number, monthStr: string): string {
+  if (monthStr) {
+    const m = Number(monthStr);
+    const nextYear = m === 12 ? year + 1 : year;
+    const nextMonth = m === 12 ? 1 : m + 1;
+    return `${nextYear}-${String(nextMonth).padStart(2, '0')}-20`;
+  }
+  const dueYear = quarter === 4 ? year + 1 : year;
+  const dueMonth = quarter === 4 ? 1 : quarter * 3 + 1;
+  const lastDay = new Date(dueYear, dueMonth, 0).getDate();
+  return `${dueYear}-${String(dueMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+}
+
+/** Hạn tạm nộp 03/TNDN quý theo NĐ 91/2022/NĐ-CP & Luật QLT 38/2019 (ngày 30 tháng đầu quý sau) */
+function computeCitDueDate(year: number, quarter: number): string {
+  const dueYear = quarter === 4 ? year + 1 : year;
+  const dueMonth = quarter === 4 ? 1 : quarter * 3 + 1;
+  return `${dueYear}-${String(dueMonth).padStart(2, '0')}-30`;
+}
+
+const POSITION_LABEL_MAP: Record<string, string> = {
+  'vtr-20260401-8730-eauc': 'Giám đốc',
+  'vtr-20260401-1547-pvnx': 'Trợ lý giám đốc',
+  'vtr-20260401-1964-sbmg': 'Trưởng phòng',
+  'vtr-20260401-5965-bpwb': 'Thủ kho',
+  'vtr-20260506-8426-tbrm': 'Phụ kho',
+  'vtr-20260423-1936-rhsc': 'Media',
+  'vtr-20260423-7487-kbld': 'Design',
+  'vtr-20260423-8087-dhzp': 'Content',
+  'vtr-20260423-9537-ppxf': 'SEO',
+  'vtr-20260423-5271-tfgm': 'Quản đốc xưởng sản xuất',
+  'vtr-20260506-4479-xema': 'Kế toán',
+  'vtr-20260506-5443-ydsz': 'Kế toán nội bộ',
+  'vtr-20260506-4026-xhba': 'Kế toán tổng hợp',
+  'vtr-20260506-1576-bahy': 'Lắp ráp',
+  'vtr-20260506-4259-uwpn': 'Giao hàng',
+  'vtr-20260506-6329-ltts': 'Mua hàng',
+  'vtr-20260506-0090-kkjp': 'Lái xe',
+  'vtr-20260506-6657-nwnu': 'Tạp vụ',
+  'vtr-20260506-0437-ktqb': 'Cộng tác viên',
+  'vtr-20260508-5167-ugnx': 'Bán hàng',
+  'vtr-20260603-9393-rvwb': 'Giao hàng',
+  'vtr-20260603-2034-jjbl': 'Trưởng bộ phận',
+};
+
+const resolvePositionLabel = (pos?: string | null) => {
+  const key = String(pos || '').trim();
+  if (!key) return '-';
+  return POSITION_LABEL_MAP[key] || key;
+};
+
+export interface TaxDeclarationsViewProps {
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
+}
+
+export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShowToast }) => {
+  const toast = useToast();
+  const notifyRef = useRef((_type: 'success' | 'error' | 'warning' | 'info', _title: string, _message: string) => {});
+  notifyRef.current = (type, title, message) => {
+    if (onShowToast) onShowToast(type, title, message);
+    else if (toast && toast[type]) toast[type](title, message);
+  };
+  const notify = useCallback(
+    (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => {
+      notifyRef.current(type, title, message);
+    },
+    []
+  );
+
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  const currentQuarter = Math.ceil(currentMonth / 3);
+  const [step, setStep] = useState<number>(1);
+  const [year, setYear] = useState<number>(currentYear);
+  const [quarter, setQuarter] = useState<number>(currentQuarter);
+  const [month, setMonth] = useState<string>('');
+  const [pitBasis, setPitBasis] = useState<'paid' | 'accrued'>('paid');
+  const [citRateOverride, setCitRateOverride] = useState<string>('AUTO');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [obligations, setObligations] = useState<any[]>([]);
+  const [dependents, setDependents] = useState<any[]>([]);
+  const [taxSummary, setTaxSummary] = useState<any>(null);
+  const [showTaxPrint, setShowTaxPrint] = useState(false);
+
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  const [taxOpen, setTaxOpen] = useState(false);
+  const [taxSubmitting, setTaxSubmitting] = useState(false);
+  const [taxForm, setTaxForm] = useState({
+    taxType: 'VAT',
+    periodKey: `Q${Math.ceil((new Date().getMonth() + 1) / 3)}/${currentYear}`,
+    dueDate: '',
+    taxableAmount: 0,
+    taxAmount: 0,
+    deductibleAmount: 0,
+    paidAmount: 0,
+    note: '',
+  });
+
+  const [depOpen, setDepOpen] = useState(false);
+  const [depSubmitting, setDepSubmitting] = useState(false);
+  const [expandedEmpIds, setExpandedEmpIds] = useState<Record<string, boolean>>({});
+  const [selectedPitEmp, setSelectedPitEmp] = useState<any | null>(null);
+  const [depForm, setDepForm] = useState({
+    employeeName: '',
+    dependentName: '',
+    relationship: 'Con',
+    idNumber: '',
+    deductionFrom: `01/${currentYear}`,
+    note: '',
+  });
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        year: String(year),
+        quarter: String(quarter),
+        pitBasis,
+        ...(month ? { month } : {}),
+      });
+      const [obRes, depRes, sumRes] = await Promise.all([
+        fetch(`/api/finance/tax/obligations?year=${year}`).then((r) => (r.ok ? r.json() : null)),
+        fetch('/api/finance/tax/pit-dependents').then((r) => (r.ok ? r.json() : null)),
+        fetch(`/api/finance/tax/summary?${qs.toString()}`).then((r) => (r.ok ? r.json() : null)),
+      ]);
+      if (obRes?.success) setObligations(obRes.items || []);
+      if (depRes?.success) setDependents(depRes.items || []);
+      if (sumRes?.success) setTaxSummary(sumRes);
+    } catch {
+      onShowToast?.('error', 'Lỗi tải dữ liệu', 'Không thể tải dữ liệu kê khai thuế');
+    } finally {
+      setLoading(false);
+    }
+  }, [year, quarter, month, pitBasis, onShowToast]);
+
+  useEffect(() => {
+    setSelectedPitEmp(null);
+    setExpandedEmpIds({});
+    if (step === 3 && !month) {
+      setMonth(String(year >= currentYear ? currentMonth : 12));
+    }
+  }, [step, year, quarter, month, pitBasis, currentYear, currentMonth]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleSaveObligation = async () => {
+    setTaxSubmitting(true);
+    try {
+      const res = await fetch('/api/finance/tax/obligations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(taxForm),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        onShowToast?.('error', 'Lỗi', data.error || 'Không thể lưu nghĩa vụ thuế');
+        return;
+      }
+      onShowToast?.('success', 'Đã ghi nhận nghĩa vụ thuế', `${data.formCode || taxForm.taxType} - ${taxForm.periodKey}`);
+      setTaxOpen(false);
+      await loadData();
+    } finally {
+      setTaxSubmitting(false);
+    }
+  };
+
+  const handleCommitPeriodToSchedule = async () => {
+    if (!taxSummary) return;
+    const vatPeriodType = month ? 'month' : 'quarter';
+    const vatPeriodKey = month
+      ? `T${String(Number(month)).padStart(2, '0')}/${year}`
+      : `Q${quarter}/${year}`;
+    const vatId = month
+      ? `TAX-VAT-${year}-M${String(Number(month)).padStart(2, '0')}`
+      : `TAX-VAT-${year}-Q${quarter}`;
+    const citPeriodKey = `Q${quarter}/${year}`;
+    const citId = `TAX-CIT-${year}-Q${quarter}`;
+
+    const vat = taxSummary.vat01Gtgt || {};
+    const cit = taxSummary.citSummary || {};
+
+    const vatPayable = Math.max(0, Math.round(Number(vat.c40) || 0));
+    const citPayable = Math.max(0, Math.round(Number(effectiveEstimatedCit) || 0));
+
+    const requests = [
+      fetch('/api/finance/tax/obligations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: vatId,
+          taxType: 'VAT',
+          formCode: '01/GTGT',
+          subItemCode: '1701',
+          periodType: vatPeriodType,
+          periodKey: vatPeriodKey,
+          year,
+          month: month ? Number(month) : null,
+          quarter,
+          dueDate: computeVatDueDate(year, quarter, month),
+          taxableAmount: Math.round(Number(vat.c34) || 0),
+          taxAmount: Math.round(Number(vat.c35) || 0),
+          deductibleAmount: Math.round((Number(vat.c22) || 0) + (Number(vat.c25) || 0)),
+          payableAmount: vatPayable,
+          paidAmount: 0,
+          status: vatPayable === 0 ? 'paid' : 'pending',
+          note: `Chốt tự động từ Tổng hợp 01/GTGT (${vatPeriodKey})`,
+        }),
+      }),
+      fetch('/api/finance/tax/obligations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: citId,
+          taxType: 'CIT',
+          formCode: '03/TNDN',
+          subItemCode: '1052',
+          periodType: 'quarter',
+          periodKey: citPeriodKey,
+          year,
+          month: null,
+          quarter,
+          dueDate: computeCitDueDate(year, quarter),
+          taxableAmount: Math.round(Number(cit.taxableProfit) || 0),
+          taxAmount: citPayable,
+          deductibleAmount: 0,
+          payableAmount: citPayable,
+          paidAmount: 0,
+          status: citPayable === 0 ? 'paid' : 'pending',
+          note: `Chốt tự động 03/TNDN tạm tính ${effectiveCitRate}% (${citPeriodKey})`,
+        }),
+      }),
+    ];
+
+    const results = await Promise.all(requests);
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      onShowToast?.('error', 'Lỗi chốt kỳ', 'Không thể chốt nghĩa vụ thuế vào lịch nộp NSNN');
+      return;
+    }
+    onShowToast?.(
+      'success',
+      'Đã chốt nghĩa vụ thuế vào lịch nộp NSNN',
+      `01/GTGT (${vatPeriodKey}): ${fmtMoney(vatPayable)} • 03/TNDN (${citPeriodKey}): ${fmtMoney(citPayable)}`
+    );
+    await loadData();
+    setStep(2);
+  };
+
+  const handleSaveDependent = async () => {
+    if (!depForm.employeeName || !depForm.dependentName) {
+      onShowToast?.('warning', 'Thiếu thông tin', 'Nhập tên nhân viên và người phụ thuộc');
+      return;
+    }
+    setDepSubmitting(true);
+    try {
+      const res = await fetch('/api/finance/tax/pit-dependents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(depForm),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        onShowToast?.('error', 'Lỗi', data.error || 'Không thể lưu người phụ thuộc');
+        return;
+      }
+      onShowToast?.('success', 'Đã thêm người phụ thuộc', `${depForm.dependentName} (${depForm.employeeName})`);
+      setDepOpen(false);
+      await loadData();
+    } finally {
+      setDepSubmitting(false);
+    }
+  };
+
+  const handleExportTaxExcel = () => {
+    const v = taxSummary?.vat01Gtgt || {};
+    const c = taxSummary?.citSummary || {};
+    const summaryRows = [
+      { 'Chỉ tiêu': '[22] Thuế GTGT còn được khấu trừ kỳ trước chuyển sang', 'Giá trị (VNĐ)': Number(v.c22 || 0) },
+      { 'Chỉ tiêu': '[23] Giá trị HHDV mua vào', 'Giá trị (VNĐ)': Number(v.c23 || 0) },
+      { 'Chỉ tiêu': '[24] Thuế GTGT HHDV mua vào', 'Giá trị (VNĐ)': Number(v.c24 || 0) },
+      { 'Chỉ tiêu': '[25] Thuế GTGT được khấu trừ kỳ này', 'Giá trị (VNĐ)': Number(v.c25 || 0) },
+      { 'Chỉ tiêu': '[34] Doanh thu HHDV bán ra chịu thuế', 'Giá trị (VNĐ)': Number(v.c34 || 0) },
+      { 'Chỉ tiêu': '[35] Thuế GTGT đầu ra phát sinh', 'Giá trị (VNĐ)': Number(v.c35 || 0) },
+      { 'Chỉ tiêu': '[40] Thuế GTGT phải nộp trong kỳ (TM 1701)', 'Giá trị (VNĐ)': Number(v.c40 || 0) },
+      { 'Chỉ tiêu': '[43] Thuế GTGT còn được khấu trừ chuyển kỳ sau', 'Giá trị (VNĐ)': Number(v.c43 || 0) },
+      { 'Chỉ tiêu': 'TNDN - Doanh thu tính thuế', 'Giá trị (VNĐ)': Number(c.revenue || 0) },
+      { 'Chỉ tiêu': 'TNDN - Chi phí được trừ', 'Giá trị (VNĐ)': Number(c.expense || 0) },
+      { 'Chỉ tiêu': 'TNDN - Chi phí không được trừ (NĐ 181/2025)', 'Giá trị (VNĐ)': Number(c.nonDeductibleAmount || 0) },
+      { 'Chỉ tiêu': 'TNDN - Thu nhập tính thuế', 'Giá trị (VNĐ)': Number(c.taxableProfit || 0) },
+      { 'Chỉ tiêu': `TNDN - Thuế TNDN tạm tính (${c.recommendedCitRate || 20}%, TM 1052)`, 'Giá trị (VNĐ)': Number(c.estimatedCit || 0) },
+    ];
+    const ws = XLSX.utils.json_to_sheet(summaryRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `ToKhai_Q${quarter}_${year}`);
+    XLSX.writeFile(wb, `To_Khai_Thue_Q${quarter}_${year}.xlsx`);
+  };
+
+  const qLower = search.trim().toLowerCase();
+  const filteredObligations = obligations.filter(
+    (o) => !qLower || String(o.form_code || '').toLowerCase().includes(qLower) || String(o.period_key || '').toLowerCase().includes(qLower)
+  );
+  const getEmployeeDependents = (emp: any) => {
+    const empId = String(emp?.employeeId || '').trim();
+    const empName = String(emp?.employeeName || emp?.fullName || '').trim().toLowerCase();
+    return dependents.filter((d: any) => {
+      if (empId && d.employee_id && String(d.employee_id).trim() === empId) return true;
+      return empName && String(d.employee_name || '').trim().toLowerCase() === empName;
+    });
+  };
+
+  const steps = [
+    {
+      num: 1,
+      id: '1',
+      title: 'Tổng hợp nghĩa vụ thuế',
+      desc: 'Tổng hợp 01/GTGT [22]..[43] và 03/TNDN tạm tính',
+      icon: <FileEarmarkText className="w-4 h-4" />,
+    },
+    {
+      num: 2,
+      id: '2',
+      title: 'Lịch kê khai và nộp NSNN',
+      desc: 'Theo dõi hạn nộp và ghi nhận nộp tiền thuế',
+      badge: obligations.length,
+      icon: <CalendarCheck className="w-4 h-4" />,
+    },
+    {
+      num: 3,
+      id: '3',
+      title: 'Thuế TNCN và giảm trừ',
+      desc: 'Biểu 5 bậc 2026, giảm trừ 15,5tr bản thân và 6,2tr NPT',
+      badge: dependents.length,
+      icon: <People className="w-4 h-4" />,
+    },
+  ];
+
+  const effectiveCitRate =
+    citRateOverride === 'AUTO'
+      ? Number(taxSummary?.citSummary?.recommendedCitRate || 20)
+      : Number(citRateOverride);
+  const effectiveEstimatedCit = Math.round(
+    (Number(taxSummary?.citSummary?.taxableProfit || 0) * effectiveCitRate) / 100
+  );
+
+  return (
+    <StepPage
+      icon="bi-file-earmark-ruled"
+      title="Kê khai và nghĩa vụ thuế"
+      badge="CHUẨN 2026"
+      description="Tổng hợp tờ khai 01/GTGT, 03/TNDN (15%/17%/20%), 05/KK-TNCN (giảm trừ 15,5tr / 6,2tr • 5 bậc) và nghĩa vụ nộp ngân sách"
+      hideTicker
+      steps={steps}
+      currentStep={step}
+      onStepChange={setStep}
+      stepperToolbar={
+        <TableToolbar
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={
+            step === 1
+              ? 'Tìm chỉ tiêu tờ khai...'
+              : step === 2
+                ? 'Tìm tờ khai, kỳ tính thuế...'
+                : 'Tìm nhân viên, người phụ thuộc...'
+          }
+          onRefresh={loadData}
+          onExportExcel={step === 1 ? handleExportTaxExcel : undefined}
+          actionsBeforeSearch={
+            <YearStepper
+              year={year}
+              maxYear={currentYear}
+              onYearChange={(y) => {
+                setYear(y);
+                const maxQ = y >= currentYear ? currentQuarter : 4;
+                const maxM = y >= currentYear ? currentMonth : 12;
+                if (quarter > maxQ) setQuarter(maxQ);
+                if (month && Number(month) > maxM) setMonth('');
+              }}
+              active
+            />
+          }
+          filters={
+            step === 1
+              ? [
+                  {
+                    id: 'quarter',
+                    label: 'Quý',
+                    value: String(quarter),
+                    minWidth: '135px',
+                    onChange: (v: string) => {
+                      setQuarter(Number(v) || 1);
+                      setMonth('');
+                    },
+                    options: Array.from(
+                      { length: year >= currentYear ? currentQuarter : 4 },
+                      (_, idx) => idx + 1
+                    ).map((q) => ({ value: String(q), label: `Quý ${q}/${year}` })),
+                  },
+                  {
+                    id: 'month',
+                    label: 'Tháng',
+                    value: month,
+                    minWidth: '150px',
+                    onChange: (v: string) => {
+                      setMonth(v);
+                      if (v) {
+                        setQuarter(Math.ceil(Number(v) / 3));
+                      }
+                    },
+                    options: [
+                      { value: '', label: 'Theo Quý (01/GTGT)' },
+                      ...Array.from(
+                        { length: year >= currentYear ? currentMonth : 12 },
+                        (_, idx) => idx + 1
+                      ).map((m) => ({
+                        value: String(m),
+                        label: `Tháng ${String(m).padStart(2, '0')}/${year}`,
+                      })),
+                    ],
+                  },
+                  {
+                    id: 'citRate',
+                    label: 'Thuế suất TNDN',
+                    value: citRateOverride,
+                    onChange: (v: string) => setCitRateOverride(v),
+                    options: [
+                      { value: 'AUTO', label: 'Tự động (NĐ 320/2025)' },
+                      { value: '15', label: '15% (DT ≤ 3 tỷ)' },
+                      { value: '17', label: '17% (DT 3–50 tỷ)' },
+                      { value: '20', label: '20% (Phổ thông)' },
+                    ],
+                  },
+                ]
+              : step === 3
+                ? [
+                    {
+                      id: 'pit-month',
+                      label: 'Kỳ bảng lương',
+                      value: month || String(year >= currentYear ? currentMonth : 12),
+                      minWidth: '185px',
+                      onChange: (v: string) => setMonth(v),
+                      options: Array.from(
+                        { length: year >= currentYear ? currentMonth : 12 },
+                        (_, idx) => idx + 1
+                      )
+                        .reverse()
+                        .map((m) => ({
+                          value: String(m),
+                          label: `Bảng lương T${String(m).padStart(2, '0')}/${year}`,
+                        })),
+                    },
+                  ]
+                : undefined
+          }
+          actions={
+            step === 1 ? (
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" leftIcon={<Printer size={13} />} onClick={() => setShowTaxPrint(true)}>
+                  In tờ khai
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<Check2Circle size={14} />}
+                  onClick={() => {
+                    const vatPeriodKey = month
+                      ? `Tháng ${String(Number(month)).padStart(2, '0')}/${year}`
+                      : `Quý ${quarter}/${year}`;
+                    const vatPayable = Math.max(0, Math.round(Number(taxSummary?.vat01Gtgt?.c40) || 0));
+                    const citPayable = Math.max(0, Math.round(Number(effectiveEstimatedCit) || 0));
+                    setConfirmState({
+                      open: true,
+                      title: 'Chốt kỳ vào lịch nộp NSNN',
+                      message: `Chốt tự động 01/GTGT (${vatPeriodKey}): ${fmtMoney(vatPayable)} và 03/TNDN tạm tính (Quý ${quarter}/${year}): ${fmtMoney(citPayable)} vào Lịch kê khai và nộp NSNN?`,
+                      onConfirm: handleCommitPeriodToSchedule,
+                    });
+                  }}
+                >
+                  Chốt kỳ nộp NSNN
+                </Button>
+              </div>
+            ) : step === 2 ? (
+              <div className="flex items-center gap-2">
+                <Button variant="primary" size="sm" leftIcon={<Plus size={15} />} onClick={() => setTaxOpen(true)}>
+                  Thêm nghĩa vụ
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
+      }
+    >
+      <div className="flex-1 min-h-0 overflow-y-auto">
+
+        {step === 1 && (
+          <div className="divide-y divide-slate-200">
+            {taxSummary?.vat01Gtgt && (
+              <div>
+                <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                    <span className="text-xs font-bold text-slate-800 uppercase">
+                      Bảng tổng hợp chỉ tiêu Tờ khai 01/GTGT — {taxSummary?.periodLabel || `Quý ${quarter}/${year}`}
+                    </span>
+                    <Badge variant="brand">Tiểu mục 1701</Badge>
+                  </div>
+                  <FullWidthTable loading={loading}>
+                    <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
+                      <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
+                        <tr className="text-slate-500 text-[11px] uppercase tracking-[0.06em] font-bold">
+                          <th className="py-2 px-3 w-20">Mã CT</th>
+                          <th className="py-2 px-3">Chỉ tiêu kê khai trên 01/GTGT</th>
+                          <th className="py-2 px-3 text-right w-44">Số tiền (VNĐ)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[
+                          { code: '[22]', label: 'Thuế GTGT còn được khấu trừ kỳ trước chuyển sang', val: taxSummary.vat01Gtgt.c22 },
+                          { code: '[23]', label: 'Giá trị hàng hóa, dịch vụ mua vào', val: taxSummary.vat01Gtgt.c23 },
+                          { code: '[24]', label: 'Thuế GTGT hàng hóa, dịch vụ mua vào', val: taxSummary.vat01Gtgt.c24 },
+                          { code: '[25]', label: 'Tổng số thuế GTGT được khấu trừ kỳ này (đã lọc NĐ 181/2025)', val: taxSummary.vat01Gtgt.c25 },
+                          { code: '[34]', label: 'Tổng doanh thu hàng hóa, dịch vụ bán ra chịu thuế', val: taxSummary.vat01Gtgt.c34 },
+                          { code: '[35]', label: 'Tổng số thuế GTGT hàng hóa, dịch vụ bán ra', val: taxSummary.vat01Gtgt.c35 },
+                          { code: '[40]', label: 'Thuế GTGT phải nộp trong kỳ', val: taxSummary.vat01Gtgt.c40 },
+                          { code: '[43]', label: 'Thuế GTGT còn được khấu trừ chuyển kỳ sau', val: taxSummary.vat01Gtgt.c43 },
+                        ].map((r) => (
+                          <tr key={r.code} className="hover:bg-slate-50/80">
+                            <td className="py-2 px-3 font-mono font-bold text-[#003087]">{r.code}</td>
+                            <td className="py-2 px-3 text-slate-700">{r.label}</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold">{fmtMoney(r.val)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </FullWidthTable>
+              </div>
+            )}
+
+            {taxSummary?.citSummary && (
+              <div>
+                <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                  <span className="text-xs font-bold text-slate-800 uppercase">
+                    Tổng hợp Thuế TNDN tạm tính (Mẫu 03/TNDN — NĐ 320/2025)
+                  </span>
+                  <Badge variant="brand">Tiểu mục 1052 • Thuế suất {effectiveCitRate}%</Badge>
+                </div>
+                <FullWidthTable loading={loading}>
+                  <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
+                    <tbody className="divide-y divide-slate-100">
+                      <tr className="hover:bg-slate-50/80">
+                        <td className="py-2 px-3 text-slate-700">Doanh thu tính thuế TNDN</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold w-44">{fmtMoney(taxSummary.citSummary.revenue)}</td>
+                      </tr>
+                      <tr className="hover:bg-slate-50/80">
+                        <td className="py-2 px-3 text-slate-700">Chi phí được trừ</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold">{fmtMoney(taxSummary.citSummary.expense)}</td>
+                      </tr>
+                      <tr className="hover:bg-slate-50/80">
+                        <td className="py-2 px-3 text-slate-700">Chi phí không được trừ (HĐ tiền mặt ≥ 5tr theo NĐ 181/2025)</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">{fmtMoney(taxSummary.citSummary.nonDeductibleAmount)}</td>
+                      </tr>
+                      <tr className="hover:bg-slate-50/80">
+                        <td className="py-2 px-3 text-slate-700 font-semibold">Thu nhập tính thuế TNDN</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">{fmtMoney(taxSummary.citSummary.taxableProfit)}</td>
+                      </tr>
+                      <tr className="bg-amber-50/50">
+                        <td className="py-2 px-3 font-bold text-slate-900">Thuế TNDN tạm tính ({effectiveCitRate}%)</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">{fmtMoney(effectiveEstimatedCit)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </FullWidthTable>
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <div>
+              <FullWidthTable loading={loading} emptyText="Chưa có tờ khai nghĩa vụ thuế nào">
+                <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
+                  <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
+                    <tr className="text-slate-500 text-[11px] uppercase tracking-[0.06em] font-bold">
+                      <th className="py-2 px-3">Tờ khai</th>
+                      <th className="py-2 px-3">Tiểu mục</th>
+                      <th className="py-2 px-3">Kỳ tính thuế</th>
+                      <th className="py-2 px-3">Hạn nộp</th>
+                      <th className="py-2 px-3 text-right">Phải nộp</th>
+                      <th className="py-2 px-3 text-right">Đã nộp</th>
+                      <th className="py-2 px-3 text-right">Còn lại</th>
+                      <th className="py-2 px-3">Trạng thái</th>
+                      <th className="py-2 px-3 text-right w-36">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredObligations.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
+                          Chưa có tờ khai nghĩa vụ thuế nào
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredObligations.map((r: any) => {
+                        const remaining = Math.max(0, Number(r.payable_amount || 0) - Number(r.paid_amount || 0));
+                        return (
+                          <tr key={r.id} className="hover:bg-slate-50/80">
+                            <td className="py-2 px-3 font-bold text-[#003087]">{r.form_code}</td>
+                            <td className="py-2 px-3">
+                              <Badge variant="brand">{r.sub_item_code}</Badge>
+                            </td>
+                            <td className="py-2 px-3 font-semibold">{r.period_key}</td>
+                            <td className="py-2 px-3 font-mono text-xs text-slate-500">{r.due_date || '—'}</td>
+                            <td className="py-2 px-3 text-right font-bold text-slate-800">{fmtMoney(r.payable_amount)}</td>
+                            <td className="py-2 px-3 text-right font-bold text-emerald-700">{fmtMoney(r.paid_amount)}</td>
+                            <td className="py-2 px-3 text-right font-bold text-rose-600">{fmtMoney(remaining)}</td>
+                            <td className="py-2 px-3">
+                              <Badge variant={r.status === 'paid' ? 'success' : 'warning'}>
+                                {r.status === 'paid' ? 'Đã nộp đủ' : 'Chờ nộp'}
+                              </Badge>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                {r.status !== 'paid' && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    leftIcon={<Check2Circle size={12} />}
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        title: 'Xác nhận nộp thuế NSNN',
+                                        message: `Ghi nhận đã nộp đủ ${fmtMoney(r.payable_amount)} cho ${r.form_code} (${r.period_key})?`,
+                                        onConfirm: async () => {
+                                          await fetch('/api/finance/tax/obligations', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                              id: r.id,
+                                              taxType: r.tax_type,
+                                              formCode: r.form_code,
+                                              subItemCode: r.sub_item_code,
+                                              periodKey: r.period_key,
+                                              year: r.year,
+                                              dueDate: r.due_date,
+                                              taxableAmount: r.taxable_amount,
+                                              taxAmount: r.tax_amount,
+                                              deductibleAmount: r.deductible_amount,
+                                              payableAmount: r.payable_amount,
+                                              paidAmount: r.payable_amount,
+                                              status: 'paid',
+                                            }),
+                                          });
+                                          notify('success', 'Đã nộp NSNN', `${r.form_code} kỳ ${r.period_key}`);
+                                          await loadData();
+                                        },
+                                      })
+                                    }
+                                  >
+                                    Nộp thuế
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setConfirmState({
+                                      open: true,
+                                      title: 'Xóa nghĩa vụ thuế',
+                                      message: `Xóa tờ khai ${r.form_code} kỳ ${r.period_key}?`,
+                                      onConfirm: async () => {
+                                        await fetch(`/api/finance/tax/obligations/${r.id}`, { method: 'DELETE' });
+                                        await loadData();
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Trash size={13} className="text-rose-500" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </FullWidthTable>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div>
+            <div>
+              <div className="px-3.5 py-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-bold text-slate-800 uppercase">
+                    Thuế TNCN (Biểu 5 bậc 2026)
+                  </span>
+                  <div className="flex items-center gap-3 text-xs">
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer text-slate-700">
+                      <input
+                        type="radio"
+                        name="pitBasis"
+                        checked={pitBasis === 'paid'}
+                        onChange={() => setPitBasis('paid')}
+                      />
+                      Kê khai thực chi (Chuẩn 05/KK-TNCN)
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer text-slate-700">
+                      <input
+                        type="radio"
+                        name="pitBasis"
+                        checked={pitBasis === 'accrued'}
+                        onChange={() => setPitBasis('accrued')}
+                      />
+                      Tạm tính theo bảng lương
+                    </label>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {taxSummary?.pitSummary?.payrollMonthLabel && (
+                    <Badge variant={taxSummary?.pitSummary?.incomeSource === 'payroll' ? 'success' : 'warning'}>
+                      {taxSummary.pitSummary.payrollMonthLabel}
+                    </Badge>
+                  )}
+                  <Badge variant="brand">TM 1001</Badge>
+                </div>
+              </div>
+              <FullWidthTable
+                loading={loading}
+                emptyText={
+                  month
+                    ? pitBasis === 'paid'
+                      ? `Chưa phát sinh chi trả lương Tháng ${String(month).padStart(2, '0')}/${year}`
+                      : `Chưa có dữ liệu bảng lương Tháng ${String(month).padStart(2, '0')}/${year}`
+                    : 'Chưa có dữ liệu bảng lương'
+                }
+              >
+                <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
+                  <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
+                    <tr className="text-slate-500 text-[11px] uppercase tracking-[0.06em] font-bold">
+                      <th className="py-2 px-3">Nhân viên</th>
+                      <th className="py-2 px-3 text-right">Thu nhập chịu thuế</th>
+                      <th className="py-2 px-3 text-center">Số NPT</th>
+                      <th className="py-2 px-3 text-right">Tổng giảm trừ</th>
+                      <th className="py-2 px-3 text-right">TN tính thuế</th>
+                      <th className="py-2 px-3 text-right">Thuế TNCN</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(taxSummary?.pitSummary?.employees || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-slate-400 text-xs">
+                          {month
+                            ? pitBasis === 'paid'
+                              ? `Chưa phát sinh chi trả lương Tháng ${String(month).padStart(2, '0')}/${year} (chưa phát sinh nghĩa vụ nộp TNCN)`
+                              : `Chưa có dữ liệu bảng lương Tháng ${String(month).padStart(2, '0')}/${year}`
+                            : 'Chưa có dữ liệu bảng lương'}
+                        </td>
+                      </tr>
+                    ) : (
+                      (taxSummary?.pitSummary?.employees || [])
+                      .filter((r: any) => {
+                        if (!qLower) return true;
+                        const empDeps = getEmployeeDependents(r);
+                        return (
+                          String(r.employeeName || r.fullName || '').toLowerCase().includes(qLower) ||
+                          String(r.employeeCode || '').toLowerCase().includes(qLower) ||
+                          String(r.departmentName || '').toLowerCase().includes(qLower) ||
+                          resolvePositionLabel(r.position).toLowerCase().includes(qLower) ||
+                          empDeps.some((d: any) => String(d.dependent_name || '').toLowerCase().includes(qLower))
+                        );
+                      })
+                      .map((r: any, idx: number) => {
+                        const rowKey = String(r.employeeId || r.employeeName || idx);
+                        const empDeps = getEmployeeDependents(r);
+                        const depCount = empDeps.length > 0 ? empDeps.length : Number(r.dependentsCount || 0);
+                        const isExpanded = !!expandedEmpIds[rowKey];
+                        const posLabel = resolvePositionLabel(r.position);
+                        const deptLabel = r.departmentName && r.departmentName !== '-' ? r.departmentName : 'Chưa phân phòng ban';
+
+                        return (
+                          <React.Fragment key={rowKey}>
+                            <tr
+                              className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                              onClick={() => setSelectedPitEmp(r)}
+                            >
+                              <td className="py-2 px-3">
+                                <div className="font-bold text-slate-900">{r.employeeName || r.fullName || '-'}</div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                  {deptLabel} | {posLabel}
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono">{fmtMoney(r.grossIncome)}</td>
+                              <td className="py-2 px-3 text-center">
+                                {empDeps.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setExpandedEmpIds((prev) => ({ ...prev, [rowKey]: !prev[rowKey] }));
+                                    }}
+                                    title={isExpanded ? 'Ẩn danh sách người phụ thuộc' : 'Hiện danh sách người phụ thuộc'}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-semibold cursor-pointer transition-colors"
+                                  >
+                                    {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                                    <span>{depCount}</span>
+                                  </button>
+                                ) : (
+                                  <Badge variant="info">{depCount}</Badge>
+                                )}
+                              </td>
+                              <td className="py-2 px-3 text-right font-mono text-emerald-700">{fmtMoney(r.totalDeduction)}</td>
+                              <td className="py-2 px-3 text-right font-mono">{fmtMoney(r.taxableIncome)}</td>
+                              <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">{fmtMoney(r.pitTax)}</td>
+                            </tr>
+
+                            {isExpanded && empDeps.length > 0 && (
+                              <tr className="bg-slate-50/70">
+                                <td colSpan={6} className="px-6 py-2">
+                                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                                        <tr>
+                                          <th className="py-1.5 px-3">Người phụ thuộc</th>
+                                          <th className="py-1.5 px-3">Quan hệ</th>
+                                          <th className="py-1.5 px-3">CCCD / Mã định danh</th>
+                                          <th className="py-1.5 px-3">Giảm trừ từ</th>
+                                          <th className="py-1.5 px-3 text-right w-14"></th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {empDeps.map((d: any) => (
+                                          <tr key={d.id} className="hover:bg-slate-50/80">
+                                            <td className="py-1.5 px-3 font-semibold text-slate-800">{d.dependent_name}</td>
+                                            <td className="py-1.5 px-3">
+                                              <Badge variant="info">{d.relationship || 'Người phụ thuộc'}</Badge>
+                                            </td>
+                                            <td className="py-1.5 px-3 font-mono">{d.id_number || '-'}</td>
+                                            <td className="py-1.5 px-3 font-semibold">{d.deduction_from || '-'}</td>
+                                            <td className="py-1.5 px-3 text-right">
+                                              <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() =>
+                                                  setConfirmState({
+                                                    open: true,
+                                                    title: 'Xóa người phụ thuộc',
+                                                    message: `Xóa người phụ thuộc ${d.dependent_name} của ${d.employee_name}?`,
+                                                    onConfirm: async () => {
+                                                      await fetch(`/api/finance/tax/pit-dependents/${d.id}`, { method: 'DELETE' });
+                                                      await loadData();
+                                                    },
+                                                  })
+                                                }
+                                              >
+                                                <Trash size={12} className="text-rose-500" />
+                                              </Button>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </FullWidthTable>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* OFFCANVAS LẬP TỜ KHAI THUẾ (width="400px") */}
+      <Offcanvas
+        isOpen={taxOpen}
+        onClose={() => setTaxOpen(false)}
+        title="Ghi nhận nghĩa vụ thuế"
+        width="400px"
+        confirmText="Lưu tờ khai"
+        cancelText="Đóng"
+        isSubmitting={taxSubmitting}
+        onConfirm={handleSaveObligation}
+      >
+        <div className="space-y-3">
+          <Select
+            label="Loại thuế"
+            value={taxForm.taxType}
+            onChange={(e) => setTaxForm({ ...taxForm, taxType: e.target.value })}
+            options={[
+              { value: 'VAT', label: 'Thuế GTGT — 01/GTGT (TM 1701)' },
+              { value: 'CIT', label: 'Thuế TNDN — 03/TNDN (TM 1052)' },
+              { value: 'PIT', label: 'Thuế TNCN — 05/KK-TNCN (TM 1001)' },
+            ]}
+          />
+          <Input
+            label="Kỳ tính thuế"
+            value={taxForm.periodKey}
+            onChange={(e) => setTaxForm({ ...taxForm, periodKey: e.target.value })}
+            placeholder="Q4/2026"
+          />
+          <NumberInput
+            label="Thuế phát sinh"
+            value={taxForm.taxAmount}
+            suffix="đ"
+            onValueChange={(v) => setTaxForm({ ...taxForm, taxAmount: v })}
+          />
+          <NumberInput
+            label="Thuế được khấu trừ"
+            value={taxForm.deductibleAmount}
+            suffix="đ"
+            onValueChange={(v) => setTaxForm({ ...taxForm, deductibleAmount: v })}
+          />
+          <NumberInput
+            label="Đã nộp NSNN"
+            value={taxForm.paidAmount}
+            suffix="đ"
+            onValueChange={(v) => setTaxForm({ ...taxForm, paidAmount: v })}
+          />
+        </div>
+      </Offcanvas>
+
+      {/* OFFCANVAS THÊM NGƯỜI PHỤ THUỘC (width="400px") */}
+      <Offcanvas
+        isOpen={depOpen}
+        onClose={() => setDepOpen(false)}
+        title="Đăng ký người phụ thuộc"
+        width="400px"
+        confirmText="Lưu"
+        cancelText="Đóng"
+        isSubmitting={depSubmitting}
+        onConfirm={handleSaveDependent}
+      >
+        <div className="space-y-3">
+          <Input
+            label="Tên nhân viên"
+            required
+            value={depForm.employeeName}
+            onChange={(e) => setDepForm({ ...depForm, employeeName: e.target.value })}
+          />
+          <Input
+            label="Họ tên người phụ thuộc"
+            required
+            value={depForm.dependentName}
+            onChange={(e) => setDepForm({ ...depForm, dependentName: e.target.value })}
+          />
+          <Input
+            label="Quan hệ"
+            value={depForm.relationship}
+            onChange={(e) => setDepForm({ ...depForm, relationship: e.target.value })}
+            placeholder="Con / Cha / Mẹ"
+          />
+          <Input
+            label="CCCD / Định danh"
+            value={depForm.idNumber}
+            onChange={(e) => setDepForm({ ...depForm, idNumber: e.target.value })}
+          />
+          <Input
+            label="Giảm trừ từ tháng"
+            value={depForm.deductionFrom}
+            onChange={(e) => setDepForm({ ...depForm, deductionFrom: e.target.value })}
+            placeholder="01/2026"
+          />
+        </div>
+      </Offcanvas>
+
+      {showTaxPrint && taxSummary && (
+        <PrintPreviewModal
+          title={`TỜ KHAI THUẾ GTGT (01/GTGT) và TNDN (03/TNDN) — Q${quarter}/${year}`}
+          subtitle="Chuẩn Thông tư 80/2021, Nghị định 181/2025 và nghị định 320/2025"
+          documentId="tax-declaration-print-doc"
+          printOrientation="portrait"
+          onClose={() => setShowTaxPrint(false)}
+          document={
+            <div className="pdf-content-page p-6 text-slate-900 text-xs">
+              <div className="text-center mb-4">
+                <div className="font-bold text-sm uppercase">CÔNG TY CỔ PHẦN SEAJONG VIỆT NAM</div>
+                <h2 className="text-base font-bold uppercase mt-2">
+                  TỔNG HỢP KÊ KHAI THUẾ QUÝ {quarter}/{year}
+                </h2>
+              </div>
+
+              <h3 className="font-bold text-xs uppercase mb-1.5">I. Tờ khai thuế GTGT (Mẫu 01/GTGT — Tiểu mục 1701)</h3>
+              <table className="w-full border-collapse border border-slate-400 text-[11px] mb-4">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-400 p-1.5 text-center w-16">Mã CT</th>
+                    <th className="border border-slate-400 p-1.5 text-left">Chỉ tiêu</th>
+                    <th className="border border-slate-400 p-1.5 text-right w-36">Số tiền (VNĐ)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[22]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT còn được khấu trừ kỳ trước chuyển sang</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c22)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[23]</td>
+                    <td className="border border-slate-400 p-1.5">Giá trị hàng hóa, dịch vụ mua vào</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c23)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[24]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT hàng hóa, dịch vụ mua vào</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c24)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[25]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT được khấu trừ kỳ này (đã lọc NĐ 181/2025)</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c25)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[34]</td>
+                    <td className="border border-slate-400 p-1.5">Doanh thu hàng hóa, dịch vụ bán ra chịu thuế</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c34)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[35]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT hàng hóa, dịch vụ bán ra</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c35)}</td>
+                  </tr>
+                  <tr className="font-bold bg-slate-50">
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[40]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT phải nộp trong kỳ</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c40)}</td>
+                  </tr>
+                  <tr className="font-bold bg-slate-50">
+                    <td className="border border-slate-400 p-1.5 text-center font-mono">[43]</td>
+                    <td className="border border-slate-400 p-1.5">Thuế GTGT còn được khấu trừ chuyển kỳ sau</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c43)}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <h3 className="font-bold text-xs uppercase mb-1.5">II. Thuế TNDN tạm tính (Mẫu 03/TNDN — Tiểu mục 1052)</h3>
+              <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5">Doanh thu tính thuế TNDN</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono w-36">{fmtMoney(taxSummary.citSummary?.revenue)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5">Chi phí được trừ</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.expense)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5">Chi phí không được trừ (hóa đơn TM ≥ 5 triệu)</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.nonDeductibleAmount)}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 p-1.5">Thu nhập tính thuế TNDN</td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.taxableProfit)}</td>
+                  </tr>
+                  <tr className="font-bold bg-slate-50">
+                    <td className="border border-slate-400 p-1.5">
+                      Thuế TNDN tạm tính (thuế suất {taxSummary.citSummary?.recommendedCitRate || 20}%)
+                    </td>
+                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.estimatedCit)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          }
+        />
+      )}
+
+      {/* OFFCANVAS CHI TIẾT THUẾ TNCN NHÂN VIÊN (width="400px") */}
+      <Offcanvas
+        isOpen={Boolean(selectedPitEmp)}
+        onClose={() => setSelectedPitEmp(null)}
+        title={selectedPitEmp ? selectedPitEmp.employeeName || selectedPitEmp.fullName || 'Chi tiết thuế TNCN' : 'Chi tiết thuế TNCN'}
+        width="400px"
+        footer={null}
+      >
+        {selectedPitEmp && (() => {
+          const empDeps = getEmployeeDependents(selectedPitEmp);
+          const depCount = empDeps.length > 0 ? empDeps.length : Number(selectedPitEmp.dependentsCount || 0);
+          const posLabel = resolvePositionLabel(selectedPitEmp.position);
+          const deptLabel =
+            selectedPitEmp.departmentName && selectedPitEmp.departmentName !== '-'
+              ? selectedPitEmp.departmentName
+              : 'Chưa phân phòng ban';
+          const personalDed = Number(selectedPitEmp.personalDeduction ?? 15_500_000);
+          const insDed = Number(selectedPitEmp.insuranceDeduction || 0);
+          const depDed = Number(selectedPitEmp.dependentDeduction ?? depCount * 6_200_000);
+          const totalDed = Number(selectedPitEmp.totalDeduction ?? personalDed + insDed + depDed);
+
+          return (
+            <div className="space-y-3 text-[13px]">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 text-sm">
+                    {selectedPitEmp.employeeName || selectedPitEmp.fullName}
+                  </span>
+                  {selectedPitEmp.employeeCode && (
+                    <Badge variant="brand">{selectedPitEmp.employeeCode}</Badge>
+                  )}
+                </div>
+                <div className="text-xs text-slate-600">
+                  {deptLabel} | {posLabel}
+                </div>
+                {selectedPitEmp.payrollPeriod && (
+                  <div className="text-[11px] font-semibold text-sky-700">
+                    Kỳ bảng lương: {selectedPitEmp.payrollPeriod}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
+                {Number(selectedPitEmp.taxExemptAllowance || 0) > 0 && (
+                  <>
+                    <div className="px-3 py-2 flex items-center justify-between">
+                      <span className="text-slate-600">Tổng thu nhập bảng lương</span>
+                      <span className="font-mono text-slate-800">{fmtMoney(selectedPitEmp.totalIncome)}</span>
+                    </div>
+                    <div className="px-3 py-2 flex items-center justify-between">
+                      <span className="text-slate-600">Phụ cấp miễn thuế (ăn trưa, ĐT)</span>
+                      <span className="font-mono text-emerald-700">-{fmtMoney(selectedPitEmp.taxExemptAllowance)}</span>
+                    </div>
+                  </>
+                )}
+                <div className="px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Thu nhập chịu thuế</span>
+                  <span className="font-mono font-semibold text-slate-900">{fmtMoney(selectedPitEmp.grossIncome)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Giảm trừ bản thân</span>
+                  <span className="font-mono text-slate-800">{fmtMoney(personalDed)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Bảo hiểm bắt buộc (10,5%)</span>
+                  <span className="font-mono text-slate-800">{fmtMoney(insDed)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Giảm trừ NPT ({depCount})</span>
+                  <span className="font-mono text-slate-800">{fmtMoney(depDed)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between bg-emerald-50/50">
+                  <span className="font-semibold text-emerald-800">Tổng giảm trừ</span>
+                  <span className="font-mono font-bold text-emerald-700">{fmtMoney(totalDed)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600">Thu nhập tính thuế</span>
+                  <span className="font-mono font-semibold text-slate-900">{fmtMoney(selectedPitEmp.taxableIncome)}</span>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between bg-rose-50/50">
+                  <span className="font-bold text-slate-900">Thuế TNCN tạm tính (5 bậc)</span>
+                  <span className="font-mono font-bold text-rose-600">{fmtMoney(selectedPitEmp.pitTax)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-slate-700">
+                    Người phụ thuộc ({empDeps.length})
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={<Plus size={12} />}
+                    onClick={() => {
+                      const empName = selectedPitEmp.employeeName || selectedPitEmp.fullName || '';
+                      setSelectedPitEmp(null);
+                      setDepForm({
+                        employeeName: empName,
+                        dependentName: '',
+                        relationship: 'Con',
+                        idNumber: '',
+                        deductionFrom: `01/${year}`,
+                        note: '',
+                      });
+                      setDepOpen(true);
+                    }}
+                  >
+                    Thêm NPT
+                  </Button>
+                </div>
+
+                {empDeps.length === 0 ? (
+                  <div className="p-3 rounded-lg border border-dashed border-slate-200 text-center text-xs text-slate-400">
+                    Chưa đăng ký người phụ thuộc
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-slate-200 divide-y divide-slate-100">
+                    {empDeps.map((d: any) => (
+                      <div key={d.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 truncate">{d.dependent_name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {d.relationship || 'NPT'} • {d.id_number || 'Chưa có CCCD'} • Từ {d.deduction_from || '-'}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setConfirmState({
+                              open: true,
+                              title: 'Xóa người phụ thuộc',
+                              message: `Xóa người phụ thuộc ${d.dependent_name} của ${d.employee_name}?`,
+                              onConfirm: async () => {
+                                await fetch(`/api/finance/tax/pit-dependents/${d.id}`, { method: 'DELETE' });
+                                await loadData();
+                              },
+                            })
+                          }
+                        >
+                          <Trash size={12} className="text-rose-500" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </Offcanvas>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmState?.open)}
+        variant="danger"
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        isLoading={confirmLoading}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={async () => {
+          if (!confirmState) return;
+          setConfirmLoading(true);
+          try {
+            await confirmState.onConfirm();
+            setConfirmState(null);
+          } finally {
+            setConfirmLoading(false);
+          }
+        }}
+      />
+    </StepPage>
+  );
+};
+
+export default TaxDeclarationsView;

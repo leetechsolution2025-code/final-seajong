@@ -17,7 +17,7 @@ export const CreateCampaignOffcanvas: React.FC<CreateCampaignOffcanvasProps> = (
   const [endDate, setEndDate] = useState('');
   const [budget, setBudget] = useState('50000000');
   const [targetLeads, setTargetLeads] = useState('200');
-  const [objective, setObjective] = useState('Lượt tương tác & Chuyển đổi');
+  const [objective, setObjective] = useState('Lượt tương tác và chuyển đổi');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -232,7 +232,7 @@ export const CreateCampaignOffcanvas: React.FC<CreateCampaignOffcanvasProps> = (
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">Ghi chú & Chỉ số KPI</label>
+          <label className="block text-xs font-bold text-slate-700 mb-1.5">Ghi chú và chỉ số KPI</label>
           <textarea
             rows={3}
             placeholder="Mô tả nội dung quảng bá, đối tượng khách hàng mục tiêu..."

@@ -374,7 +374,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
               {[
                 { id: "strategy", label: "Chiến lược định vị", icon: "bi-bullseye" },
                 { id: "competitor", label: "Đối thủ cạnh tranh", icon: "bi-shield-check" },
-                { id: "supply", label: "Chuỗi cung ứng & Cảnh báo", icon: "bi-exclamation-triangle" },
+                { id: "supply", label: "Chuỗi cung ứng và cảnh báo", icon: "bi-exclamation-triangle" },
                 { id: "chat", label: "Trợ lý AI Seajong", icon: "bi-chat-dots" },
               ].map((tab) => (
                 <button
@@ -544,7 +544,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                     <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl">
                       <h5 className="m-0 mb-1.5 text-xs font-bold text-amber-900 flex items-center gap-1.5">
                         <i className="bi bi-exclamation-triangle-fill text-amber-600" />
-                        <span>Cảnh báo biến động chuỗi cung ứng & giá vật tư</span>
+                        <span>Cảnh báo biến động chuỗi cung ứng và giá vật tư</span>
                       </h5>
                       <p className="m-0 text-xs text-amber-950 leading-relaxed">
                         {result.supplyChainAlert.procurementAdvice || "Đảm bảo mức tồn kho an toàn và chốt hợp đồng cung ứng dài hạn để giữ giá thành sản xuất ổn định."}

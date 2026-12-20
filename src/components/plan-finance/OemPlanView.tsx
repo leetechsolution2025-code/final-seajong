@@ -523,7 +523,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
   ]);
 
   const [miscCosts, setMiscCosts] = useState<CustomCostItem[]>([
-    { id: "misc_1", label: "Dự phòng rủi ro & chi phí phát sinh", val: "2000000000", pctVal: "4", checked: false },
+    { id: "misc_1", label: "Dự phòng rủi ro và chi phí phát sinh", val: "2000000000", pctVal: "4", checked: false },
   ]);
 
   const [s2_calcByRev, setS2_calcByRev] = useState<boolean>(false);
@@ -905,7 +905,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
       num: 1,
       id: "co_ban",
       title: "Chỉ tiêu cơ bản",
-      desc: "Doanh thu & Mục tiêu chung",
+      desc: "Doanh thu và mục tiêu chung",
       icon: "bi-graph-up-arrow"
     },
     {
@@ -926,7 +926,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
       num: 4,
       id: "loi_nhuan",
       title: "Lợi nhuận",
-      desc: "Kế hoạch lợi nhuận & ROI",
+      desc: "Kế hoạch lợi nhuận và ROI",
       icon: "bi-trophy"
     }
   ];
@@ -1027,7 +1027,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
             setMiscCosts(state.miscCosts);
           } else {
             setMiscCosts([
-              { id: "misc_1", label: "Dự phòng rủi ro & chi phí phát sinh", val: state.c_misc || "2000000000", pctVal: state.c_misc_pct || "4", checked: false },
+              { id: "misc_1", label: "Dự phòng rủi ro và chi phí phát sinh", val: state.c_misc || "2000000000", pctVal: state.c_misc_pct || "4", checked: false },
             ]);
           }
           if (state.c_misc_pct !== undefined) set_c_misc_pct(state.c_misc_pct);
@@ -1144,7 +1144,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
           ]);
 
           setMiscCosts([
-            { id: "misc_1", label: "Dự phòng rủi ro & chi phí phát sinh", val: "2000000000", pctVal: "4", checked: false },
+            { id: "misc_1", label: "Dự phòng rủi ro và chi phí phát sinh", val: "2000000000", pctVal: "4", checked: false },
           ]);
 
           set_c_fin_salary("3000000000");
@@ -2766,7 +2766,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
             return (
               <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden px-2 pb-2 bom-plan-step4-container">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
-                  <SectionTitle title="Kế hoạch lợi nhuận & Hiệu quả hoạt động (ROI)" icon="bi-trophy" className="mb-0" />
+                  <SectionTitle title="Kế hoạch lợi nhuận và hiệu quả hoạt động (ROI)" icon="bi-trophy" className="mb-0" />
                 </div>
 
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden border border-slate-200 rounded-xl shadow-xs">
@@ -2857,7 +2857,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
           ...bizStaff.map(item => ({ group: "Phòng Kinh doanh", name: item.label, qty: Number(item.qty) || 0, inc: Number(item.salary) || 0 })),
           ...mktStaff.map(item => ({ group: "Khối sản xuất", name: item.label, qty: Number(item.qty) || 0, inc: Number(item.salary) || 0 })),
           ...logStaff.map(item => ({ group: "Kho vận", name: item.label, qty: Number(item.qty) || 0, inc: Number(item.salary) || 0 })),
-          ...finStaff.map(item => ({ group: "Tài chính & Nhân sự", name: item.label, qty: Number(item.qty) || 0, inc: Number(item.salary) || 0 }))
+          ...finStaff.map(item => ({ group: "Tài chính và nhân sự", name: item.label, qty: Number(item.qty) || 0, inc: Number(item.salary) || 0 }))
         ];
 
         const printProfitRows = [
@@ -2923,7 +2923,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         {companyInfo?.name || "CÔNG TY CỔ PHẦN CÔNG NGHỆ MASTER"}
                       </h1>
                       <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                        {companyInfo?.slogan || "Hệ thống quản trị tài chính & Kế hoạch ngân sách"}
+                        {companyInfo?.slogan || "Hệ thống quản trị tài chính và kế hoạch ngân sách"}
                       </p>
                     </div>
                   </div>
@@ -2972,7 +2972,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                       </p>
                       <h3 style={{ fontSize: "14px", color: "#000", fontWeight: 700, margin: "24px 0 8px" }}>THÔNG TIN PHÊ DUYỆT</h3>
                       <ul style={{ paddingLeft: "16px", margin: 0, fontSize: "11px", color: "#475569", lineHeight: 1.8 }}>
-                        <li><strong>Cơ quan ban hành:</strong> Ban Giám đốc & Hội đồng Quản trị</li>
+                        <li><strong>Cơ quan ban hành:</strong> Ban Giám đốc và hội đồng Quản trị</li>
                         <li><strong>Kỳ lập kế hoạch:</strong> Năm {year}</li>
                         <li><strong>Thời điểm lập biểu:</strong> {new Date().toLocaleString('vi-VN')}</li>
                       </ul>
@@ -3004,7 +3004,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         {companyInfo?.name || "CÔNG TY CỔ PHẦN CÔNG NGHỆ MASTER"}
                       </h6>
                       <p style={{ margin: "2px 0 0", fontSize: "10.5px", color: "#666" }}>
-                        {companyInfo?.slogan || "Hệ thống quản trị tài chính & Kế hoạch ngân sách"}
+                        {companyInfo?.slogan || "Hệ thống quản trị tài chính và kế hoạch ngân sách"}
                       </p>
                     </div>
                     <span style={{ fontSize: "11px", color: "#64748b" }}>Trang 02</span>
@@ -3013,7 +3013,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                   {/* Section I: Core Targets */}
                   <div style={{ marginBottom: "25px" }}>
                     <h6 style={{ margin: "0 0 10px 0", fontWeight: 800, fontSize: "12px", textTransform: "uppercase", color: "#003087", borderBottom: "1px solid #ddd", paddingBottom: "4px" }}>
-                      I. CHỈ TIÊU TÀI CHÍNH & NHÂN SỰ CỐT LÕI
+                      I. CHỈ TIÊU TÀI CHÍNH VÀ NHÂN SỰ CỐT LÕI
                     </h6>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
                       <div style={{ padding: "10px", border: "1px solid #e2e8f0", borderRadius: "6px", background: "#f8fafc", textAlign: "center" }}>
@@ -3110,7 +3110,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         {companyInfo?.name || "CÔNG TY CỔ PHẦN CÔNG NGHỆ MASTER"}
                       </h6>
                       <p style={{ margin: "2px 0 0", fontSize: "10.5px", color: "#666" }}>
-                        {companyInfo?.slogan || "Hệ thống quản trị tài chính & Kế hoạch ngân sách"}
+                        {companyInfo?.slogan || "Hệ thống quản trị tài chính và kế hoạch ngân sách"}
                       </p>
                     </div>
                     <span style={{ fontSize: "11px", color: "#64748b" }}>Trang 03</span>
@@ -3118,7 +3118,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
 
                   <div style={{ flexGrow: 1 }}>
                     <h6 style={{ margin: "0 0 10px 0", fontWeight: 800, fontSize: "12px", textTransform: "uppercase", color: "#003087", borderBottom: "1px solid #ddd", paddingBottom: "4px" }}>
-                      III. CHI TIẾT ĐỊNH BIÊN NHÂN SỰ & QUỸ LƯƠNG
+                      III. CHI TIẾT ĐỊNH BIÊN NHÂN SỰ VÀ QUỸ LƯƠNG
                     </h6>
                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px" }}>
                       <thead>
@@ -3163,7 +3163,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                           });
                         })()}
                         <tr style={{ background: "rgba(0, 48, 135, 0.05)", fontWeight: 700 }}>
-                          <td colSpan={2} style={{ border: "1px solid #cbd5e1", padding: "4px", textAlign: "center" }}>TỔNG NHÂN SỰ & QUỸ LƯƠNG</td>
+                          <td colSpan={2} style={{ border: "1px solid #cbd5e1", padding: "4px", textAlign: "center" }}>TỔNG NHÂN SỰ VÀ QUỸ LƯƠNG</td>
                           <td style={{ border: "1px solid #cbd5e1", padding: "4px", textAlign: "center" }}>{totalStep3}</td>
                           <td style={{ border: "1px solid #cbd5e1", padding: "4px" }}></td>
                           <td style={{ border: "1px solid #cbd5e1", padding: "4px", textAlign: "right", fontFamily: "monospace" }}>{grandTotalFund.toLocaleString("vi-VN")}</td>
@@ -3182,7 +3182,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         {companyInfo?.name || "CÔNG TY CỔ PHẦN CÔNG NGHỆ MASTER"}
                       </h6>
                       <p style={{ margin: "2px 0 0", fontSize: "10.5px", color: "#666" }}>
-                        {companyInfo?.slogan || "Hệ thống quản trị tài chính & Kế hoạch ngân sách"}
+                        {companyInfo?.slogan || "Hệ thống quản trị tài chính và kế hoạch ngân sách"}
                       </p>
                     </div>
                     <span style={{ fontSize: "11px", color: "#64748b" }}>Trang 04</span>
@@ -3190,7 +3190,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
 
                   <div style={{ flexGrow: 1 }}>
                     <h6 style={{ margin: "0 0 10px 0", fontWeight: 800, fontSize: "12px", textTransform: "uppercase", color: "#003087", borderBottom: "1px solid #ddd", paddingBottom: "4px" }}>
-                      IV. KẾ HOẠCH LỢI NHUẬN & HIỆU QUẢ HOẠT ĐỘNG (ROI)
+                      IV. KẾ HOẠCH LỢI NHUẬN VÀ HIỆU QUẢ HOẠT ĐỘNG (ROI)
                     </h6>
                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10px", marginBottom: "20px" }}>
                       <thead>
@@ -3289,7 +3289,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         {companyInfo?.name || "CÔNG TY CỔ PHẦN CÔNG NGHỆ MASTER"}
                       </h1>
                       <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>
-                        {companyInfo?.slogan || "Hệ thống quản trị tài chính & Kế hoạch ngân sách"}
+                        {companyInfo?.slogan || "Hệ thống quản trị tài chính và kế hoạch ngân sách"}
                       </p>
                     </div>
                   </div>
@@ -3316,8 +3316,8 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                     <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "28px" }}>
                       {[
                         { icon: "bi-cpu", title: "Trí tuệ nhân tạo (AI)", desc: "Phân tích, soi lỗi, tìm lỗ hổng và rủi ro lập kế hoạch tài chính tự động." },
-                        { icon: "bi-shield-check", title: "Hội đồng thẩm định", desc: "CEO 30 năm KN, CFO, các Chuyên gia chiến lược, vận hành & nhân sự." },
-                        { icon: "bi-exclamation-triangle", title: "Cảnh báo & Đề xuất", desc: "Phát hiện rủi ro và đưa ra các hành động ưu tiên cùng chỉ số KPI." }
+                        { icon: "bi-shield-check", title: "Hội đồng thẩm định", desc: "CEO 30 năm KN, CFO, các Chuyên gia chiến lược, vận hành và nhân sự." },
+                        { icon: "bi-exclamation-triangle", title: "Cảnh báo và đề xuất", desc: "Phát hiện rủi ro và đưa ra các hành động ưu tiên cùng chỉ số KPI." }
                       ].map((item, idx) => (
                         <div key={idx} style={{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
                           <div style={{ width: "42px", height: "42px", background: "#0f172a", color: "white", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px", clipPath: "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)", flexShrink: 0 }}>
@@ -3369,14 +3369,14 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                         BÁO CÁO THẨM ĐỊNH KẾ HOẠCH KINH DOANH NĂM {year}
                       </h6>
                       <p style={{ margin: "2px 0 0", fontSize: "10px", color: "#666" }}>
-                        Tóm tắt các chỉ số tài chính & Điểm đánh giá tổng thể
+                        Tóm tắt các chỉ số tài chính và điểm đánh giá tổng thể
                       </p>
                     </div>
                     <span style={{ fontSize: "10px", color: "#64748b" }}>Trang 02</span>
                   </div>
 
                   <h5 style={{ margin: "0 0 16px 0", fontSize: "13px", fontWeight: 800, color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "6px", textTransform: "uppercase" }}>
-                    I. ĐIỂM SỐ & CHỈ SỐ TÀI CHÍNH CHỦ CHỐT
+                    I. ĐIỂM SỐ VÀ CHỈ SỐ TÀI CHÍNH CHỦ CHỐT
                   </h5>
 
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "20px", marginBottom: "24px" }}>
@@ -3466,7 +3466,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                   </div>
 
                   <h5 style={{ margin: "16px 0 10px 0", fontSize: "13px", fontWeight: 800, color: "#0f172a", borderBottom: "1px solid #e2e8f0", paddingBottom: "6px", textTransform: "uppercase" }}>
-                    II. PHÂN TÍCH RỦI RO & THẾ MẠNH (SWOT CHIẾN LƯỢC TÓM TẮT)
+                    II. PHÂN TÍCH RỦI RO VÀ THẾ MẠNH (SWOT CHIẾN LƯỢC TÓM TẮT)
                   </h5>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "10px", lineHeight: "1.4" }}>
                     <div style={{ padding: "10px", border: "1px solid #bbf7d0", borderRadius: "6px", background: "#f0fdf4" }}>
@@ -3512,10 +3512,10 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                     </thead>
                     <tbody>
                       {[
-                        { name: "Lương & Kinh doanh", val: f_biz_salary },
+                        { name: "Lương và kinh doanh", val: f_biz_salary },
                         { name: "Khối sản xuất", val: f_mkt_ads + f_mkt_events + f_mkt_print },
                         { name: "Chi phí cố định Công ty", val: f_ops_depr + f_ops_rent + f_ops_utilities },
-                        { name: "Vận hành & Kho", val: f_ops_salary + f_ops_supplies + f_ops_cs + f_ops_logistics + f_ops_inv_writeoff + f_ops_bad_debt },
+                        { name: "Vận hành và kho", val: f_ops_salary + f_ops_supplies + f_ops_cs + f_ops_logistics + f_ops_inv_writeoff + f_ops_bad_debt },
                         { name: "Chi phí khác", val: f_misc }
                       ].map((item, idx) => {
                         const totalOpex = f_biz_salary + (f_mkt_ads + f_mkt_events + f_mkt_print) + (f_ops_depr + f_ops_rent + f_ops_utilities) + (f_ops_salary + f_ops_supplies + f_ops_cs + f_ops_logistics + f_ops_inv_writeoff + f_ops_bad_debt) + f_misc;
@@ -3698,7 +3698,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                             AI Executive Dashboard
                           </span>
                           <h2 style={{ color: "#ffffff", fontSize: "22px", fontWeight: 800, margin: 0, textShadow: "0 2px 4px rgba(0,0,0,0.4)", textTransform: "uppercase" }}>
-                            Báo Cáo Thẩm Định & Chẩn Đoán Kế Hoạch Kinh Doanh {year}
+                            Báo Cáo Thẩm Định và chẩn Đoán Kế Hoạch Kinh Doanh {year}
                           </h2>
                           <p style={{ color: "#94a3b8", fontSize: "13px", margin: "4px 0 0 0" }}>
                             Hội đồng thẩm định cấp cao phản biện, cảnh báo rủi ro cố định và dự báo kịch bản doanh thu
@@ -3973,7 +3973,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                                 type: "donut",
                                 fontFamily: "Inter, sans-serif"
                               },
-                              labels: ["Lương & KD", "Khối sản xuất", "Cố định Công ty", "Vận hành & Kho", "Chi phí khác"],
+                              labels: ["Lương và KD", "Khối sản xuất", "Cố định Công ty", "Vận hành và kho", "Chi phí khác"],
                               colors: ["#3b82f6", "#ec4899", "#f59e0b", "#10b981", "#64748b"],
                               legend: {
                                 position: "bottom",
@@ -4057,7 +4057,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                             </div>
                             <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12.5px", color: "#3f1e1e", lineHeight: "1.5" }}>
                               <li>Chi phí cố định cấp công ty lớn (2.34 tỷ/năm) tạo áp lực lên điểm hòa vốn kinh doanh.</li>
-                              <li>Định biên nhân sự gián tiếp CSKH & Hành chính chiếm {(grpFin).toFixed(0)} người ({((totalStep3 > 0 ? ((grpFin) / totalStep3) : 0) * 100).toFixed(0)}%).</li>
+                              <li>Định biên nhân sự gián tiếp CSKH và hành chính chiếm {(grpFin).toFixed(0)} người ({((totalStep3 > 0 ? ((grpFin) / totalStep3) : 0) * 100).toFixed(0)}%).</li>
                             </ul>
                           </div>
 
@@ -4069,7 +4069,7 @@ export default function OemPlanView({ currentStep, year, onProfitChange }: { cur
                             </div>
                             <ul style={{ margin: 0, paddingLeft: "16px", fontSize: "12.5px", color: "#1e2c3f", lineHeight: "1.5" }}>
                               <li>Kênh E-commerce tiếp cận tập khách hàng mới diện rộng với biên chi phí vận hành thấp.</li>
-                              <li>Mô hình đại lý sỉ Voriger & Seajong gia tăng độ bao phủ địa lý toàn quốc nhanh chóng.</li>
+                              <li>Mô hình đại lý sỉ Voriger và Seajong gia tăng độ bao phủ địa lý toàn quốc nhanh chóng.</li>
                             </ul>
                           </div>
 

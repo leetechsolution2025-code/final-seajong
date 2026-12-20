@@ -1,10 +1,10 @@
 import React from 'react';
-import { TablePagination, TablePaginationProps } from './TablePagination';
+import { Pagination, PaginationProps } from './Pagination';
 
-export type TableFooterProps = TablePaginationProps;
+export type TableFooterProps = PaginationProps;
 
 export const TableFooter: React.FC<TableFooterProps> = (props) => {
-  return <TablePagination {...props} />;
+  return <Pagination {...props} />;
 };
 
 export default TableFooter;

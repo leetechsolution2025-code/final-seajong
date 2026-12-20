@@ -26,3 +26,16 @@
 4. **Quy tắc thiết kế Form / Offcanvas / Modal**:
    - **Kích thước Offcanvas chuẩn toàn dự án**: Tất cả các component `Offcanvas` bắt buộc phải có chiều rộng cố định là **`400px`** (`width="400px"`). Không được tùy tiện dùng các kích thước khác.
    - **KHÔNG hiển thị các đoạn ghi chú / giải thích dài dòng** (ví dụ: các hộp văn bản `⛔ Đã khóa nút...`, `✅ Hợp lệ trong định mức...`, `Lưu ý: ...`) bên trong Form, Offcanvas hoặc Modal. Chỉ hiển thị các trường dữ liệu và chỉ số kiểm soát ngắn gọn, trực quan.
+
+## Quy tắc đọc kho tài liệu chuẩn `brain/` trước khi triển khai công việc
+
+> [!IMPORTANT]
+> **BẮT BUỘC ĐỌC VÀ ĐỐI CHIẾU TÀI LIỆU TRONG THƯ MỤC `brain/` TRƯỚC KHI THIẾT KẾ, LẬP TRÌNH HOẶC THẨM ĐỊNH!**
+
+1. **Phạm vi áp dụng**:
+   - Mọi công việc liên quan đến **Tài chính – Kế toán – Thuế – Hóa đơn – Lương/TNCN** phải đọc trước [`brain/README.md`](brain/README.md) và đối chiếu trực tiếp các văn bản trong `brain/05_Tai_chinh_Ke_toan_Thue/` (đặc biệt là `cam_nang_ke_toan_thue_2026.md`, TT 99/2025/TT-BTC, NĐ 181/2025/NĐ-CP, NĐ 320/2025/NĐ-CP, TT 32/2025/TT-BTC, NĐ 70/2025/NĐ-CP, Luật TNCN 109/2025/QH15, NQ 110/2025/UBTVQH15, NQ 198/2025/QH15, TT 80/2021/TT-BTC, TT 40/2025/TT-BTC, TT 45/2013/TT-BTC).
+   - Mọi công việc liên quan đến **Hợp đồng & Pháp chế** phải đọc và đối chiếu tài liệu trong `brain/06_Hop_dong_Phap_che/`.
+   - Các văn bản pháp quy/quy chuẩn/tiêu chuẩn kỹ thuật khác (nếu liên quan) tra cứu tại `brain/01_Phap_ly/`, `brain/02_QCVN/`, `brain/03_TCVN/`, `brain/04_Du_toan_Xay_dung/`.
+
+2. **Nguyên tắc tuân thủ**:
+   - Tuyệt đối không tự suy đoán hệ thống tài khoản, thuế suất, ngưỡng khấu trừ GTGT (`5 triệu` từ 01/07/2025), mức giảm trừ gia cảnh (`15,5 triệu` và `6,2 triệu` + biểu 5 bậc từ 2026), lệ phí môn bài (chấm dứt từ 01/01/2026), quy định hóa đơn chứng từ hay căn cứ pháp lý trái với tài liệu hiện hành trong `brain/`.

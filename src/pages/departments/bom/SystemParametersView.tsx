@@ -84,7 +84,7 @@ export function numberToVietnameseWords(num: number): string {
 
 export const DEFAULT_ACCOUNTING_EXPENSE_CATEGORIES = [
   'Cước xe tải giao hàng thiết bị vệ sinh, phụ kiện phòng tắm COD khẩn cấp',
-  'Tiền điện, nước sản xuất xưởng đúc & showroom định kỳ',
+  'Tiền điện, nước sản xuất xưởng đúc và showroom định kỳ',
   'Vật tư tiêu hao, màng xốp đóng gói, bọc góc bảo vệ sứ và sen vòi',
   'Chi phí tiếp khách, công tác đại lý thiết bị vệ sinh theo quy chế',
   'Phí dịch vụ ngân hàng, bảo lãnh thanh toán nhà cung cấp linh kiện',
@@ -1084,7 +1084,7 @@ export const SystemParametersView: React.FC<SystemParametersViewProps> = ({ onSh
                 )}
               </div>
               <div className="bom-hide-mobile" style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Quy định số tiền tối đa cho mỗi lệnh chi và tổng hạn mức trong ngày mà Kế toán trưởng được quyền phê duyệt & xuất quỹ trực tiếp mà không cần trình Ban Giám đốc.
+                Quy định số tiền tối đa cho mỗi lệnh chi và tổng hạn mức trong ngày mà Kế toán trưởng được quyền phê duyệt và xuất quỹ trực tiếp mà không cần trình Ban Giám đốc.
               </div>
             </div>
           </div>
@@ -1193,7 +1193,7 @@ export const SystemParametersView: React.FC<SystemParametersViewProps> = ({ onSh
             </div>
 
             <div className="bom-hide-mobile" style={{ fontSize: '0.7188rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-              Lệnh chi ≤ số tiền này Kế toán được duyệt & xuất quỹ ngay.
+              Lệnh chi ≤ số tiền này Kế toán được duyệt và xuất quỹ ngay.
             </div>
           </div>
 

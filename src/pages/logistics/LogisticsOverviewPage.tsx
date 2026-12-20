@@ -60,7 +60,7 @@ const LOGISTICS_STEPS: ModernStepItem[] = [
     id: 'inventory',
     title: 'Danh sách hàng hoá',
     mobileTitle: 'Hàng hoá',
-    desc: 'Tồn kho thực tế & vị trí lưu trữ',
+    desc: 'Tồn kho thực tế và vị trí lưu trữ',
     badge: 'KHO THỰC TẾ',
     icon: <Boxes size={16} />,
   },
@@ -69,7 +69,7 @@ const LOGISTICS_STEPS: ModernStepItem[] = [
     id: 'completed',
     title: 'Đã hoàn thành',
     mobileTitle: 'Hoàn thành',
-    desc: 'Lịch sử phiếu kho & nhật ký hoàn tất',
+    desc: 'Lịch sử phiếu kho và nhật ký hoàn tất',
     badge: 'HOÀN TẤT',
     icon: <Check2Circle size={16} />,
   },
@@ -243,10 +243,15 @@ export const LogisticsOverviewPage: React.FC = () => {
         }
       }
       if (d.type === 'material-import') {
-        const text = `${d.title || ''} ${d.code || ''} ${d.typeLabel || ''}`.toLowerCase();
         const isPurchaseOrder = !!d.purchaseOrderId || !!d.purchaseOrderCode || !!d.isPurchaseOrder;
-        const isDefect = text.includes('hàng lỗi') || text.includes('kho-loi') || text.includes('lỗi');
-        const isIQC = isPurchaseOrder || text.includes('iqc') || text.includes('vật tư');
+        const isDefect =
+          d.ticketType === 'RETURN_IMPORT' ||
+          d.ticketType === 'DEFECT_TRANSFER' ||
+          Boolean(d.isReturn) ||
+          Boolean(d.defectCode) ||
+          d.warehouseCode === 'KHO-LOI' ||
+          String(d.code || '').startsWith('ERR-');
+        const isIQC = isPurchaseOrder || d.qcType === 'IQC' || String(d.code || '').startsWith('IQC-');
         const prefix = isDefect ? 'LNK-LOI' : isIQC ? 'LNK-IQC' : 'LNK-OQC';
         exportCode = `${prefix}-${suffix}`;
       }
@@ -561,11 +566,9 @@ export const LogisticsOverviewPage: React.FC = () => {
         let defectImportType = 'hàng lỗi';
         if (isDefectGroup && isGroupImport) {
           const firstItem = allGroupItems[0];
-          const tLabel = String(firstItem?.typeLabel || '').toLowerCase();
-          const itTitle = String(firstItem?.title || firstItem?.code || '').toLowerCase();
-          if (tLabel.includes('hàng trả lại') || itTitle.includes('hàng trả lại') || itTitle.includes('trả lại')) {
+          if (firstItem?.ticketType === 'RETURN_IMPORT' || firstItem?.isReturn || String(firstItem?.code || '').startsWith('ERR-')) {
             defectImportType = 'hàng trả lại';
-          } else if (tLabel.includes('thu hồi') || itTitle.includes('thu hồi')) {
+          } else if (firstItem?.ticketType === 'RECALL_IMPORT') {
             defectImportType = 'thu hồi';
           } else {
             defectImportType = 'hàng lỗi';
@@ -600,13 +603,13 @@ export const LogisticsOverviewPage: React.FC = () => {
             }
           } else if (!isGroupImport) {
             if (hasMaterialCompleted && hasPackingPacked) {
-              groupStatusText = 'Đã xuất VT & Gom đủ hàng';
+              groupStatusText = 'Đã xuất VT và gom đủ hàng';
               groupStatusBadgeClass = 'bg-amber-400 text-slate-900';
             } else if (hasMaterialCompleted) {
               groupStatusText = 'Đã xuất vật tư';
               groupStatusBadgeClass = 'bg-amber-400 text-slate-900';
             } else if (hasMaterialPacked && hasPackingPacked) {
-              groupStatusText = 'Đã gom đủ VT & Đơn hàng';
+              groupStatusText = 'Đã gom đủ VT và đơn hàng';
               groupStatusBadgeClass = 'bg-sky-500 text-white';
             } else if (hasMaterialPacked) {
               groupStatusText = 'Đã gom đủ vật tư';
@@ -920,7 +923,7 @@ export const LogisticsOverviewPage: React.FC = () => {
         }),
       });
       if (res.ok) {
-        showToast('success', `Đã giao ${selectedBatchOrders.size} việc gom hàng & dán nhãn cho ${selectedStaffName || 'nhân viên kho'}.`);
+        showToast('success', `Đã giao ${selectedBatchOrders.size} việc gom hàng và dán nhãn cho ${selectedStaffName || 'nhân viên kho'}.`);
         setSelectedBatchOrders(new Set());
         fetchOverviewOrders(false);
       } else {
@@ -975,7 +978,7 @@ export const LogisticsOverviewPage: React.FC = () => {
           item.tenHang || '',
           item.model || '',
           item.chatLieu || '',
-          item.categoryName || item.category?.name || 'Thiết bị & Phụ kiện',
+          item.categoryName || item.category?.name || 'Thiết bị và phụ kiện',
           item.donVi || 'cái',
           soLuong,
           daGiu,
@@ -994,11 +997,11 @@ export const LogisticsOverviewPage: React.FC = () => {
         fileName: `Danh_Sach_Hang_Hoa_Ton_Kho_${today.toISOString().split('T')[0]}`,
         sheetName: 'Ton_Kho_Thuc_Te',
         formCode: 'Mẫu số S08-DN',
-        title: 'BÁO CÁO TỒN KHO THỰC TẾ & VỊ TRÍ LƯU TRỮ',
+        title: 'BÁO CÁO TỒN KHO THỰC TẾ VÀ VỊ TRÍ LƯU TRỮ',
         subtitle: `Thời điểm kết xuất: Ngày ${dateFormatted}`,
         extraInfo: [
           `Kho hàng áp dụng: ${selectedWhName}`,
-          `Bộ phận phụ trách: Khối Vận hành Kho & Chuỗi cung ứng Seajong`,
+          `Bộ phận phụ trách: Khối Vận hành Kho và chuỗi cung ứng Seajong`,
         ],
         headers: [
           ['STT', 'Mã hàng', 'Mã phụ', 'Tên vật tư, hàng hoá', 'Model / Quy cách', 'Chất liệu', 'Danh mục', 'ĐVT', 'Tồn hệ thống', 'Đã giữ', 'Tồn thực tế', 'Trạng thái'],
@@ -1141,13 +1144,21 @@ export const LogisticsOverviewPage: React.FC = () => {
     if (selectedOrder.type === 'material-import') {
       setNhapKhoTaskId(selectedOrder.id);
       const isReturn =
-        selectedOrder.typeLabel?.includes('trả lại') ||
-        selectedOrder.typeLabel?.includes('hàng lỗi') ||
+        selectedOrder.ticketType === 'RETURN_IMPORT' ||
+        selectedOrder.ticketType === 'DEFECT_TRANSFER' ||
+        Boolean(selectedOrder.isReturn) ||
+        Boolean(selectedOrder.defectCode) ||
+        selectedOrder.warehouseCode === 'KHO-LOI' ||
         selectedOrder.code?.startsWith('ERR-');
+      const isPOImport =
+        Boolean(selectedOrder.purchaseOrderId) ||
+        Boolean(selectedOrder.purchaseOrderCode) ||
+        Boolean(selectedOrder.isPurchaseOrder) ||
+        selectedOrder.qcType === 'IQC';
       setNhapKhoMode(
         isReturn
           ? 'return'
-          : selectedOrder.typeLabel?.toLowerCase().includes('vật tư')
+          : isPOImport
             ? 'po'
             : 'production'
       );
@@ -1256,7 +1267,7 @@ export const LogisticsOverviewPage: React.FC = () => {
     <StepPage
       className="logistics-mobile-page"
       title="Bộ phận kho vận"
-      description="Quản lý dòng chảy hàng hóa, điều phối lệnh xuất nhập kho & cảnh báo an toàn kho thời gian thực"
+      description="Quản lý dòng chảy hàng hóa, điều phối lệnh xuất nhập kho và cảnh báo an toàn kho thời gian thực"
       icon="bi-box-seam"
       color="emerald"
       badge="BỘ PHẬN KHO VẬN"
@@ -1971,7 +1982,7 @@ export const LogisticsOverviewPage: React.FC = () => {
                   }}
                   title={
                     !canPrint
-                      ? 'Chưa được cấp quyền In phiếu kho & in tem nhiệt'
+                      ? 'Chưa được cấp quyền In phiếu kho và in tem nhiệt'
                       : 'In nhãn'
                   }
                 >
@@ -1983,7 +1994,7 @@ export const LogisticsOverviewPage: React.FC = () => {
                   title={
                     isRowCompleted(selectedOrder)
                       ? !canPrint
-                        ? 'Chưa được cấp quyền In phiếu kho & in tem nhiệt'
+                        ? 'Chưa được cấp quyền In phiếu kho và in tem nhiệt'
                         : undefined
                       : (Boolean(
                         selectedOrder.type === 'logistics-ticket' ||
@@ -2005,7 +2016,7 @@ export const LogisticsOverviewPage: React.FC = () => {
                         ))
                         ? 'Chưa thể xuất kho: Cần phân công gom hàng và gom đủ 100% vật tư theo định mức trước khi mở khoá xuất kho.'
                         : !canInOut
-                          ? 'Chưa được cấp quyền Thực hiện xuất / nhập & kiểm kho'
+                          ? 'Chưa được cấp quyền Thực hiện xuất / nhập và kiểm kho'
                           : undefined
                   }
                   disabled={

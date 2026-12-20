@@ -29,6 +29,8 @@ import { syncPersonalRequestAdvanceToFinance } from './services/advanceAccountin
 import { syncTasksAutoCompletion } from './server/taskAutoCompletionService.js';
 import { calculateCustomerPreviousDebt } from './server/customerDebtHelper.js';
 import { ensureAndMigrateProductionOrders } from './server/productionOrderMigration.js';
+import { ensureFinanceComplianceTables } from './server/financeComplianceMigration.js';
+import financeComplianceRouter from './server/financeComplianceRouter.js';
 
 dotenv.config();
 
@@ -46,12 +48,31 @@ async function configurePrismaSqlitePragmas(client) {
     // PRAGMA journal_mode và busy_timeout trả về 1 dòng kết quả trong SQLite nên phải dùng $queryRawUnsafe
     await client.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
     await client.$queryRawUnsafe('PRAGMA busy_timeout = 30000;');
-    await client.$executeRawUnsafe('PRAGMA synchronous = FULL;');
+    await client.$executeRawUnsafe('PRAGMA synchronous = NORMAL;');
+    await client.$executeRawUnsafe('PRAGMA cache_size = -64000;');
+    await client.$executeRawUnsafe('PRAGMA temp_store = MEMORY;');
     await client.$executeRawUnsafe('ALTER TABLE "SaleOrder" ADD COLUMN "previousDebtSnapshot" REAL;').catch(() => {});
     await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "packageCount" INTEGER DEFAULT 0;').catch(() => {});
     await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "weightKg" REAL DEFAULT 0;').catch(() => {});
     await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "volumeM3" REAL DEFAULT 0;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "Debt" ADD COLUMN "txType" TEXT;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "financial_vouchers" ADD COLUMN "tx_type" TEXT;').catch(() => {});
+    await client.$executeRawUnsafe('ALTER TABLE "financial_vouchers" ADD COLUMN "partner_id" TEXT;').catch(() => {});
+    await client.$executeRawUnsafe(`
+      UPDATE "Debt" SET "txType" = CASE
+        WHEN "id" LIKE 'DEBT-OP-%' OR "referenceId" IN ('DK', 'SDDK', 'DNDK', 'Dư nợ đầu kỳ') THEN 'opening'
+        WHEN "referenceId" LIKE 'DS-%' THEN 'reconciliation'
+        WHEN "type" = 'RETURN' OR "referenceId" LIKE 'ERR-%' OR "referenceId" LIKE 'NCC-DED-%' OR "referenceId" LIKE 'TL-%' THEN 'return_deduction'
+        WHEN "amount" = 0 AND "paidAmount" != 0 AND ("referenceId" LIKE 'UT-%' OR "id" LIKE 'ENT-ADV-%') THEN 'advance'
+        WHEN "amount" = 0 AND "paidAmount" != 0 THEN 'payment'
+        WHEN "carrierId" IS NOT NULL THEN 'shipping'
+        WHEN "supplierId" IS NOT NULL OR "type" IN ('PAYABLE', 'phai-tra') THEN 'purchase'
+        ELSE 'sale'
+      END
+      WHERE "txType" IS NULL
+    `).catch(() => {});
     await ensureAndMigrateProductionOrders(client);
+    await ensureFinanceComplianceTables(client);
   } catch (e) {
     console.warn('⚠️ Không thể cấu hình SQLite PRAGMA cho Prisma:', e?.message);
   }
@@ -288,6 +309,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 const uploadStaticOptions = {
+  maxAge: '7d',
   setHeaders(res, filePath) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const ext = path.extname(filePath).toLowerCase();
@@ -397,8 +419,42 @@ function globalApiAuthAndRbac(req, res, next) {
 
 app.use('/api', globalApiAuthAndRbac);
 
+// Tự động đánh dấu dữ liệu kế toán có thay đổi khi phát sinh nghiệp vụ ghi (POST/PUT/PATCH/DELETE)
+const NON_ACCOUNTING_MUTATION_PREFIXES = [
+  '/auth',
+  '/messages',
+  '/notifications',
+  '/tasks',
+  '/user-tasks',
+  '/internal-documents',
+  '/calendar',
+  '/system/version',
+  '/health',
+  '/seajong/image-proxy',
+];
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+  const p = req.path || '/';
+  const isNonAccounting = NON_ACCOUNTING_MUTATION_PREFIXES.some(
+    (prefix) => p === prefix || p.startsWith(`${prefix}/`)
+  );
+  if (!isNonAccounting) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        globalThis.__seajongAccountingLedgersDirty = true;
+        globalThis.__seajongAccountingLedgersDirtyVersion =
+          (globalThis.__seajongAccountingLedgersDirtyVersion || 0) + 1;
+      }
+    });
+  }
+  return next();
+});
+
 // Bộ máy tính toán và API nghiệp vụ Tài chính – Kế toán chuẩn Thông tư 200
 app.use(financeAccountingRouter);
+app.use(financeComplianceRouter);
 
 // Helper: Token auth middleware
 const authenticateToken = (req, res, next) => {
@@ -1721,11 +1777,14 @@ app.get('/api/dealer/overview', authenticateToken, async (req, res) => {
       }
     });
 
-    // Bóc thêm lịch sử thanh toán thực tế từ bảng Debt (nếu có)
+    // Bóc thêm lịch sử thanh toán thực tế từ bảng Debt (dựa trên type/txType/referenceId cấu trúc, không đoán từ)
     let debtTablePaidTotal = 0;
     (customer.debts || []).forEach(d => {
-      const desc = d.description || '';
-      if (!desc.includes('Trả lại hàng') && Number(d.paidAmount) > 0) {
+      const isReturnDebt =
+        d.type === 'RETURN' ||
+        d.txType === 'return_deduction' ||
+        String(d.referenceId || '').toUpperCase().startsWith('ERR-');
+      if (!isReturnDebt && Number(d.paidAmount) > 0) {
         debtTablePaidTotal += Number(d.paidAmount);
       }
     });
@@ -2338,7 +2397,11 @@ app.get('/api/dealer/orders', authenticateToken, async (req, res) => {
       if (orderMatch && d.dueDate) {
         debtDueByOrderCode.set(orderMatch[1], new Date(d.dueDate).toLocaleDateString('vi-VN'));
       }
-      if (!desc.includes('Trả lại hàng') && Number(d.paidAmount) > 0) {
+      const isReturnDebt =
+        d.type === 'RETURN' ||
+        d.txType === 'return_deduction' ||
+        String(d.referenceId || '').toUpperCase().startsWith('ERR-');
+      if (!isReturnDebt && Number(d.paidAmount) > 0) {
         debtPaidTotal += Number(d.paidAmount);
         const logIdx = desc.indexOf('[PAYMENT_LOGS]:');
         if (logIdx >= 0) {
@@ -9149,8 +9212,8 @@ app.get('/api/plan-finance/approvers', async (req, res) => {
       if (c.id) posMap[c.id] = c.name;
     }
     const boardEmployees = employees.filter((e) => {
-      const deptName = (e.departmentName || e.department || '').toLowerCase();
-      return e.departmentCode === 'board' || deptName.includes('ban giám đốc') || deptName.includes('giám đốc');
+      const lvl = String(e.level || '').toLowerCase();
+      return e.departmentCode === 'board' || lvl === 'director' || lvl === 'deputy_director';
     });
     const listToMap = boardEmployees.length > 0 ? boardEmployees : employees;
     const approvers = listToMap
@@ -10541,6 +10604,66 @@ async function releaseSaleOrderHeldInventory(saleOrderId) {
   return { releasedQty: totalReleased };
 }
 
+async function snapshotOrderItemsToFinanceBeforeDelete(orderType, order) {
+  if (!order) return;
+  try {
+    const orderCode = order.code || order.id;
+    let items = [];
+    if (orderType === 'sale') {
+      const rows = await prisma.saleOrderItem.findMany({ where: { saleOrderId: order.id } });
+      items = (rows || []).map((it) => ({
+        id: it.id,
+        tenHang: it.tenHang,
+        soLuong: Number(it.soLuong) || 1,
+        donGia: Number(it.donGia) || 0,
+        thanhTien: Number(it.thanhTien) || (Number(it.soLuong) || 1) * (Number(it.donGia) || 0),
+        donViTinh: it.donViTinh || 'Bộ',
+        dinhMucId: it.dinhMucId || null,
+        ghiChu: it.ghiChu || null,
+      }));
+    } else {
+      const rows = await prisma.purchaseOrderItem.findMany({ where: { purchaseOrderId: order.id } });
+      items = (rows || []).map((it) => ({
+        id: it.id,
+        tenHang: it.tenHang,
+        soLuong: Number(it.soLuong) || 1,
+        donGia: Number(it.donGia) || 0,
+        thanhTien: Number(it.thanhTien) || (Number(it.soLuong) || 1) * (Number(it.donGia) || 0),
+        donViTinh: it.donVi || 'cái',
+        dinhMucId: it.dinhMucId || null,
+        ghiChu: it.ghiChu || null,
+      }));
+    }
+    if (items.length === 0) return;
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "debt_order_snapshots" (
+        "order_code" TEXT NOT NULL PRIMARY KEY,
+        "order_id" TEXT,
+        "order_type" TEXT NOT NULL DEFAULT 'sale',
+        "partner_id" TEXT,
+        "partner_name" TEXT,
+        "total_amount" REAL NOT NULL DEFAULT 0,
+        "items_json" TEXT NOT NULL DEFAULT '[]',
+        "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await prisma.$executeRawUnsafe(
+      `INSERT OR REPLACE INTO "debt_order_snapshots" (
+        "order_code", "order_id", "order_type", "partner_id", "partner_name", "total_amount", "items_json", "updated_at"
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+      orderCode,
+      order.id,
+      orderType,
+      order.customerId || order.supplierId || null,
+      order.nguoiNhan || order.nhaCungCap || null,
+      Number(order.tongTien) || 0,
+      JSON.stringify(items)
+    );
+  } catch (err) {
+    console.warn('⚠️ Lỗi chụp snapshot mặt hàng trước khi xoá đơn:', err?.message || err);
+  }
+}
+
 app.delete('/api/plan-finance/sales/:id', async (req, res) => {
   try {
     const { id } = req.params;
@@ -10548,6 +10671,8 @@ app.delete('/api/plan-finance/sales/:id', async (req, res) => {
       where: { OR: [{ id }, { code: id }] }
     });
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
+
+    await snapshotOrderItemsToFinanceBeforeDelete('sale', existing);
 
     const completedStatuses = new Set(['completed', 'hoàn thành', 'hoàn tất', 'done']);
     const isCompletedOrder = completedStatuses.has(String(existing.trangThai || '').trim().toLowerCase());
@@ -10770,6 +10895,35 @@ const handleUpdateSaleOrder = async (req, res) => {
       }
     }
 
+    const cancelStatuses = new Set(['cancelled', 'huỷ bỏ', 'hủy bỏ', 'da_huy']);
+    const isNowCancelled =
+      (body.trangThai &&
+        cancelStatuses.has(String(body.trangThai).trim().toLowerCase()) &&
+        !cancelStatuses.has(String(existing.trangThai || '').trim().toLowerCase())) ||
+      (body.keToanDuyet === 'rejected' && existing.keToanDuyet !== 'rejected');
+
+    if (isNowCancelled) {
+      const completedOrderStatuses = new Set(['completed', 'hoàn thành', 'hoàn tất', 'done']);
+      const isAlreadyCompleted = completedOrderStatuses.has(String(existing.trangThai || '').trim().toLowerCase());
+      const hasPaidAmount = Number(existing.daThanhToan) > 0;
+      const [verifiedPaymentCount, completedExportTaskCount] = await Promise.all([
+        prisma.paymentNotification.count({ where: { saleOrderId: existing.id, status: 'verified' } }),
+        existing.code
+          ? prisma.task.count({
+              where: {
+                status: { in: ['completed', 'done', 'Hoàn thành'] },
+                title: { contains: existing.code },
+                AND: [{ title: { contains: 'xuất kho' } }],
+              },
+            })
+          : Promise.resolve(0),
+      ]);
+      if (isAlreadyCompleted || hasPaidAmount || verifiedPaymentCount > 0 || completedExportTaskCount > 0) {
+        const errMsg = 'Không thể huỷ đơn hàng đã xuất kho hoặc đã thu tiền. Vui lòng xử lý theo nghiệp vụ trả hàng / hoàn tiền.';
+        return res.status(400).json({ success: false, error: errMsg, message: errMsg });
+      }
+    }
+
     let order = await prisma.saleOrder.update({
       where: { id: targetOrderId },
       data: {
@@ -10803,15 +10957,51 @@ const handleUpdateSaleOrder = async (req, res) => {
       },
     });
 
-    const cancelStatuses = new Set(['cancelled', 'huỷ bỏ', 'hủy bỏ', 'da_huy']);
-    const isNowCancelled =
-      body.trangThai &&
-      cancelStatuses.has(String(body.trangThai).trim().toLowerCase()) &&
-      !cancelStatuses.has(String(existing.trangThai || '').trim().toLowerCase());
-
-    if ((body.keToanDuyet === 'rejected' && existing.keToanDuyet !== 'rejected') || isNowCancelled) {
-      // Giải phóng tồn kho giữ chỗ (soLuongGiu) khi kế toán từ chối duyệt hoặc huỷ đơn
+    if (isNowCancelled) {
+      // 1. Giải phóng tồn kho giữ chỗ (soLuongGiu) khi kế toán từ chối duyệt hoặc huỷ đơn
       await releaseSaleOrderHeldInventory(existing.id);
+
+      // 2. Huỷ các lệnh kho / lệnh sản xuất đang chờ gắn với mã đơn hàng
+      if (existing.code) {
+        await prisma.task.deleteMany({
+          where: {
+            status: { notIn: ['completed', 'done', 'Hoàn thành'] },
+            OR: [
+              { title: { contains: existing.code } },
+              { description: { contains: existing.code } },
+            ],
+          },
+        }).catch((e) => console.warn('⚠️ Lỗi dọn Task khi huỷ đơn hàng:', e.message));
+      }
+
+      // 3. Xoá thông báo thanh toán chưa duyệt
+      await prisma.paymentNotification.deleteMany({
+        where: { saleOrderId: existing.id, status: { not: 'verified' } },
+      }).catch(() => {});
+
+      // 4. Thu hồi công nợ (Debt) & bút toán Sổ cái (JournalEntry) phát sinh từ đơn hàng bị huỷ
+      const cancelRefKeys = [existing.id, existing.code].filter(Boolean);
+      if (cancelRefKeys.length > 0) {
+        const delDebt = await prisma.debt.deleteMany({
+          where: { referenceId: { in: cancelRefKeys } },
+        });
+        const linkedJEs = await prisma.journalEntry.findMany({
+          where: { referenceCode: { in: cancelRefKeys } },
+          select: { id: true },
+        });
+        if (linkedJEs.length > 0) {
+          const jeIds = linkedJEs.map((j) => j.id);
+          await prisma.journalLine.deleteMany({ where: { journalEntryId: { in: jeIds } } });
+          await prisma.journalEntry.deleteMany({ where: { id: { in: jeIds } } });
+        }
+        if ((delDebt.count || 0) > 0) {
+          try {
+            await syncPrismaFinanceToAccountingTables(sqliteDb);
+          } catch (syncErr) {
+            console.warn('⚠️ Lỗi đồng bộ công nợ sau khi huỷ đơn hàng:', syncErr.message);
+          }
+        }
+      }
     }
 
     if (body.daThanhToan !== undefined) {
@@ -17348,6 +17538,24 @@ async function handlePurchaseRequestOnApprove(approvalReq, approverName, note) {
 }
 
 
+app.get('/api/approval-documents/:id/status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const existingReq = await prisma.approvalRequest.findFirst({
+      where: {
+        OR: [{ id }, { entityCode: id }, { entityId: id }],
+      },
+      select: { id: true, status: true, approvedAt: true, rejectedReason: true },
+    });
+    if (!existingReq) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy hồ sơ' });
+    }
+    res.json({ success: true, id: existingReq.id, status: existingReq.status });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.patch('/api/approval-documents/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
@@ -17375,6 +17583,19 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
         ],
       },
     });
+
+    if (
+      existingReq &&
+      (existingReq.status === 'approved' || existingReq.status === 'rejected') &&
+      (status === 'approved' || status === 'rejected')
+    ) {
+      return res.status(409).json({
+        success: false,
+        alreadyHandled: true,
+        status: existingReq.status,
+        error: 'Hồ sơ này đã được xử lý trước đó, không thể thực hiện lại.',
+      });
+    }
 
     let parsedMeta = {};
     if (existingReq?.metadata) {
@@ -17869,8 +18090,38 @@ app.post('/api/advance-payments/:id/submit-director', async (req, res) => {
       b.code || id
     );
     const adv = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-
     const code = adv?.code || b.code || id;
+
+    if (adv && (adv.review_status === 'in_review' || adv.status === 'approved' || adv.status === 'rejected')) {
+      return res.status(409).json({
+        success: false,
+        alreadySubmitted: true,
+        reviewStatus: adv.review_status || 'in_review',
+        error: 'Phiếu tạm ứng này đang trình duyệt hoặc đã được xử lý, không thể trình lại.',
+      });
+    }
+
+    const dupApproval = await prisma.approvalRequest.findFirst({
+      where: {
+        entityCode: code,
+        entityType: { in: ['advance_payment', 'ADVANCE_REQUEST'] },
+        status: { in: ['pending', 'approved'] },
+      },
+      select: { id: true, status: true },
+    });
+    if (dupApproval) {
+      await prisma.$executeRawUnsafe(
+        `UPDATE advance_payments SET review_status = COALESCE(NULLIF(review_status, 'unprocessed'), 'in_review'), updated_at = CURRENT_TIMESTAMP WHERE id = ? OR code = ?`,
+        adv?.id || id,
+        code
+      ).catch(() => {});
+      return res.status(409).json({
+        success: false,
+        alreadySubmitted: true,
+        reviewStatus: 'in_review',
+        error: 'Yêu cầu này đã được trình phê duyệt trước đó.',
+      });
+    }
     const employeeName = adv?.employee_name || b.employeeName || 'Nhân viên';
     const employeeCode = adv?.employee_code || b.employeeCode || 'NV';
     const department = adv?.department || b.department || 'Phòng Tài chính - Kế toán';
@@ -23397,19 +23648,32 @@ app.get('/api/notifications', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Chưa đăng nhập' });
     }
 
+    const notifFilter = {
+      OR: [
+        { createdById: { not: currentUserId } },
+        { audienceType: 'personal_slip' },
+        { audienceType: 'board' },
+        { audienceType: 'department' },
+        { audienceType: 'individual' },
+      ],
+    };
+
+    if (req.query.countOnly === '1' || req.query.countOnly === 'true') {
+      const unreadCount = await prisma.notificationRecipient.count({
+        where: {
+          userId: currentUserId,
+          isRead: false,
+          notification: notifFilter,
+        },
+      });
+      return res.json({ success: true, unreadCount });
+    }
+
     const [recipients, currentUserEmp] = await Promise.all([
       prisma.notificationRecipient.findMany({
         where: {
           userId: currentUserId,
-          notification: {
-            OR: [
-              { createdById: { not: currentUserId } },
-              { audienceType: 'personal_slip' },
-              { audienceType: 'board' },
-              { audienceType: 'department' },
-              { audienceType: 'individual' },
-            ],
-          },
+          notification: notifFilter,
         },
         include: {
           notification: {
@@ -23707,6 +23971,17 @@ app.get('/api/messages', async (req, res) => {
     const userId = await resolveCurrentChatUserId(req);
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    if (req.query.countOnly === '1' || req.query.countOnly === 'true') {
+      const unreadCount = await prisma.messageParticipant.count({
+        where: {
+          userId,
+          isRead: false,
+          message: { isDeleted: false, senderId: { not: userId } },
+        },
+      });
+      return res.json({ success: true, unreadCount });
     }
 
     const positions = await prisma.category.findMany({
@@ -30458,6 +30733,19 @@ app.get('/api/personal-requests', async (req, res) => {
   }
 });
 
+app.get('/api/personal-requests/:id', async (req, res) => {
+  try {
+    const row = await prisma.personalRequest.findUnique({
+      where: { id: req.params.id },
+      include: { employee: true },
+    });
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy đơn yêu cầu' });
+    res.json(mapPersonalRequestRow(row));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/personal-requests', async (req, res) => {
   try {
     const body = req.body || {};
@@ -30600,6 +30888,60 @@ app.post('/api/personal-requests', async (req, res) => {
           entityId: created.id,
           allowSelfNotify: true,
         });
+      } else if (
+        reqTypeLower === 'late_early' ||
+        reqTypeLower === 'leave' ||
+        reqTypeLower === 'overtime'
+      ) {
+        const applicantName =
+          employee.fullName ||
+          employee.name ||
+          body.applicantName ||
+          body.employeeName ||
+          'Cán bộ nhân viên';
+        const deptName =
+          employee.departmentName ||
+          employee.department ||
+          body.department ||
+          'Phòng ban';
+        const approverText = String(body.approver || 'Ban Giám đốc').trim();
+        const isBoardApprover =
+          approverText.toLowerCase().includes('giám đốc') ||
+          approverText.toLowerCase().includes('ban giám đốc');
+        const targetDept = isBoardApprover ? 'board' : 'hr';
+
+        const isExplanation = reqTypeLower === 'late_early';
+        const workDate =
+          body.lateEarlyDate || body.leaveFromDate || body.overtimeDate || '';
+        const proposedTime = body.lateEarlyTargetTime || '';
+        const notifTitle = isExplanation
+          ? `Giải trình chấm công${workDate ? ` ngày ${workDate}` : ''} — ${applicantName}`
+          : reqTypeLower === 'leave'
+            ? `Đơn xin nghỉ phép${workDate ? ` ngày ${workDate}` : ''} — ${applicantName}`
+            : `Đăng ký làm thêm giờ${workDate ? ` ngày ${workDate}` : ''} — ${applicantName}`;
+
+        const notifContent = [
+          workDate ? `Ngày áp dụng: ${workDate}` : null,
+          proposedTime ? `Giờ đề xuất: ${proposedTime}` : null,
+          `Lý do: ${body.content || body.title || created.reason || '-'}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        await sendCrossDeptNotification({
+          title: notifTitle,
+          content: notifContent,
+          type: 'info',
+          priority: 'high',
+          sourceDept: deptName,
+          targetDept,
+          senderUserId: employee.userId || body.userId || null,
+          senderName: applicantName,
+          link: '/hr',
+          entityType: isExplanation ? 'attendance_explanation' : 'personal_request',
+          entityId: created.id,
+          allowSelfNotify: true,
+        });
       }
     } catch (notifErr) {
       console.warn('⚠️ Lỗi gửi thông báo tạm ứng cho bộ phận kế toán:', notifErr.message);
@@ -30665,8 +31007,102 @@ app.put('/api/personal-requests/:id', async (req, res) => {
       include: { employee: true },
     });
 
-    if ((mergedDetails.type || existing.type) === 'leave') {
+    const reqType = String(mergedDetails.type || existing.type || '').toLowerCase();
+    if (reqType === 'leave') {
       await syncLeaveRequestToAttendance(existing.employeeId);
+    }
+
+    // Khi đồng ý giải trình chấm công -> cập nhật bảng Attendance theo giờ đề xuất / quy định
+    if (reqType === 'late_early' && nextStatusUpper === 'APPROVED' && existing.employeeId) {
+      try {
+        const refDate = parseFlexibleDate(mergedDetails.lateEarlyDate) || startDate || new Date();
+        const vnRef = new Date(refDate.getTime() + 7 * 60 * 60 * 1000);
+        const yyyy = vnRef.getUTCFullYear();
+        const mm = String(vnRef.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(vnRef.getUTCDate()).padStart(2, '0');
+        const dateIso = `${yyyy}-${mm}-${dd}`;
+
+        const timeMatch = String(mergedDetails.lateEarlyTargetTime || '').match(
+          /(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/
+        );
+        const inTime = timeMatch ? timeMatch[1].padStart(5, '0') : '08:00';
+        const outTime = timeMatch ? timeMatch[2].padStart(5, '0') : '17:30';
+
+        const checkInMorning = new Date(`${dateIso}T${inTime}:00+07:00`);
+        const checkOutMorning = new Date(`${dateIso}T12:00:00+07:00`);
+        const checkInAfternoon = new Date(`${dateIso}T13:30:00+07:00`);
+        const checkOutAfternoon = new Date(`${dateIso}T${outTime}:00+07:00`);
+
+        const dayStart = new Date(`${dateIso}T00:00:00+07:00`);
+        const dayEnd = new Date(`${dateIso}T23:59:59+07:00`);
+        const existingAtt = await prisma.attendance.findFirst({
+          where: {
+            employeeId: existing.employeeId,
+            date: { gte: dayStart, lte: dayEnd },
+          },
+        });
+
+        if (existingAtt) {
+          await prisma.attendance.update({
+            where: { id: existingAtt.id },
+            data: {
+              checkInMorning,
+              checkOutMorning,
+              checkInAfternoon,
+              checkOutAfternoon,
+              status: 'present',
+              note: `Đã duyệt giải trình chấm công (${inTime} - ${outTime})`,
+            },
+          });
+        } else {
+          await prisma.attendance.create({
+            data: {
+              employeeId: existing.employeeId,
+              date: new Date(`${dateIso}T08:00:00+07:00`),
+              checkInMorning,
+              checkOutMorning,
+              checkInAfternoon,
+              checkOutAfternoon,
+              status: 'present',
+              note: `Đã duyệt giải trình chấm công (${inTime} - ${outTime})`,
+            },
+          });
+        }
+      } catch (attErr) {
+        console.warn('⚠️ Lỗi cập nhật chấm công sau khi duyệt giải trình:', attErr.message);
+      }
+    }
+
+    if (
+      reqType === 'late_early' &&
+      (nextStatusUpper === 'APPROVED' || nextStatusUpper === 'REJECTED') &&
+      existing.employee
+    ) {
+      try {
+        const isApproved = nextStatusUpper === 'APPROVED';
+        const empName = existing.employee.fullName || 'Nhân viên';
+        const workDate = mergedDetails.lateEarlyDate || '';
+        await sendCrossDeptNotification({
+          title: isApproved
+            ? `Đã duyệt giải trình chấm công${workDate ? ` ngày ${workDate}` : ''}`
+            : `Từ chối giải trình chấm công${workDate ? ` ngày ${workDate}` : ''}`,
+          content: isApproved
+            ? `Giải trình chấm công của ${empName} đã được phê duyệt và cập nhật bảng công theo quy định.`
+            : `Giải trình chấm công của ${empName} không được phê duyệt, giữ nguyên trạng thái chấm công hiện tại.`,
+          type: isApproved ? 'success' : 'warning',
+          priority: 'normal',
+          sourceDept: 'Ban Giám đốc',
+          targetDept: existing.employee.departmentCode || 'hr',
+          targetUserIds: existing.employee.userId ? [existing.employee.userId] : undefined,
+          senderName: body.reviewerName || 'Ban Giám đốc',
+          link: '/attendance',
+          entityType: 'personal_request_result',
+          entityId: updated.id,
+          allowSelfNotify: true,
+        });
+      } catch (resNotifErr) {
+        console.warn('⚠️ Lỗi gửi thông báo kết quả giải trình:', resNotifErr.message);
+      }
     }
 
     // Tự động cập nhật / đồng bộ sang Quản lý Chi phí, Tạm ứng và Kế toán khi trạng thái thay đổi
@@ -33337,7 +33773,10 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
 app.delete('/api/plan-finance/purchasing/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const poToDelete = await prisma.purchaseOrder.findUnique({ where: { id }, select: { code: true } });
+    const poToDelete = await prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!poToDelete) return res.status(404).json({ error: 'Không tìm thấy đơn mua hàng' });
+
+    await snapshotOrderItemsToFinanceBeforeDelete('purchase', poToDelete);
     await rollbackSupplementaryItemsForPo(id, poToDelete?.code).catch((e) =>
       console.warn('⚠️ Lỗi hoàn tác hàng gửi bù khi xóa PO:', e.message)
     );
@@ -37539,6 +37978,21 @@ app.post('/api/board/data', async (req, res) => {
 
 app.get('/api/board/data/tables', async (req, res) => {
   try {
+    const isCurrent = req.query.current === 'true' || req.query.filename === '__current__';
+    if (isCurrent) {
+      if (!fs.existsSync(ACTIVE_DB_FILE)) {
+        return res.status(404).json({ error: 'Không tìm thấy cơ sở dữ liệu hiện tại' });
+      }
+      const stats = fs.statSync(ACTIVE_DB_FILE);
+      const tables = await inspectSqliteDatabaseTables(ACTIVE_DB_FILE);
+      return res.json({
+        success: true,
+        filename: path.basename(ACTIVE_DB_FILE),
+        size: formatFileSizeBytes(stats.size),
+        tables,
+      });
+    }
+
     const filename = req.query.filename ? String(req.query.filename) : '';
     if (!filename) {
       return res.status(400).json({ error: 'Thiếu tên file sao lưu' });
@@ -37559,6 +38013,96 @@ app.get('/api/board/data/tables', async (req, res) => {
   } catch (error) {
     console.error('[Data Backup Tables GET Error]', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/board/data/table-rows', async (req, res) => {
+  try {
+    const tableName = String(req.query.table || '').trim();
+    if (!tableName) {
+      return res.status(400).json({ error: 'Thiếu tên bảng dữ liệu' });
+    }
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 20));
+    const search = String(req.query.search || '').trim();
+
+    const validTables = await new Promise((resolve, reject) => {
+      sqliteDb.all(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`,
+        [],
+        (err, rows) => (err ? reject(err) : resolve((rows || []).map((r) => r.name)))
+      );
+    });
+    if (!validTables.includes(tableName)) {
+      return res.status(404).json({ error: 'Bảng dữ liệu không tồn tại' });
+    }
+
+    const cols = await new Promise((resolve, reject) => {
+      sqliteDb.all(`PRAGMA table_info("${tableName}")`, [], (err, rows) =>
+        err ? reject(err) : resolve((rows || []).map((r) => r.name))
+      );
+    });
+
+    let whereSql = '';
+    const params = [];
+    if (search && cols.length > 0) {
+      whereSql = 'WHERE (' + cols.map((c) => `CAST("${c}" AS TEXT) LIKE ?`).join(' OR ') + ')';
+      const likeVal = `%${search}%`;
+      cols.forEach(() => params.push(likeVal));
+    }
+
+    const countRow = await new Promise((resolve, reject) => {
+      sqliteDb.get(`SELECT COUNT(*) as total FROM "${tableName}" ${whereSql}`, params, (err, row) =>
+        err ? reject(err) : resolve(row)
+      );
+    });
+    const total = Number(countRow?.total) || 0;
+    const offset = (page - 1) * pageSize;
+
+    const rows = await new Promise((resolve, reject) => {
+      sqliteDb.all(
+        `SELECT * FROM "${tableName}" ${whereSql} ORDER BY rowid DESC LIMIT ? OFFSET ?`,
+        [...params, pageSize, offset],
+        (err, result) => (err ? reject(err) : resolve(result || []))
+      );
+    });
+
+    res.json({
+      success: true,
+      table: tableName,
+      columns: cols,
+      total,
+      page,
+      pageSize,
+      rows,
+    });
+  } catch (error) {
+    console.error('[Data Table Rows GET Error]', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/board/data/debt/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const confirmCode = String(req.body?.confirmCode || '').trim();
+    if (confirmCode !== 'vt20031404') {
+      return res.status(400).json({ success: false, error: 'Mã xác nhận không chính xác.' });
+    }
+    const existing = await prisma.debt.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy bản ghi công nợ.' });
+    }
+    await prisma.debt.delete({ where: { id } });
+    try {
+      await syncPrismaFinanceToAccountingTables(sqliteDb);
+    } catch (syncErr) {
+      console.warn('[Data Debt DELETE] sync warning:', syncErr?.message || syncErr);
+    }
+    res.json({ success: true, deletedId: id });
+  } catch (error) {
+    console.error('[Data Debt DELETE Error]', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -40355,12 +40899,33 @@ app.use('/api', (req, res) => {
 // Phục vụ thư mục public và thư mục build tĩnh dist (Production SPA mode)
 const publicDir = path.join(__dirname, 'public');
 if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir));
+  app.use(express.static(publicDir, {
+    maxAge: '1d',
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('version.json')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      }
+    },
+  }));
 }
 
 const distDir = path.join(__dirname, 'dist');
 if (process.env.VITE_EMBEDDED_EXPRESS !== 'true' && fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  const distAssetsDir = path.join(distDir, 'assets');
+  if (fs.existsSync(distAssetsDir)) {
+    app.use('/assets', express.static(distAssetsDir, {
+      maxAge: '1y',
+      immutable: true,
+    }));
+  }
+  app.use(express.static(distDir, {
+    maxAge: '1d',
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('index.html') || filePath.endsWith('version.json')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      }
+    },
+  }));
   app.use((req, res, next) => {
     if (
       req.path.startsWith('/api') ||
@@ -40369,6 +40934,7 @@ if (process.env.VITE_EMBEDDED_EXPRESS !== 'true' && fs.existsSync(distDir)) {
     ) {
       return next();
     }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }

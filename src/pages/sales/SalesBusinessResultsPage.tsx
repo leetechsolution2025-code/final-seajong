@@ -255,7 +255,7 @@ export const SalesBusinessResultsPage: React.FC = () => {
         num: 1,
         id: 'overview',
         title: 'Tổng quan',
-        desc: 'Biểu đồ doanh thu, doanh số & cơ cấu SP',
+        desc: 'Biểu đồ doanh thu, doanh số và cơ cấu SP',
         icon: 'bi-graph-up-arrow',
       },
       {
@@ -271,7 +271,7 @@ export const SalesBusinessResultsPage: React.FC = () => {
         num: 3,
         id: 'dealer-ranking',
         title: 'Đại lý',
-        desc: 'Xếp hạng đại lý theo doanh thu & doanh số',
+        desc: 'Xếp hạng đại lý theo doanh thu và doanh số',
         icon: 'bi-building',
         badge: topDealers.length > 0 ? `${topDealers.length}` : undefined,
         badgeVariant: 'success',
@@ -425,7 +425,7 @@ export const SalesBusinessResultsPage: React.FC = () => {
         customTickerNews={tickerNews}
       >
         {/* ═══════════════════════════════════════════════════════════════════════
-            BƯỚC 1: TỔNG QUAN (2 Biểu đồ Doanh thu/Doanh số Seajong-OEM & Cơ cấu SP)
+            BƯỚC 1: TỔNG QUAN (2 Biểu đồ Doanh thu/Doanh số Seajong-OEM và cơ cấu SP)
            ═══════════════════════════════════════════════════════════════════════ */}
         {currentStep === 1 && (
           <div className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 custom-scrollbar bg-slate-50/40 flex flex-col">
@@ -441,7 +441,7 @@ export const SalesBusinessResultsPage: React.FC = () => {
                       </span>
                     </h3>
                     <p className="hidden sm:block text-[11px] text-slate-500 mt-0.5">
-                      Phân tách Thương hiệu Seajong & Gia công OEM, đối chiếu Đường mục tiêu và Đường tổng thực tế
+                      Phân tách Thương hiệu Seajong và gia công OEM, đối chiếu Đường mục tiêu và Đường tổng thực tế
                     </p>
                   </div>
 

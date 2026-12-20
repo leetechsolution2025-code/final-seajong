@@ -114,10 +114,10 @@ export const PurchaseOrderDetailSlide: React.FC<PurchaseOrderDetailSlideProps> =
     String(document?.title || '').includes('mua hàng');
 
   const titleText = isProduction
-    ? 'Điều chỉnh số lượng sản xuất & lắp ráp'
+    ? 'Điều chỉnh số lượng sản xuất và lắp ráp'
     : isPurchaseRequest
     ? 'Điều chỉnh số lượng mua ngoài'
-    : 'Chi tiết & Điều chỉnh đơn hàng';
+    : 'Chi tiết và điều chỉnh đơn hàng';
 
   // Xử lý thay đổi số lượng trực tiếp
   const handleQtyChange = (index: number, newQty: number) => {
@@ -563,7 +563,7 @@ export const PurchaseOrderDetailSlide: React.FC<PurchaseOrderDetailSlideProps> =
           isLoading={isSaving}
           onClick={handleSave}
         >
-          {saveSuccess ? 'Đã lưu thay đổi!' : isModified ? 'Lưu số lượng mới' : 'Lưu & Áp dụng'}
+          {saveSuccess ? 'Đã lưu thay đổi!' : isModified ? 'Lưu số lượng mới' : 'Lưu và áp dụng'}
         </Button>
       </div>
     </div>

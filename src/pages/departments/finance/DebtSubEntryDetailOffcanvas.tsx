@@ -152,7 +152,7 @@ export function formatDebtDetailTitle(rawTitle?: string, entry?: any, partnerNam
     if (code.startsWith('DBH-')) {
       return `Xuất bán hàng theo đơn hàng ${code}`;
     }
-    if (code.toLowerCase().includes('dư nợ') || code.toLowerCase().includes('đầu kỳ') || code === 'DK') {
+    if (code === 'DK' || code === 'SDDK' || code === 'DNDK' || code === 'Dư nợ đầu kỳ') {
       return 'Dư nợ đầu kỳ';
     }
     if (code.startsWith('ERR-') || code.startsWith('BBGT-')) {
@@ -192,9 +192,14 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
   const [reconcilingSaving, setReconcilingSaving] = useState<boolean>(false);
   const [localReconciliationEntries, setLocalReconciliationEntries] = useState<any[]>([]);
 
-  // State cho chức năng Xóa chi tiết phiếu thu
+  // State cho chức năng Xóa chi tiết phiếu thu / phiếu chi
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+  // State cho chức năng Sửa giá trị đơn nhập nhầm (Công nợ phải trả NCC)
+  const [isEditingAmount, setIsEditingAmount] = useState<boolean>(false);
+  const [editAmountValue, setEditAmountValue] = useState<number | string>(0);
+  const [editingAmountSaving, setEditingAmountSaving] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen || !selectedSubEntry) {
@@ -211,6 +216,8 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
     setLocalReconciliationEntries([]);
     setConfirmDeleteOpen(false);
     setIsDeleting(false);
+    setIsEditingAmount(false);
+    setEditingAmountSaving(false);
 
     const entry = selectedSubEntry.entry;
     if (entry?.items && Array.isArray(entry.items) && entry.items.length > 0) {
@@ -240,11 +247,13 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
   const parent = selectedSubEntry.parent || {};
 
   const isReturn =
+    entry.entryKind === 'return_deduction' ||
+    entry.txType === 'return_deduction' ||
     entry.isReturn ||
     entry.type === 'return_deduction' ||
+    entry.type === 'deduction' ||
     String(entry.code || '').startsWith('ERR-') ||
-    String(entry.title || '').toLowerCase().includes('trả lại') ||
-    String(entry.title || '').toLowerCase().includes('hàng lỗi');
+    String(entry.code || '').startsWith('NCC-DED-');
 
   const isReconciliationVoucher =
     entry.isReconciliation ||
@@ -407,6 +416,38 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
     }
   };
 
+  const handleSaveEditPayableAmount = async () => {
+    if (editAmountValue === '' || editAmountValue === undefined || editAmountValue === null) return;
+    const nextVal = Math.max(0, Math.round(Number(editAmountValue) || 0));
+    setEditingAmountSaving(true);
+    try {
+      const targetParentId = parent?.id || parent?.code;
+      const targetEntryId = entry?.id || entry?.code;
+      const res = await fetch(
+        `/api/debts/payables/${encodeURIComponent(String(targetParentId))}/entries/${encodeURIComponent(String(targetEntryId))}/amount`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ newAmount: nextVal, entryCode: entry?.code }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        onShowToast?.('error', 'Không thể sửa giá trị', data?.error || 'Lỗi cập nhật giá trị chứng từ');
+        return;
+      }
+      setIsEditingAmount(false);
+      onShowToast?.('success', 'Đã điều chỉnh giá trị', data?.message || 'Đã cập nhật lại giá trị đơn nhập và công nợ NCC.');
+      window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
+      onReconcileSuccess?.(data?.updatedParent || null, nextVal, String(entry?.code || ''));
+      onClose();
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi kết nối', err?.message || 'Không thể kết nối máy chủ');
+    } finally {
+      setEditingAmountSaving(false);
+    }
+  };
+
   const handleDeleteReceipt = async () => {
     const receiptCode = String(entry.code || entry.receiptCode || '').trim();
     if (!receiptCode && !entry.id) return;
@@ -479,7 +520,7 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
               <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isDeleting}>
                 Đóng
               </Button>
-              {(isReceiptVoucher || isReconciliationVoucher) && !isReconciling && (
+              {(isPaymentVoucher || isReconciliationVoucher) && !isReconciling && !isEditingAmount && (
                 <Button
                   type="button"
                   variant="danger"
@@ -494,7 +535,30 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
               )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {isReconciling ? (
+              {isEditingAmount ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsEditingAmount(false)}
+                    disabled={editingAmountSaving}
+                  >
+                    Huỷ
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    isLoading={editingAmountSaving}
+                    disabled={editingAmountSaving || editAmountValue === '' || Number(editAmountValue) < 0}
+                    onClick={handleSaveEditPayableAmount}
+                    leftIcon={<CheckCircle size={14} />}
+                  >
+                    Lưu giá trị mới
+                  </Button>
+                </>
+              ) : isReconciling ? (
                 <>
                   <Button
                     type="button"
@@ -519,6 +583,21 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
                 </>
               ) : (
                 <>
+                  {!isRec && !isPaymentVoucher && !isReconciliationVoucher && !isReturn && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setActiveTab('info');
+                        setEditAmountValue(Math.max(0, Math.round(origAmount)));
+                        setIsEditingAmount(true);
+                      }}
+                      leftIcon={<PencilSquare size={13} />}
+                    >
+                      Sửa giá trị
+                    </Button>
+                  )}
                   {!isReconciliationVoucher && (
                     <Button
                       type="button"
@@ -880,6 +959,38 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
               </div>
             )}
 
+            {isEditingAmount && (
+              <div
+                style={{
+                  backgroundColor: '#fffbeb',
+                  borderRadius: '8px',
+                  border: '1px solid #fcd34d',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 700, color: '#92400e', fontSize: '0.8125rem' }}>
+                    Điều chỉnh giá trị đơn nhập
+                  </span>
+                  <Badge variant="brand">{entry.code}</Badge>
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#78350f' }}>
+                  Giá trị hiện tại: <strong>{formatNumberGroup(origAmount)} đ</strong>
+                </div>
+                <NumberInput
+                  label="Giá trị thực tế đúng"
+                  required
+                  hideZero={false}
+                  suffix="₫"
+                  value={editAmountValue}
+                  onValueChange={(val) => setEditAmountValue(val)}
+                />
+              </div>
+            )}
+
             {/* Thông tin chứng từ phát sinh */}
             <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8125rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '6px' }}>
@@ -1001,7 +1112,7 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
             {((entry.payments && entry.payments.length > 0) || localReconciliationEntries.length > 0) && (
               <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8125rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Chứng từ thanh toán & Đối soát</span>
+                  <span>Chứng từ thanh toán và đối soát</span>
                   <Badge variant="brand">{(entry.payments?.length || 0) + localReconciliationEntries.length} chứng từ</Badge>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -1015,12 +1126,11 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
                       pCode.startsWith('DS-');
                     const isRet =
                       !isRecon &&
-                      (p.isReturn ||
+                      (p.txType === 'return_deduction' ||
+                        p.isReturn ||
                         p.type === 'return_deduction' ||
                         pCode.startsWith('ERR-') ||
-                        String(p.title || '').toLowerCase().includes('trả lại') ||
-                        String(p.note || '').toLowerCase().includes('trả lại') ||
-                        String(p.title || '').toLowerCase().includes('hàng lỗi'));
+                        pCode.startsWith('NCC-DED-'));
 
                     return (
                       <div key={p.id || idx} style={{ backgroundColor: '#f8fafc', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
@@ -1140,7 +1250,13 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
     <ConfirmDialog
       isOpen={confirmDeleteOpen}
       variant="danger"
-      title={isReconciliationVoucher ? 'Xác nhận xóa chứng từ đối soát' : 'Xác nhận xóa phiếu thu'}
+      title={
+        isReconciliationVoucher
+          ? 'Xác nhận xóa chứng từ đối soát'
+          : isRec
+          ? 'Xác nhận xóa phiếu thu'
+          : 'Xác nhận hủy & xóa phiếu chi'
+      }
       message={
         <div>
           {isReconciliationVoucher ? (
@@ -1151,12 +1267,20 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
                 Hệ thống sẽ hoàn tác khoản đối soát này, cập nhật lại số dư công nợ và chuẩn hóa Sổ cái kế toán.
               </div>
             </>
-          ) : (
+          ) : isRec ? (
             <>
               Bạn có chắc chắn muốn xóa phiếu thu <strong>{entry.code || 'này'}</strong> (Số tiền:{' '}
               <strong>{formatNumberGroup(origAmount || paidAmount)} đ</strong>)?
               <div style={{ marginTop: '6px', fontSize: '0.8125rem', color: '#64748b' }}>
                 Hệ thống sẽ hoàn tác khoản tiền này, cập nhật lại số dư công nợ khách hàng và tự động chuẩn hóa Sổ cái kế toán để đảm bảo tính cân đối.
+              </div>
+            </>
+          ) : (
+            <>
+              Bạn có chắc chắn muốn hủy và xóa phiếu chi <strong>{entry.code || 'này'}</strong> (Số tiền:{' '}
+              <strong>{formatNumberGroup(paidAmount || origAmount)} đ</strong>)?
+              <div style={{ marginTop: '6px', fontSize: '0.8125rem', color: '#64748b' }}>
+                Hệ thống sẽ hoàn trả số tiền này về lại quỹ/tài khoản ngân hàng tương ứng, mở lại dư nợ nhà cung cấp và chuẩn hóa Sổ cái kế toán.
               </div>
             </>
           )}

@@ -168,7 +168,7 @@ export function DefectList({
       <thead className="sticky top-0 z-20 bg-slate-50 border-t border-slate-200">
         <tr className="text-slate-500 text-[11.5px] uppercase tracking-[0.06em] font-bold">
           <th className="py-2.5 px-2.5 sm:px-4 text-left sm:w-[280px]" style={stickyThStyle}>
-            Mã lỗi & Nguồn
+            Mã lỗi và nguồn
           </th>
           <th className="py-2.5 px-2.5 sm:px-4 text-left sm:w-[270px]" style={stickyThStyle}>
             Sản phẩm
@@ -180,7 +180,7 @@ export function DefectList({
             className="hidden sm:table-cell py-2.5 px-4 text-left"
             style={{ ...stickyThStyle, width: '250px' }}
           >
-            Người báo cáo & Phụ trách
+            Người báo cáo và phụ trách
           </th>
         </tr>
       </thead>

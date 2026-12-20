@@ -16,8 +16,8 @@ import {
   Clock,
   Search
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { Button } from '../common';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PayrollReviewModal } from '../departments/finance/PayrollReviewModal';
 
@@ -111,6 +111,8 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
   // Quản lý ConfirmDialog
   const [itemToDelete, setItemToDelete] = useState<NotificationItem | null>(null);
   const [isConfirmClearAllOpen, setIsConfirmClearAllOpen] = useState<boolean>(false);
+  const [explanationActionLoading, setExplanationActionLoading] = useState<'approved' | 'rejected' | null>(null);
+  const [explanationHandledMap, setExplanationHandledMap] = useState<Record<string, 'approved' | 'rejected'>>({});
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -245,6 +247,39 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
 
   const handleOpenDetail = (item: NotificationItem) => {
     markAsRead(item.id);
+    if (item.entityType === 'attendance_explanation' && item.entityId && !explanationHandledMap[item.entityId]) {
+      fetch(`/api/personal-requests/${item.entityId}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((reqData) => {
+          const st = String(reqData?.status || '').toLowerCase();
+          if (st === 'approved' || st === 'rejected') {
+            setExplanationHandledMap((prev) => ({
+              ...prev,
+              [String(item.entityId)]: st as 'approved' | 'rejected',
+            }));
+          }
+        })
+        .catch(() => {});
+    }
+    if (
+      item.entityType === 'advance_payment' &&
+      (item.link === '/board/approvals' || String(item.title || '').includes('Trình Giám đốc')) &&
+      item.entityId &&
+      !explanationHandledMap[item.entityId]
+    ) {
+      fetch(`/api/approval-documents/${encodeURIComponent(String(item.entityId))}/status`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((docData) => {
+          const st = String(docData?.status || '').toLowerCase();
+          if (st === 'approved' || st === 'rejected') {
+            setExplanationHandledMap((prev) => ({
+              ...prev,
+              [String(item.entityId)]: st as 'approved' | 'rejected',
+            }));
+          }
+        })
+        .catch(() => {});
+    }
     if ((item.entityType === 'hr_payroll_review' || item.entityType === 'payroll') && item.entityId) {
       const mMatch = String(item.entityId).match(/(\d{4})[-]?(\d{2})/);
       if (mMatch) {
@@ -373,9 +408,9 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <div 
                     className="offcanvas-header-icon shrink-0"
                     style={{
-                      background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.1) 0%, rgba(219, 39, 119, 0.18) 100%)',
-                      color: '#db2777',
-                      borderColor: 'rgba(236, 72, 153, 0.25)',
+                      background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.1) 0%, rgba(2, 132, 199, 0.18) 100%)',
+                      color: '#0284c7',
+                      borderColor: 'rgba(2, 132, 199, 0.25)',
                     }}
                     aria-hidden="true"
                   >
@@ -393,10 +428,10 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveSlide(1)}
-                    className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-pink-600 hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
+                    className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-sky-600 hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
                     title="Quay về danh sách thông báo"
                   >
-                    <ArrowLeft className="w-4 h-4 text-pink-600" />
+                    <ArrowLeft className="w-4 h-4 text-sky-600" />
                     <span>Quay lại</span>
                   </button>
                   <div className="h-4 w-px bg-slate-300 mx-1" />
@@ -409,10 +444,10 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <button
                     type="button"
                     onClick={markAllAsRead}
-                    className="p-1.5 rounded-lg text-slate-600 hover:text-pink-600 hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
+                    className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
                     title="Đánh dấu tất cả đã đọc"
                   >
-                    <CheckCheck className="w-4 h-4 text-pink-600" />
+                    <CheckCheck className="w-4 h-4 text-sky-600" />
                     <span className="hidden sm:inline">Đã đọc hết</span>
                   </button>
                 )}
@@ -447,7 +482,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Tìm kiếm thông báo, người gửi, phòng ban..."
-                        className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-pink-500 transition-all text-slate-800 placeholder-slate-400"
+                        className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all text-slate-800 placeholder-slate-400"
                       />
                       {searchQuery && (
                         <button
@@ -469,7 +504,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                       onClick={() => setTab('all')}
                       className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
                         tab === 'all'
-                          ? 'border-pink-600 text-pink-600'
+                          ? 'border-sky-600 text-sky-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
@@ -480,7 +515,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                       onClick={() => setTab('unread')}
                       className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
                         tab === 'unread'
-                          ? 'border-pink-600 text-pink-600'
+                          ? 'border-sky-600 text-sky-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
@@ -491,7 +526,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                       onClick={() => setTab('urgent')}
                       className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
                         tab === 'urgent'
-                          ? 'border-pink-600 text-pink-600'
+                          ? 'border-sky-600 text-sky-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
@@ -499,11 +534,11 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                     </button>
                   </div>
 
-                  {/* Danh sách items của Slide 1: nút xóa góc trên bên trái, tiêu đề, thời gian, người gửi | phòng ban, mức độ ưu tiên */}
-                  <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+                  {/* Danh sách items của Slide 1 */}
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2">
                     {loading && notifications.length === 0 ? (
                       <div className="h-64 flex flex-col items-center justify-center text-slate-400">
-                        <Loader2 className="w-8 h-8 text-pink-500 animate-spin mb-2" />
+                        <Loader2 className="w-8 h-8 text-sky-600 animate-spin mb-2" />
                         <p className="text-sm font-medium">Đang tải thông báo...</p>
                       </div>
                     ) : filtered.length === 0 ? (
@@ -522,14 +557,14 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                           <div
                             key={item.id}
                             onClick={() => handleOpenDetail(item)}
-                            className={`p-3.5 rounded-xl border transition-all cursor-pointer relative group ${
+                            className={`p-2.5 rounded-xl border transition-all cursor-pointer relative group ${
                               !item.isRead
-                                ? 'bg-pink-50/25 border-pink-200 shadow-xs hover:border-pink-300 hover:bg-pink-50/40'
+                                ? 'bg-sky-50/40 border-sky-200 shadow-xs hover:border-sky-300 hover:bg-sky-50/70'
                                 : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
                             }`}
                           >
                             {!item.isRead && (
-                              <span className="absolute top-3.5 right-3.5 w-2.5 h-2.5 rounded-full bg-pink-500 ring-2 ring-pink-100"></span>
+                              <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-sky-600 ring-2 ring-sky-100"></span>
                             )}
 
                             {/* Dòng 1: Nút xóa ở góc trên bên trái (icon only) + Mức độ ưu tiên + Thời gian */}
@@ -557,21 +592,21 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                               </span>
                             </div>
 
-                            {/* Dòng 2: Tiêu đề thông báo (chuẩn font text-sm font-bold) */}
-                            <h4 className="text-sm font-bold text-slate-900 leading-snug group-hover:text-pink-600 transition-colors line-clamp-2">
+                            {/* Dòng 2: Tiêu đề thông báo */}
+                            <h4 className="text-[13px] font-bold text-slate-900 leading-snug group-hover:text-sky-700 transition-colors line-clamp-2">
                               {item.title}
                             </h4>
 
                             {/* Dòng 3: Người gửi | Bộ phận hoặc phòng ban + Mũi tên xem chi tiết */}
-                            <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
-                              <div className="flex items-center gap-1.5 text-xs text-slate-600 truncate max-w-[270px]">
+                            <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between">
+                              <div className="flex items-center gap-1.5 text-xs text-slate-600 truncate max-w-[260px]">
                                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 <span className="text-slate-400 font-normal">Từ:</span>
                                 <span className="font-semibold text-slate-700 truncate">
                                   {senderAndDept}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1 text-xs font-semibold text-pink-600 group-hover:translate-x-0.5 transition-transform shrink-0">
+                              <div className="flex items-center gap-1 text-xs font-semibold text-sky-600 group-hover:translate-x-0.5 transition-transform shrink-0">
                                 <span>Chi tiết</span>
                                 <ChevronRight className="w-4 h-4" />
                               </div>
@@ -601,7 +636,13 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                 <div className="w-full min-w-full shrink-0 h-full flex flex-col bg-white overflow-hidden">
                   {selectedNotif ? (
                     <div className="flex-1 flex flex-col h-full overflow-hidden">
-                      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                      <div
+                        className={`flex-1 min-h-0 p-4 flex flex-col gap-3 ${
+                          selectedNotif.slipType === 'ATTENDANCE_SLIP' || selectedNotif.slipType === 'PAYSLIP'
+                            ? 'overflow-y-auto'
+                            : 'overflow-hidden'
+                        }`}
+                      >
                         
                         {/* Huy hiệu ưu tiên & thời gian */}
                         <div className="flex items-center justify-between gap-2">
@@ -638,12 +679,24 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                           </div>
                         </div>
 
-                        {/* Toàn bộ nội dung chi tiết */}
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        {/* Toàn bộ nội dung chi tiết (chiếm hết chiều cao khả dụng, cuộn khi dài) */}
+                        <div
+                          className={
+                            selectedNotif.slipType === 'ATTENDANCE_SLIP' || selectedNotif.slipType === 'PAYSLIP'
+                              ? 'space-y-1.5 shrink-0'
+                              : 'flex-1 min-h-0 flex flex-col gap-1.5'
+                          }
+                        >
+                          <label className="text-xs font-bold uppercase tracking-wider text-slate-500 shrink-0">
                             Nội dung chi tiết
                           </label>
-                          <div className="p-3.5 rounded-xl bg-slate-50/60 border border-slate-200">
+                          <div
+                            className={`p-3.5 rounded-xl bg-slate-50/60 border border-slate-200 ${
+                              selectedNotif.slipType === 'ATTENDANCE_SLIP' || selectedNotif.slipType === 'PAYSLIP'
+                                ? ''
+                                : 'flex-1 min-h-0 overflow-y-auto'
+                            }`}
+                          >
                             {renderContentLines(selectedNotif.content)}
                           </div>
                         </div>
@@ -825,45 +878,206 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                               }}
                               className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
                             >
-                              <span>Xem chi tiết & Duyệt bảng lương</span>
+                              <span>Xem chi tiết và duyệt bảng lương</span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </div>
                         )}
 
-                        {/* Nút hành động trực tiếp xem chứng từ (nếu có liên kết) */}
-                        {selectedNotif.link && (
-                          <div className="pt-2">
-                            <Link
-                              to={selectedNotif.link}
-                              onClick={onClose}
-                              className="w-full py-2.5 px-4 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
+                        {selectedNotif.entityType === 'attendance_explanation' &&
+                          selectedNotif.entityId &&
+                          explanationHandledMap[selectedNotif.entityId] && (
+                            <div
+                              className={`w-full py-2 px-3 rounded-lg text-xs font-semibold text-center border ${
+                                explanationHandledMap[selectedNotif.entityId] === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
                             >
-                              <span>Xem chi tiết chứng từ / hồ sơ</span>
-                              <ArrowRight className="w-4 h-4" />
-                            </Link>
-                          </div>
-                        )}
+                              {explanationHandledMap[selectedNotif.entityId] === 'approved'
+                                ? 'Đã đồng ý giải trình và cập nhật chấm công'
+                                : 'Đã từ chối giải trình (giữ nguyên chấm công)'}
+                            </div>
+                          )}
                       </div>
 
                       {/* Footer Slide 2 */}
-                      <div className="p-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+                      <div className="p-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setItemToDelete(selectedNotif)}
-                          className="text-xs text-slate-500 hover:text-rose-600 flex items-center gap-1 font-semibold transition-colors cursor-pointer"
+                          className="text-xs text-slate-500 hover:text-rose-600 flex items-center gap-1 font-semibold transition-colors cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                           <span>Xóa thông báo</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveSlide(1)}
-                          className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-semibold transition-colors cursor-pointer"
-                        >
-                          Quay về danh sách
-                        </button>
+                        {selectedNotif.entityType === 'attendance_explanation' &&
+                          selectedNotif.entityId &&
+                          !explanationHandledMap[selectedNotif.entityId] && (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={Boolean(explanationActionLoading)}
+                                onClick={async () => {
+                                  const reqId = String(selectedNotif.entityId);
+                                  setExplanationActionLoading('rejected');
+                                  try {
+                                    const res = await fetch(`/api/personal-requests/${reqId}`, {
+                                      method: 'PUT',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        status: 'rejected',
+                                        reviewerName: user?.name || 'Người phê duyệt',
+                                      }),
+                                    });
+                                    if (res.ok) {
+                                      setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'rejected' }));
+                                      fetchNotifications();
+                                      window.dispatchEvent(new Event('seajong_notifications_updated'));
+                                    }
+                                  } finally {
+                                    setExplanationActionLoading(null);
+                                  }
+                                }}
+                              >
+                                {explanationActionLoading === 'rejected' ? 'Đang xử lý...' : 'Từ chối'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={Boolean(explanationActionLoading)}
+                                onClick={async () => {
+                                  const reqId = String(selectedNotif.entityId);
+                                  setExplanationActionLoading('approved');
+                                  try {
+                                    const res = await fetch(`/api/personal-requests/${reqId}`, {
+                                      method: 'PUT',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        status: 'approved',
+                                        reviewerName: user?.name || 'Người phê duyệt',
+                                      }),
+                                    });
+                                    if (res.ok) {
+                                      setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'approved' }));
+                                      fetchNotifications();
+                                      window.dispatchEvent(new Event('seajong_notifications_updated'));
+                                    }
+                                  } finally {
+                                    setExplanationActionLoading(null);
+                                  }
+                                }}
+                              >
+                                {explanationActionLoading === 'approved' ? 'Đang xử lý...' : 'Đồng ý'}
+                              </Button>
+                            </div>
+                          )}
+
+                        {selectedNotif.entityType === 'advance_payment' &&
+                          (selectedNotif.link === '/board/approvals' ||
+                            String(selectedNotif.title || '').includes('Trình Giám đốc')) &&
+                          selectedNotif.entityId && (
+                            <div className="flex items-center gap-2 flex-wrap justify-end">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  onClose();
+                                  window.location.assign('/board/approvals');
+                                }}
+                              >
+                                Trung tâm duyệt
+                              </Button>
+                              {explanationHandledMap[selectedNotif.entityId] ? (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${
+                                    explanationHandledMap[selectedNotif.entityId] === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  }`}
+                                >
+                                  {explanationHandledMap[selectedNotif.entityId] === 'approved'
+                                    ? 'Đã phê duyệt'
+                                    : 'Đã từ chối'}
+                                </span>
+                              ) : (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={Boolean(explanationActionLoading)}
+                                    onClick={async () => {
+                                      const reqId = String(selectedNotif.entityId);
+                                      setExplanationActionLoading('rejected');
+                                      try {
+                                        const res = await fetch(`/api/approval-documents/${encodeURIComponent(reqId)}/status`, {
+                                          method: 'PATCH',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({
+                                            status: 'rejected',
+                                            approverName: user?.name || 'Lê Công Vụ (Ban Giám Đốc)',
+                                          }),
+                                        });
+                                        if (res.ok) {
+                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'rejected' }));
+                                          fetchNotifications();
+                                          window.dispatchEvent(new Event('seajong_notifications_updated'));
+                                          window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
+                                          window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
+                                          onClose();
+                                        } else if (res.status === 409) {
+                                          const errData = await res.json().catch(() => ({}));
+                                          const st = errData?.status === 'rejected' ? 'rejected' : 'approved';
+                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: st }));
+                                        }
+                                      } finally {
+                                        setExplanationActionLoading(null);
+                                      }
+                                    }}
+                                  >
+                                    {explanationActionLoading === 'rejected' ? 'Đang xử lý...' : 'Từ chối'}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    disabled={Boolean(explanationActionLoading)}
+                                    onClick={async () => {
+                                      const reqId = String(selectedNotif.entityId);
+                                      setExplanationActionLoading('approved');
+                                      try {
+                                        const res = await fetch(`/api/approval-documents/${encodeURIComponent(reqId)}/status`, {
+                                          method: 'PATCH',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({
+                                            status: 'approved',
+                                            approverName: user?.name || 'Lê Công Vụ (Ban Giám Đốc)',
+                                          }),
+                                        });
+                                        if (res.ok) {
+                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'approved' }));
+                                          fetchNotifications();
+                                          window.dispatchEvent(new Event('seajong_notifications_updated'));
+                                          window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
+                                          window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
+                                          onClose();
+                                        } else if (res.status === 409) {
+                                          const errData = await res.json().catch(() => ({}));
+                                          const st = errData?.status === 'rejected' ? 'rejected' : 'approved';
+                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: st }));
+                                        }
+                                      } finally {
+                                        setExplanationActionLoading(null);
+                                      }
+                                    }}
+                                  >
+                                    {explanationActionLoading === 'approved' ? 'Đang xử lý...' : 'Phê duyệt'}
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          )}
                       </div>
                     </div>
                   ) : (
@@ -873,7 +1087,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveSlide(1)}
-                        className="mt-3 text-sm text-pink-600 font-semibold hover:underline cursor-pointer"
+                        className="mt-3 text-sm text-sky-600 font-semibold hover:underline cursor-pointer"
                       >
                         Quay về danh sách
                       </button>

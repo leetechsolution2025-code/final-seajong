@@ -1324,7 +1324,7 @@ export const PhuLucModal: React.FC<PhuLucModalProps> = ({
             {/* 1. THÔNG TIN CHUNG PHỤ LỤC & CÁC BÊN */}
             <div className="space-y-2.5">
               <div className="font-extrabold text-[11.5px] uppercase text-blue-700 tracking-wider border-b border-slate-200 pb-1">
-                1. Thông tin chung & Các bên
+                1. Thông tin chung và các bên
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <Input
@@ -1394,7 +1394,7 @@ export const PhuLucModal: React.FC<PhuLucModalProps> = ({
             {/* 2. CHI PHÍ & DOANH THU CAM KẾT */}
             <div className="space-y-2.5">
               <div className="font-extrabold text-[11.5px] uppercase text-blue-700 tracking-wider border-b border-slate-200 pb-1">
-                2. Chi phí & Doanh thu cam kết
+                2. Chi phí và doanh thu cam kết
               </div>
               <Input
                 label="Chi phí thi công - CPTC (VNĐ)"
@@ -1441,7 +1441,7 @@ export const PhuLucModal: React.FC<PhuLucModalProps> = ({
             {/* 3. THỜI GIAN & TIẾN ĐỘ THI CÔNG */}
             <div className="space-y-2.5">
               <div className="font-extrabold text-[11.5px] uppercase text-slate-800 tracking-wider border-b border-slate-200 pb-1">
-                3. Thời gian & Tiến độ thi công
+                3. Thời gian và tiến độ thi công
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <Input
@@ -1520,7 +1520,7 @@ export const PhuLucModal: React.FC<PhuLucModalProps> = ({
                 <div className="font-bold text-[11px] text-blue-700">Thanh toán Đợt 1</div>
                 <Input
                   label="Mốc thời gian"
-                  placeholder="Ký hợp đồng & phụ lục"
+                  placeholder="Ký hợp đồng và phụ lục"
                   value={plPhase1Date}
                   onChange={(e) => setPlPhase1Date(e.target.value)}
                 />
