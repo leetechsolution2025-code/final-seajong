@@ -91,7 +91,7 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
       open: true,
       variant: 'primary',
       title: `Chốt năm ${year} & Mở sổ ${year + 1}`,
-      message: `Hệ thống sẽ ghi bút toán kết chuyển KC-NAM-${year}, kết chuyển số dư TK loại 1–4 sang đầu kỳ 01/${year + 1}, khóa kỳ 12/${year} và lưu Snapshot BCTC năm ${year}.`,
+      message: `Hệ thống sẽ ghi bút toán kết chuyển KC-NAM-${year}, kết chuyển số dư TK loại 1–4 sang đầu kỳ 01/${year + 1}, khóa kỳ 12/${year} và tạo bản lưu BCTC năm ${year}.`,
       onConfirm: async () => {
         const res = await fetch('/api/finance/compliance/year-end-rollover', {
           method: 'POST',
@@ -147,7 +147,7 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
         : `Khóa sổ kỳ ${String(p.month).padStart(2, '0')}/${p.year}`,
       message: isLocked
         ? 'Mở khóa kỳ cho phép chỉnh sửa chứng từ trong kỳ này. Bạn có chắc chắn?'
-        : 'Khóa sổ sẽ đóng băng phát sinh và lưu Snapshot BCTC (CĐKT VÀ KQKD) của kỳ này.',
+        : 'Khóa sổ sẽ đóng băng phát sinh và tạo bản lưu BCTC (CĐKT và KQKD) của kỳ này.',
       onConfirm: async () => {
         const endpoint = isLocked
           ? '/api/finance/compliance/periods/unlock'
@@ -254,7 +254,7 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
       icon="bi-lock"
       title="Khóa kỳ và kiểm soát nội bộ"
       badge="TT 99/2025"
-      description="Khóa kỳ kế toán, chốt số dư đầu kỳ, lưu snapshot BCTC và quét bất thường sổ cái"
+      description="Khóa kỳ kế toán, chốt số dư đầu kỳ, tạo bản lưu BCTC và quét bất thường sổ cái"
       customTickerNews={tickerItems}
     >
       <div className="flex flex-col flex-1 min-h-0 h-full">
@@ -307,7 +307,7 @@ export const InternalControlView: React.FC<InternalControlViewProps> = ({ onShow
                   <th className="py-2.5 px-3.5 w-14 text-center">STT</th>
                   <th className="py-2.5 px-3.5">Kỳ kế toán</th>
                   <th className="py-2.5 px-3.5">Trạng thái</th>
-                  <th className="py-2.5 px-3.5 text-center w-36">Snapshot BCTC</th>
+                  <th className="py-2.5 px-3.5 text-center w-36">Bản lưu BCTC</th>
                   <th className="py-2.5 px-3.5">Người khóa / Thời gian</th>
                   <th className="py-2.5 px-3.5 text-right w-36">Thao tác</th>
                 </tr>

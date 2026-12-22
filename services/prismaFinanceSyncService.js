@@ -2870,8 +2870,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             customerName: cust?.name || d.partnerName || 'Khách hàng',
             projectName: 'Số dư công nợ đầu kỳ chuyển sang',
             contractValue: amt,
-            paidAmount: paid,
-            remainingAmount: Math.max(0, amt - paid),
+            paidAmount: 0,
+            remainingAmount: amt,
           });
         } else if (d.type === 'PAYABLE' || d.type === 'phai-tra') {
           const supp = d.supplierId ? supplierById.get(d.supplierId) : null;
@@ -2880,8 +2880,8 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             id: d.id,
             supplierName: supp?.name || d.partnerName || 'Nhà cung cấp',
             totalAmount: amt,
-            paidAmount: paid,
-            remainingAmount: Math.max(0, amt - paid),
+            paidAmount: 0,
+            remainingAmount: amt,
           });
         }
       });

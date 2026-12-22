@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Save,
-  ArrowClockwise,
   CheckCircleFill,
   ExclamationTriangleFill,
   Wallet2,
@@ -9,31 +8,41 @@ import {
   BoxSeam,
   Building,
   PiggyBank,
-  FileEarmarkText,
-  Calendar3,
   Plus,
   Trash,
+  PencilSquare,
   ArrowCounterclockwise,
   LockFill,
+  UnlockFill,
+  CloudDownload,
+  CameraFill,
   Table as TableIcon,
+  Calculator,
+  Calendar3,
 } from 'react-bootstrap-icons';
 import { Button } from '../../../components/common/Button';
+import { Input } from '../../../components/common/Input';
 import { NumberInput } from '../../../components/common/NumberInput';
-import { notifyFinanceUpdated } from '../../../services/financeSyncService';
+import { TableToolbar, type TableToolbarMenuItem } from '../../../components/common/TableToolbar';
+import { FullWidthTable } from '../../../components/common/FullWidthTable';
+import { Pagination } from '../../../components/common/Pagination';
+import { Offcanvas } from '../../../components/common/Offcanvas';
+import { Badge } from '../../../components/common/Badge';
+import { notifyFinanceUpdated, useFinanceRealtimeSync } from '../../../services/financeSyncService';
 
 export interface FinancialDataDeclarationViewProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
-type DeclarationTab = 'cash-investments' | 'debts' | 'inventory' | 'fixed-assets' | 'capital-liabilities' | 'account-summary';
+type DeclarationTab =
+  | 'cash-investments'
+  | 'debts'
+  | 'inventory'
+  | 'fixed-assets'
+  | 'capital-liabilities'
+  | 'account-summary';
 
-interface OpeningAccountBalanceRow {
-  accountCode: string;
-  accountName: string;
-  openingDebit: number;
-  openingCredit: number;
-  period?: string;
-}
+type DebtSubTab = 'receivables' | 'payables';
 
 interface BankAccountItem {
   id: string;
@@ -59,23 +68,48 @@ interface SupplierDebtItem {
   remainingAmount: number;
 }
 
-const formatVND = (val: number): string => {
-  return (val || 0).toLocaleString('vi-VN') + ' đ';
-};
+interface OpeningAccountBalanceRow {
+  accountCode: string;
+  accountName: string;
+  openingDebit: number;
+  openingCredit: number;
+  period?: string;
+}
+
+type EditorKind = null | 'bank' | 'customer' | 'supplier';
+
+const formatVND = (val: number): string => `${Math.round(val || 0).toLocaleString('vi-VN')} đ`;
 
 export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationViewProps> = ({ onShowToast }) => {
   const [activeTab, setActiveTab] = useState<DeclarationTab>('cash-investments');
+  const [debtSubTab, setDebtSubTab] = useState<DebtSubTab>('receivables');
   const [fiscalYear, setFiscalYear] = useState<number>(() => new Date().getFullYear());
   const period = `${fiscalYear}-01`;
+
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSyncingDb, setIsSyncingDb] = useState(false);
+  const [isTogglingLock, setIsTogglingLock] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
   const [accountBalances, setAccountBalances] = useState<OpeningAccountBalanceRow[]>([]);
+  const [dataSourceTag, setDataSourceTag] = useState<string>('');
   const [lockInfo, setLockInfo] = useState<{ isLocked: boolean; lockedBy: string | null; lockedAt: string | null }>({
     isLocked: false,
     lockedBy: null,
     lockedAt: null,
   });
   const [rolloverInfo, setRolloverInfo] = useState<{ fromYear: number; toYear: number; netProfit: number } | null>(null);
+
+  // Offcanvas editor state (width="400px" chuẩn dự án)
+  const [editorKind, setEditorKind] = useState<EditorKind>(null);
+  const [editingBank, setEditingBank] = useState<BankAccountItem | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<CustomerDebtItem | null>(null);
+  const [editingSupplier, setEditingSupplier] = useState<SupplierDebtItem | null>(null);
+
   const availableYears = useMemo(() => {
     const cur = new Date().getFullYear();
     return [cur - 1, cur, cur + 1, cur + 2];
@@ -90,13 +124,13 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
   const [customerDebts, setCustomerDebts] = useState<CustomerDebtItem[]>([]);
   const [prepaymentsToSuppliers, setPrepaymentsToSuppliers] = useState<number>(0);
   const [otherShortTermReceivables, setOtherShortTermReceivables] = useState<number>(0);
-
   const [supplierDebts, setSupplierDebts] = useState<SupplierDebtItem[]>([]);
   const [customerPrepayments, setCustomerPrepayments] = useState<number>(0);
 
-  // 3. Hàng tồn kho đầu kỳ
+  // 3. Hàng tồn kho đầu kỳ (1521, 154, 155, 156, 2294)
   const [rawMaterials, setRawMaterials] = useState<number>(0);
   const [workInProgress, setWorkInProgress] = useState<number>(0);
+  const [manufacturedGoods, setManufacturedGoods] = useState<number>(0);
   const [finishedGoods, setFinishedGoods] = useState<number>(0);
   const [inventoryProvision, setInventoryProvision] = useState<number>(0);
 
@@ -120,32 +154,37 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
   const [otherTaxReceivables, setOtherTaxReceivables] = useState<number>(0);
   const [employeePayables, setEmployeePayables] = useState<number>(0);
 
-  // TÍNH TOÁN TỔNG TÀI SẢN VÀ TỔNG NGUỒN VỐN KHỞI TẠO
-  const totalBankDeposits = useMemo(() => {
-    return bankAccounts.reduce((sum, item) => sum + (Number(item.balance) || 0), 0);
-  }, [bankAccounts]);
+  // Tính tổng
+  const totalBankDeposits = useMemo(
+    () => bankAccounts.reduce((sum, item) => sum + (Number(item.balance) || 0), 0),
+    [bankAccounts]
+  );
+  const totalCustomerReceivables = useMemo(
+    () => customerDebts.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0),
+    [customerDebts]
+  );
+  const totalSupplierPayables = useMemo(
+    () => supplierDebts.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0),
+    [supplierDebts]
+  );
+  const totalInventory = useMemo(
+    () =>
+      (rawMaterials || 0) +
+      (workInProgress || 0) +
+      (manufacturedGoods || 0) +
+      (finishedGoods || 0) +
+      (inventoryProvision || 0),
+    [rawMaterials, workInProgress, manufacturedGoods, finishedGoods, inventoryProvision]
+  );
+  const totalTangibleFixedAssetsNet = useMemo(
+    () => (tangibleOriginal || 0) + (tangibleDepreciation || 0),
+    [tangibleOriginal, tangibleDepreciation]
+  );
+  const totalIntangibleFixedAssetsNet = useMemo(
+    () => (intangibleOriginal || 0) + (intangibleDepreciation || 0),
+    [intangibleOriginal, intangibleDepreciation]
+  );
 
-  const totalCustomerReceivables = useMemo(() => {
-    return customerDebts.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0);
-  }, [customerDebts]);
-
-  const totalSupplierPayables = useMemo(() => {
-    return supplierDebts.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0);
-  }, [supplierDebts]);
-
-  const totalInventory = useMemo(() => {
-    return (rawMaterials || 0) + (workInProgress || 0) + (finishedGoods || 0) + (inventoryProvision || 0);
-  }, [rawMaterials, workInProgress, finishedGoods, inventoryProvision]);
-
-  const totalTangibleFixedAssetsNet = useMemo(() => {
-    return (tangibleOriginal || 0) + (tangibleDepreciation || 0);
-  }, [tangibleOriginal, tangibleDepreciation]);
-
-  const totalIntangibleFixedAssetsNet = useMemo(() => {
-    return (intangibleOriginal || 0) + (intangibleDepreciation || 0);
-  }, [intangibleOriginal, intangibleDepreciation]);
-
-  // Tổng Tài sản (Bên Nợ)
   const totalAssets = useMemo(() => {
     const cashTotal = (cashInHand || 0) + totalBankDeposits + (shortTermInvestments || 0);
     const recTotal = totalCustomerReceivables + (prepaymentsToSuppliers || 0) + (otherShortTermReceivables || 0);
@@ -174,12 +213,8 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
     longTermPrepayments,
   ]);
 
-  // Tổng Nguồn vốn (Bên Có)
   const totalResources = useMemo(() => {
-    const equityTotal =
-      (ownerEquity || 0) +
-      (developmentFund || 0) +
-      (retainedEarningsAccumulated || 0);
+    const equityTotal = (ownerEquity || 0) + (developmentFund || 0) + (retainedEarningsAccumulated || 0);
     const debtTotal =
       totalSupplierPayables +
       (customerPrepayments || 0) +
@@ -200,10 +235,10 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
     longTermLoans,
   ]);
 
-  const balanceDiff = Math.abs(totalAssets - totalResources);
-  const isBalanced = balanceDiff < 1000; // Sai số làm tròn cho phép dưới 1.000 đ
+  const signedDiff = totalAssets - totalResources;
+  const balanceDiff = Math.abs(signedDiff);
+  const isBalanced = balanceDiff < 1000;
 
-  // Reset tất cả các giá trị về 0
   const resetAllFields = () => {
     setCashInHand(0);
     setBankAccounts([]);
@@ -215,6 +250,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
     setCustomerPrepayments(0);
     setRawMaterials(0);
     setWorkInProgress(0);
+    setManufacturedGoods(0);
     setFinishedGoods(0);
     setInventoryProvision(0);
     setTangibleOriginal(0);
@@ -235,7 +271,6 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
     setEmployeePayables(0);
   };
 
-  // Tải dữ liệu từ backend
   const loadDeclaration = async () => {
     setIsLoading(true);
     try {
@@ -244,84 +279,45 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
       setAccountBalances(Array.isArray(result.accountBalances) ? result.accountBalances : []);
       setLockInfo(result.lockInfo || { isLocked: false, lockedBy: null, lockedAt: null });
       setRolloverInfo(result.rolloverInfo || null);
+
       if (result.success && result.data) {
         const d = result.data;
-        if (d.cashAndInvestments) {
-          setCashInHand(d.cashAndInvestments.cashInHand ?? 0);
-          setBankAccounts(Array.isArray(d.cashAndInvestments.bankAccounts) ? d.cashAndInvestments.bankAccounts : []);
-          setShortTermInvestments(d.cashAndInvestments.shortTermInvestments ?? 0);
-        } else {
-          setCashInHand(0);
-          setBankAccounts([]);
-          setShortTermInvestments(0);
-        }
+        setDataSourceTag(String(d.source || ''));
+        setCashInHand(d.cashAndInvestments?.cashInHand ?? 0);
+        setBankAccounts(Array.isArray(d.cashAndInvestments?.bankAccounts) ? d.cashAndInvestments.bankAccounts : []);
+        setShortTermInvestments(d.cashAndInvestments?.shortTermInvestments ?? 0);
 
-        if (d.debts) {
-          setCustomerDebts(Array.isArray(d.debts.customerDebts) ? d.debts.customerDebts : []);
-          setSupplierDebts(Array.isArray(d.debts.supplierDebts) ? d.debts.supplierDebts : []);
-          setPrepaymentsToSuppliers(d.debts.prepaymentsToSuppliers ?? 0);
-          setOtherShortTermReceivables(d.debts.otherShortTermReceivables ?? 0);
-          setCustomerPrepayments(d.debts.customerPrepayments ?? 0);
-        } else {
-          setCustomerDebts([]);
-          setSupplierDebts([]);
-          setPrepaymentsToSuppliers(0);
-          setOtherShortTermReceivables(0);
-          setCustomerPrepayments(0);
-        }
+        setCustomerDebts(Array.isArray(d.debts?.customerDebts) ? d.debts.customerDebts : []);
+        setSupplierDebts(Array.isArray(d.debts?.supplierDebts) ? d.debts.supplierDebts : []);
+        setPrepaymentsToSuppliers(d.debts?.prepaymentsToSuppliers ?? 0);
+        setOtherShortTermReceivables(d.debts?.otherShortTermReceivables ?? 0);
+        setCustomerPrepayments(d.debts?.customerPrepayments ?? 0);
 
-        if (d.inventory) {
-          setRawMaterials(d.inventory.rawMaterials ?? 0);
-          setWorkInProgress(d.inventory.workInProgress ?? 0);
-          setFinishedGoods(d.inventory.finishedGoods ?? 0);
-          setInventoryProvision(d.inventory.inventoryProvision ?? 0);
-        } else {
-          setRawMaterials(0);
-          setWorkInProgress(0);
-          setFinishedGoods(0);
-          setInventoryProvision(0);
-        }
+        setRawMaterials(d.inventory?.rawMaterials ?? 0);
+        setWorkInProgress(d.inventory?.workInProgress ?? 0);
+        setManufacturedGoods(d.inventory?.manufacturedGoods ?? 0);
+        setFinishedGoods(d.inventory?.finishedGoods ?? 0);
+        setInventoryProvision(d.inventory?.inventoryProvision ?? 0);
 
-        if (d.fixedAssets) {
-          setTangibleOriginal(d.fixedAssets.tangibleOriginal ?? 0);
-          setTangibleDepreciation(d.fixedAssets.tangibleDepreciation ?? 0);
-          setIntangibleOriginal(d.fixedAssets.intangibleOriginal ?? 0);
-          setIntangibleDepreciation(d.fixedAssets.intangibleDepreciation ?? 0);
-          setConstructionInProgress(d.fixedAssets.constructionInProgress ?? 0);
-          setLongTermPrepayments(d.fixedAssets.longTermPrepayments ?? 0);
-          setLongTermReceivables(d.fixedAssets.longTermReceivables ?? 0);
-        } else {
-          setTangibleOriginal(0);
-          setTangibleDepreciation(0);
-          setIntangibleOriginal(0);
-          setIntangibleDepreciation(0);
-          setConstructionInProgress(0);
-          setLongTermPrepayments(0);
-          setLongTermReceivables(0);
-        }
+        setTangibleOriginal(d.fixedAssets?.tangibleOriginal ?? 0);
+        setTangibleDepreciation(d.fixedAssets?.tangibleDepreciation ?? 0);
+        setIntangibleOriginal(d.fixedAssets?.intangibleOriginal ?? 0);
+        setIntangibleDepreciation(d.fixedAssets?.intangibleDepreciation ?? 0);
+        setConstructionInProgress(d.fixedAssets?.constructionInProgress ?? 0);
+        setLongTermPrepayments(d.fixedAssets?.longTermPrepayments ?? 0);
+        setLongTermReceivables(d.fixedAssets?.longTermReceivables ?? 0);
 
-        if (d.capitalAndLiabilities) {
-          setOwnerEquity(d.capitalAndLiabilities.ownerEquity ?? 0);
-          setDevelopmentFund(d.capitalAndLiabilities.developmentFund ?? 0);
-          setRetainedEarningsAccumulated(d.capitalAndLiabilities.retainedEarningsAccumulated ?? 0);
-          setShortTermLoans(d.capitalAndLiabilities.shortTermLoans ?? 0);
-          setLongTermLoans(d.capitalAndLiabilities.longTermLoans ?? 0);
-          setTaxPayables(d.capitalAndLiabilities.taxPayables ?? 0);
-          setVatDeductible(d.capitalAndLiabilities.vatDeductible ?? 0);
-          setOtherTaxReceivables(d.capitalAndLiabilities.otherTaxReceivables ?? 0);
-          setEmployeePayables(d.capitalAndLiabilities.employeePayables ?? 0);
-        } else {
-          setOwnerEquity(0);
-          setDevelopmentFund(0);
-          setRetainedEarningsAccumulated(0);
-          setShortTermLoans(0);
-          setLongTermLoans(0);
-          setTaxPayables(0);
-          setVatDeductible(0);
-          setOtherTaxReceivables(0);
-          setEmployeePayables(0);
-        }
+        setOwnerEquity(d.capitalAndLiabilities?.ownerEquity ?? 0);
+        setDevelopmentFund(d.capitalAndLiabilities?.developmentFund ?? 0);
+        setRetainedEarningsAccumulated(d.capitalAndLiabilities?.retainedEarningsAccumulated ?? 0);
+        setShortTermLoans(d.capitalAndLiabilities?.shortTermLoans ?? 0);
+        setLongTermLoans(d.capitalAndLiabilities?.longTermLoans ?? 0);
+        setTaxPayables(d.capitalAndLiabilities?.taxPayables ?? 0);
+        setVatDeductible(d.capitalAndLiabilities?.vatDeductible ?? 0);
+        setOtherTaxReceivables(d.capitalAndLiabilities?.otherTaxReceivables ?? 0);
+        setEmployeePayables(d.capitalAndLiabilities?.employeePayables ?? 0);
       } else {
+        setDataSourceTag('');
         resetAllFields();
       }
     } catch (err: any) {
@@ -332,18 +328,29 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
   };
 
   useEffect(() => {
+    setPage(1);
+    setSearchQuery('');
     loadDeclaration();
   }, [fiscalYear]);
 
-  // Lưu dữ liệu khai báo
-  const handleSave = async (overrideData?: any) => {
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, debtSubTab, searchQuery]);
+
+  useFinanceRealtimeSync(() => {
+    if (!lockInfo.isLocked && !isSaving && !isSyncingDb) {
+      loadDeclaration();
+    }
+  }, false);
+
+  const handleSave = async (overridePayload?: any) => {
     if (lockInfo.isLocked) {
-      onShowToast?.('warning', 'Đã khóa số dư đầu kỳ', `Số dư đầu kỳ năm ${fiscalYear} đã được khóa sổ, không thể chỉnh sửa.`);
+      onShowToast?.('warning', 'Đã khóa số dư đầu kỳ', `Số dư đầu kỳ năm ${fiscalYear} đã được khóa sổ.`);
       return;
     }
     setIsSaving(true);
     try {
-      const payload = overrideData || {
+      const payload = overridePayload || {
         year: fiscalYear,
         period,
         data: {
@@ -365,6 +372,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
           inventory: {
             rawMaterials,
             workInProgress,
+            manufacturedGoods,
             finishedGoods,
             inventoryProvision,
             totalInventory,
@@ -406,7 +414,11 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
       if (data.success) {
         notifyFinanceUpdated('initial_declaration', 'update');
         await loadDeclaration();
-        onShowToast?.('success', 'Lưu & đồng bộ thành công', data.message || `Đã cập nhật số dư đầu kỳ năm ${fiscalYear} sang Sổ cái & BCTC.`);
+        onShowToast?.(
+          'success',
+          'Lưu & đồng bộ thành công',
+          data.message || `Đã cập nhật số dư đầu kỳ năm ${fiscalYear} sang Sổ cái & BCTC.`
+        );
       } else {
         onShowToast?.('error', 'Lưu thất bại', data.message || 'Có lỗi xảy ra khi lưu dữ liệu.');
       }
@@ -417,1209 +429,1190 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
     }
   };
 
-  // Thao tác xóa sạch dữ liệu mô phỏng
-  const handleClearMockData = async () => {
-    if (window.confirm('Bạn có chắc chắn muốn xoá sạch toàn bộ dữ liệu mô phỏng trong kỳ này và đặt tất cả số dư về 0 không?')) {
-      resetAllFields();
-      const emptyPayload = {
-        period,
-        data: {
-          cashAndInvestments: {
-            cashInHand: 0,
-            bankDeposits: 0,
-            bankAccounts: [],
-            shortTermInvestments: 0,
-          },
-          debts: {
-            customerDebts: [],
-            customerReceivablesTotal: 0,
-            prepaymentsToSuppliers: 0,
-            otherShortTermReceivables: 0,
-            supplierDebts: [],
-            supplierPayablesTotal: 0,
-            customerPrepayments: 0,
-          },
-          inventory: {
-            rawMaterials: 0,
-            workInProgress: 0,
-            finishedGoods: 0,
-            inventoryProvision: 0,
-            totalInventory: 0,
-          },
-          fixedAssets: {
-            tangibleOriginal: 0,
-            tangibleDepreciation: 0,
-            tangibleNet: 0,
-            intangibleOriginal: 0,
-            intangibleDepreciation: 0,
-            intangibleNet: 0,
-            constructionInProgress: 0,
-            longTermPrepayments: 0,
-            longTermReceivables: 0,
-          },
-          capitalAndLiabilities: {
-            ownerEquity: 0,
-            developmentFund: 0,
-            retainedEarningsAccumulated: 0,
-            shortTermLoans: 0,
-            longTermLoans: 0,
-            taxPayables: 0,
-            vatDeductible: 0,
-            otherTaxReceivables: 0,
-            employeePayables: 0,
-          },
-          totalAssets: 0,
-          totalResources: 0,
-          isBalanced: true,
-        },
-      };
-      await handleSave(emptyPayload);
-      onShowToast?.('info', 'Đã xóa dữ liệu mô phỏng', 'Toàn bộ số dư ban đầu đã được đưa về 0 và danh sách rỗng.');
+  const handleAutoSyncFromDb = async (mode: 'opening_db' | 'current_snapshot') => {
+    if (lockInfo.isLocked) {
+      onShowToast?.('warning', 'Đã khóa số dư đầu kỳ', `Vui lòng mở khóa số dư đầu kỳ năm ${fiscalYear} trước.`);
+      return;
+    }
+    if (mode === 'current_snapshot') {
+      const ok = window.confirm(
+        `Khởi tạo số dư đầu kỳ Năm ${fiscalYear} từ TOÀN BỘ SỐ DƯ THỰC TẾ HIỆN TẠI (Quỹ, Ngân hàng, Công nợ còn lại KH/NCC, Tồn kho thực tế, TSCĐ, Tạm ứng, Vay)?\n\nSố liệu hiện có trên biểu mẫu Năm ${fiscalYear} sẽ được thay thế.`
+      );
+      if (!ok) return;
+    }
+    setIsSyncingDb(true);
+    try {
+      const res = await fetch('/api/finance/initial-declaration/auto-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: fiscalYear, mode }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await loadDeclaration();
+        notifyFinanceUpdated('initial_declaration', 'update');
+        onShowToast?.('success', 'Đồng bộ thành công', data.message || `Đã cập nhật số dư đầu kỳ năm ${fiscalYear}.`);
+      } else {
+        onShowToast?.('error', 'Đồng bộ thất bại', data.message || 'Không thể đồng bộ dữ liệu.');
+      }
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi kết nối', err.message);
+    } finally {
+      setIsSyncingDb(false);
     }
   };
 
-  // Thao tác ngân hàng
-  const handleAddBankAccount = () => {
-    const newAccount: BankAccountItem = {
-      id: `bank-${Date.now()}`,
-      bankName: '',
-      accountNumber: '',
-      balance: 0,
-    };
-    setBankAccounts([...bankAccounts, newAccount]);
+  const handleToggleOpeningLock = async () => {
+    const nextLocked = !lockInfo.isLocked;
+    if (nextLocked && !isBalanced) {
+      onShowToast?.('warning', 'Chưa cân đối Nợ = Có', 'Vui lòng cân đối Tổng Tài sản = Tổng Nguồn vốn trước khi khóa.');
+      return;
+    }
+    const msg = nextLocked
+      ? `Xác nhận KHÓA số dư đầu kỳ năm ${fiscalYear}? Sau khi khóa, dữ liệu mở sổ sẽ được bảo vệ.`
+      : `Xác nhận MỞ KHÓA số dư đầu kỳ năm ${fiscalYear} để chỉnh sửa?`;
+    if (!window.confirm(msg)) return;
+
+    setIsTogglingLock(true);
+    try {
+      const res = await fetch('/api/finance/compliance/opening-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: fiscalYear, isLocked: nextLocked }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await loadDeclaration();
+        notifyFinanceUpdated('initial_declaration', 'update');
+        onShowToast?.(
+          'success',
+          nextLocked ? 'Đã khóa số dư đầu kỳ' : 'Đã mở khóa số dư đầu kỳ',
+          `Số dư đầu kỳ năm ${fiscalYear} đã được ${nextLocked ? 'khóa sổ an toàn' : 'mở khóa'}.`
+        );
+      } else {
+        onShowToast?.('error', 'Thao tác thất bại', data.message || 'Không thể cập nhật trạng thái khóa.');
+      }
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi kết nối', err.message);
+    } finally {
+      setIsTogglingLock(false);
+    }
   };
 
-  const handleRemoveBankAccount = (id: string) => {
-    setBankAccounts(bankAccounts.filter((b) => b.id !== id));
+  const handleClearAll = async () => {
+    if (lockInfo.isLocked) return;
+    if (!window.confirm(`Xóa sạch toàn bộ số dư đầu kỳ năm ${fiscalYear} về 0?`)) return;
+    resetAllFields();
+    await handleSave({
+      year: fiscalYear,
+      period,
+      confirmClearAll: true,
+      data: {
+        cashAndInvestments: { cashInHand: 0, bankDeposits: 0, bankAccounts: [], shortTermInvestments: 0 },
+        debts: {
+          customerDebts: [],
+          customerReceivablesTotal: 0,
+          prepaymentsToSuppliers: 0,
+          otherShortTermReceivables: 0,
+          supplierDebts: [],
+          supplierPayablesTotal: 0,
+          customerPrepayments: 0,
+        },
+        inventory: { rawMaterials: 0, workInProgress: 0, manufacturedGoods: 0, finishedGoods: 0, inventoryProvision: 0, totalInventory: 0 },
+        fixedAssets: {
+          tangibleOriginal: 0,
+          tangibleDepreciation: 0,
+          tangibleNet: 0,
+          intangibleOriginal: 0,
+          intangibleDepreciation: 0,
+          intangibleNet: 0,
+          constructionInProgress: 0,
+          longTermPrepayments: 0,
+          longTermReceivables: 0,
+        },
+        capitalAndLiabilities: {
+          ownerEquity: 0,
+          developmentFund: 0,
+          retainedEarningsAccumulated: 0,
+          shortTermLoans: 0,
+          longTermLoans: 0,
+          taxPayables: 0,
+          vatDeductible: 0,
+          otherTaxReceivables: 0,
+          employeePayables: 0,
+        },
+        totalAssets: 0,
+        totalResources: 0,
+        isBalanced: true,
+      },
+    });
   };
 
-  const handleUpdateBankAccount = (id: string, field: keyof BankAccountItem, value: any) => {
-    setBankAccounts(
-      bankAccounts.map((b) => (b.id === id ? { ...b, [field]: value } : b))
-    );
+  const handleAutoBalanceInto = (target: '411' | '4211') => {
+    if (lockInfo.isLocked || isBalanced) return;
+    if (target === '411') {
+      setOwnerEquity((prev) => Math.max(0, (prev || 0) + signedDiff));
+      onShowToast?.('info', 'Đã tự động cân đối', `Đã điều chỉnh Vốn CSH (TK 411) thêm ${formatVND(signedDiff)}. Bấm "Lưu khởi tạo" để áp dụng.`);
+    } else {
+      setRetainedEarningsAccumulated((prev) => (prev || 0) + signedDiff);
+      onShowToast?.('info', 'Đã tự động cân đối', `Đã điều chỉnh LNST lũy kế (TK 4211) thêm ${formatVND(signedDiff)}. Bấm "Lưu khởi tạo" để áp dụng.`);
+    }
   };
 
-  // Thao tác công nợ khách hàng
-  const handleAddCustomerDebt = () => {
-    const newItem: CustomerDebtItem = {
+  // Offcanvas CRUD helpers
+  const closeEditor = () => {
+    setEditorKind(null);
+    setEditingBank(null);
+    setEditingCustomer(null);
+    setEditingSupplier(null);
+  };
+
+  const openAddBank = () => {
+    setEditingBank({ id: `bank-${Date.now()}`, bankName: '', accountNumber: '', balance: 0 });
+    setEditorKind('bank');
+  };
+  const openEditBank = (item: BankAccountItem) => {
+    setEditingBank({ ...item });
+    setEditorKind('bank');
+  };
+  const saveBankEditor = () => {
+    if (!editingBank) return;
+    setBankAccounts((prev) => {
+      const exists = prev.some((x) => x.id === editingBank.id);
+      return exists ? prev.map((x) => (x.id === editingBank.id ? editingBank : x)) : [editingBank, ...prev];
+    });
+    closeEditor();
+  };
+
+  const openAddCustomer = () => {
+    setEditingCustomer({
       id: `cust-${Date.now()}`,
       customerName: '',
-      projectName: '',
+      projectName: `Số dư công nợ đầu kỳ ${fiscalYear}`,
       contractValue: 0,
       paidAmount: 0,
       remainingAmount: 0,
+    });
+    setEditorKind('customer');
+  };
+  const openEditCustomer = (item: CustomerDebtItem) => {
+    setEditingCustomer({ ...item });
+    setEditorKind('customer');
+  };
+  const saveCustomerEditor = () => {
+    if (!editingCustomer) return;
+    const normalized = {
+      ...editingCustomer,
+      remainingAmount: Math.max(0, (Number(editingCustomer.contractValue) || 0) - (Number(editingCustomer.paidAmount) || 0)),
     };
-    setCustomerDebts([...customerDebts, newItem]);
+    setCustomerDebts((prev) => {
+      const exists = prev.some((x) => x.id === normalized.id);
+      return exists ? prev.map((x) => (x.id === normalized.id ? normalized : x)) : [normalized, ...prev];
+    });
+    closeEditor();
   };
 
-  const handleRemoveCustomerDebt = (id: string) => {
-    setCustomerDebts(customerDebts.filter((c) => c.id !== id));
+  const openAddSupplier = () => {
+    setEditingSupplier({ id: `supp-${Date.now()}`, supplierName: '', totalAmount: 0, paidAmount: 0, remainingAmount: 0 });
+    setEditorKind('supplier');
   };
-
-  const handleUpdateCustomerDebt = (id: string, field: keyof CustomerDebtItem, value: any) => {
-    setCustomerDebts(
-      customerDebts.map((c) => {
-        if (c.id !== id) return c;
-        const updated = { ...c, [field]: value };
-        if (field === 'contractValue' || field === 'paidAmount') {
-          const cv = field === 'contractValue' ? Number(value) || 0 : c.contractValue;
-          const pa = field === 'paidAmount' ? Number(value) || 0 : c.paidAmount;
-          updated.remainingAmount = Math.max(0, cv - pa);
-        }
-        return updated;
-      })
-    );
+  const openEditSupplier = (item: SupplierDebtItem) => {
+    setEditingSupplier({ ...item });
+    setEditorKind('supplier');
   };
-
-  // Thao tác công nợ nhà cung cấp
-  const handleAddSupplierDebt = () => {
-    const newItem: SupplierDebtItem = {
-      id: `supp-${Date.now()}`,
-      supplierName: '',
-      totalAmount: 0,
-      paidAmount: 0,
-      remainingAmount: 0,
+  const saveSupplierEditor = () => {
+    if (!editingSupplier) return;
+    const normalized = {
+      ...editingSupplier,
+      remainingAmount: Math.max(0, (Number(editingSupplier.totalAmount) || 0) - (Number(editingSupplier.paidAmount) || 0)),
     };
-    setSupplierDebts([...supplierDebts, newItem]);
+    setSupplierDebts((prev) => {
+      const exists = prev.some((x) => x.id === normalized.id);
+      return exists ? prev.map((x) => (x.id === normalized.id ? normalized : x)) : [normalized, ...prev];
+    });
+    closeEditor();
   };
 
-  const handleRemoveSupplierDebt = (id: string) => {
-    setSupplierDebts(supplierDebts.filter((s) => s.id !== id));
-  };
+  // Filtered & paginated lists
+  const qLower = searchQuery.trim().toLowerCase();
 
-  const handleUpdateSupplierDebt = (id: string, field: keyof SupplierDebtItem, value: any) => {
-    setSupplierDebts(
-      supplierDebts.map((s) => {
-        if (s.id !== id) return s;
-        const updated = { ...s, [field]: value };
-        if (field === 'totalAmount' || field === 'paidAmount') {
-          const ta = field === 'totalAmount' ? Number(value) || 0 : s.totalAmount;
-          const pa = field === 'paidAmount' ? Number(value) || 0 : s.paidAmount;
-          updated.remainingAmount = Math.max(0, ta - pa);
-        }
-        return updated;
-      })
-    );
-  };
+  const filteredBanks = useMemo(
+    () =>
+      qLower
+        ? bankAccounts.filter(
+            (b) =>
+              b.bankName.toLowerCase().includes(qLower) || b.accountNumber.toLowerCase().includes(qLower)
+          )
+        : bankAccounts,
+    [bankAccounts, qLower]
+  );
+
+  const filteredCustomerDebts = useMemo(
+    () =>
+      qLower
+        ? customerDebts.filter(
+            (c) =>
+              c.customerName.toLowerCase().includes(qLower) || c.projectName.toLowerCase().includes(qLower)
+          )
+        : customerDebts,
+    [customerDebts, qLower]
+  );
+
+  const filteredSupplierDebts = useMemo(
+    () =>
+      qLower
+        ? supplierDebts.filter((s) => s.supplierName.toLowerCase().includes(qLower))
+        : supplierDebts,
+    [supplierDebts, qLower]
+  );
+
+  const filteredAccounts = useMemo(
+    () =>
+      qLower
+        ? accountBalances.filter(
+            (a) =>
+              a.accountCode.toLowerCase().includes(qLower) || a.accountName.toLowerCase().includes(qLower)
+          )
+        : accountBalances,
+    [accountBalances, qLower]
+  );
+
+  const pagedCustomerDebts = useMemo(
+    () => filteredCustomerDebts.slice((page - 1) * pageSize, page * pageSize),
+    [filteredCustomerDebts, page, pageSize]
+  );
+  const pagedSupplierDebts = useMemo(
+    () => filteredSupplierDebts.slice((page - 1) * pageSize, page * pageSize),
+    [filteredSupplierDebts, page, pageSize]
+  );
+
+  const showSearch =
+    activeTab === 'cash-investments' || activeTab === 'debts' || activeTab === 'account-summary';
+
+  const toolbarMenuItems: TableToolbarMenuItem[] = [
+    {
+      id: 'sync-opening',
+      label: `Đồng bộ lại đầu kỳ gốc (${fiscalYear})`,
+      icon: <CloudDownload size={14} />,
+      onClick: () => handleAutoSyncFromDb('opening_db'),
+      disabled: lockInfo.isLocked || isSyncingDb,
+    },
+    {
+      id: 'balance-411',
+      label: 'Tự cân đối chênh lệch vào TK 411',
+      icon: <Calculator size={14} />,
+      onClick: () => handleAutoBalanceInto('411'),
+      disabled: lockInfo.isLocked || isBalanced,
+    },
+    {
+      id: 'balance-4211',
+      label: 'Tự cân đối chênh lệch vào TK 4211',
+      icon: <Calculator size={14} />,
+      onClick: () => handleAutoBalanceInto('4211'),
+      disabled: lockInfo.isLocked || isBalanced,
+    },
+    {
+      id: 'clear-all',
+      label: 'Xóa sạch số dư năm này về 0',
+      icon: <ArrowCounterclockwise size={14} />,
+      onClick: handleClearAll,
+      danger: true,
+      divider: true,
+      disabled: lockInfo.isLocked || isSaving,
+    },
+  ];
+
+  const tabs: { id: DeclarationTab; label: string; shortLabel: string; icon: React.ReactNode; count?: number }[] = [
+    { id: 'cash-investments', label: '1. Tiền & Ngân hàng', shortLabel: '1. Tiền tệ', icon: <Wallet2 size={14} />, count: bankAccounts.length },
+    { id: 'debts', label: '2. Công nợ đầu kỳ', shortLabel: '2. Công nợ', icon: <CreditCard size={14} />, count: customerDebts.length + supplierDebts.length },
+    { id: 'inventory', label: '3. Hàng tồn kho', shortLabel: '3. Tồn kho', icon: <BoxSeam size={14} /> },
+    { id: 'fixed-assets', label: '4. TSCĐ & Dài hạn', shortLabel: '4. TSCĐ', icon: <Building size={14} /> },
+    { id: 'capital-liabilities', label: '5. Nguồn vốn & Vay', shortLabel: '5. Nguồn vốn', icon: <PiggyBank size={14} /> },
+    { id: 'account-summary', label: '6. Bảng tổng hợp TK', shortLabel: '6. Tổng hợp TK', icon: <TableIcon size={14} />, count: accountBalances.length },
+  ];
+
+  const obSumDr = useMemo(() => accountBalances.reduce((s, r) => s + (r.openingDebit || 0), 0), [accountBalances]);
+  const obSumCr = useMemo(() => accountBalances.reduce((s, r) => s + (r.openingCredit || 0), 0), [accountBalances]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '100%', backgroundColor: 'var(--bg-app)' }}>
-      {/* 1. Header Toolbar */}
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, backgroundColor: 'var(--bg-surface-1)' }}>
+      {/* 1. Thanh KPI Cân đối gọn */}
       <div
-        className="finance-declaration-header"
         style={{
           display: 'flex',
-          justifyContent: 'flex-end',
           alignItems: 'center',
-          padding: '12px 20px',
-          backgroundColor: 'var(--bg-surface-1)',
-          borderBottom: '1px solid var(--border-default)',
+          justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '10px',
+          gap: '12px',
+          padding: '10px 14px',
+          borderBottom: '1px solid var(--border-default)',
+          backgroundColor: 'var(--bg-surface-2)',
         }}
       >
-        <div className="finance-declaration-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {lockInfo.isLocked && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(245, 158, 11, 0.12)',
-                  border: '1px solid rgba(245, 158, 11, 0.4)',
-                  color: '#b45309',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                }}
-              >
-                <LockFill size={12} />
-                Đã khóa số dư đầu kỳ {fiscalYear}
-              </span>
-            )}
-            {rolloverInfo && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
-                  color: '#047857',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                }}
-              >
-                <CheckCircleFill size={12} />
-                Kết chuyển từ Chốt năm {rolloverInfo.fromYear}
-              </span>
-            )}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginLeft: 'auto' }}>
-          <div
-            className="finance-declaration-period-box"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              backgroundColor: 'var(--bg-surface-2)',
-              borderRadius: '6px',
-              border: '1px solid var(--border-default)',
-              fontSize: '0.8125rem',
-            }}
-          >
-            <Calendar3 size={13} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-            <span className="hidden sm:inline" style={{ color: 'var(--text-secondary)' }}>Năm tài chính:</span>
-            <select
-              value={fiscalYear}
-              onChange={(e) => setFiscalYear(Number(e.target.value))}
-              style={{
-                border: 'none',
-                backgroundColor: 'transparent',
-                fontWeight: 600,
-                color: 'var(--text-primary)',
-                fontSize: '0.8125rem',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              {availableYears.map((yr) => (
-                <option key={yr} value={yr}>
-                  Năm {yr} (01/01/{yr})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={loadDeclaration}
-            disabled={isLoading || isSaving}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <ArrowClockwise size={14} className={isLoading ? 'spin' : ''} />
-              <span className="hidden sm:inline">Tải lại</span>
-            </span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            className="!hidden sm:!inline-flex"
-            onClick={handleClearMockData}
-            disabled={isLoading || isSaving || lockInfo.isLocked}
-            style={{ color: '#ef4444', borderColor: '#fca5a5' }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <ArrowCounterclockwise size={14} />
-              <span>Xóa sạch về 0</span>
-            </span>
-          </Button>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => handleSave()}
-            disabled={isLoading || isSaving || lockInfo.isLocked}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <Save size={14} />
-              <span className="hidden sm:inline">{isSaving ? 'Đang lưu...' : 'Lưu dữ liệu khởi tạo'}</span>
-              <span className="sm:hidden">{isSaving ? '...' : 'Lưu'}</span>
-            </span>
-          </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Tổng quan Cân đối Khởi tạo (Header KPI) */}
-      <div className="finance-declaration-kpi-wrap" style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
-        <div className="finance-declaration-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
-          {/* Card Tài sản */}
-          <div
-            style={{
-              padding: '14px 18px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--bg-surface-2)',
-              border: '1px solid var(--border-default)',
-            }}
-          >
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '4px' }}>
-              Tổng Tài sản khởi tạo (Bên Nợ)
+        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+              Tổng Tài sản (Bên Nợ)
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+            <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-primary)', fontVariantNumeric: 'tabular-nums' }}>
               {formatVND(totalAssets)}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Tiền, Phải thu, Tồn kho, TSCĐ, Đầu tư
-            </div>
           </div>
-
-          {/* Card Nguồn vốn */}
-          <div
-            style={{
-              padding: '14px 18px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--bg-surface-2)',
-              border: '1px solid var(--border-default)',
-            }}
-          >
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: '4px' }}>
-              Tổng Nguồn vốn khởi tạo (Bên Có)
+          <div style={{ width: '1px', height: '28px', backgroundColor: 'var(--border-default)' }} />
+          <div>
+            <div style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+              Tổng Nguồn vốn (Bên Có)
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+            <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
               {formatVND(totalResources)}
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Nợ phải trả, Vay nợ, Vốn CSH, Quỹ
-            </div>
           </div>
-
-          {/* Card Cân đối */}
-          <div
-            className="finance-declaration-balance-card"
-            style={{
-              padding: '14px 18px',
-              borderRadius: '8px',
-              backgroundColor: isBalanced ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-              border: `1px solid ${isBalanced ? '#10b981' : '#ef4444'}`,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              {isBalanced ? (
-                <CheckCircleFill size={16} style={{ color: '#10b981' }} />
-              ) : (
-                <ExclamationTriangleFill size={16} style={{ color: '#ef4444' }} />
-              )}
-              <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: isBalanced ? '#047857' : '#b91c1c' }}>
-                {isBalanced ? 'TRẠNG THÁI: ĐÃ CÂN ĐỐI (NỢ = CÓ)' : 'TRẠNG THÁI: CHƯA CÂN ĐỐI'}
-              </span>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: isBalanced ? '#065f46' : '#991b1b' }}>
-              {isBalanced
-                ? 'Tổng Tài sản bằng Tổng Nguồn vốn, sẵn sàng phục vụ Báo cáo tài chính.'
-                : `Lệch: ${formatVND(balanceDiff)} (Cần kiểm tra lại số liệu Nợ / Có)`}
-            </div>
+          <div style={{ width: '1px', height: '28px', backgroundColor: 'var(--border-default)' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {isBalanced ? (
+              <Badge variant="success">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <CheckCircleFill size={12} /> Cân đối Nợ = Có
+                </span>
+              </Badge>
+            ) : (
+              <>
+                <Badge variant="danger">
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <ExclamationTriangleFill size={12} /> Lệch {formatVND(balanceDiff)}
+                  </span>
+                </Badge>
+                {!lockInfo.isLocked && (
+                  <Button variant="secondary" size="sm" onClick={() => handleAutoBalanceInto('4211')}>
+                    Cân đối vào TK 4211
+                  </Button>
+                )}
+              </>
+            )}
+            {lockInfo.isLocked && (
+              <Badge variant="warning">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <LockFill size={11} /> Đã khóa đầu kỳ {fiscalYear}
+                </span>
+              </Badge>
+            )}
+            {rolloverInfo && (
+              <Badge variant="info">Chốt từ năm {rolloverInfo.fromYear}</Badge>
+            )}
+            {!rolloverInfo && dataSourceTag === 'current_snapshot' && (
+              <Badge variant="info">Khởi tạo từ số dư thực tế</Badge>
+            )}
           </div>
         </div>
       </div>
 
-      {/* 3. Navigation Tabs */}
+      {/* 2. Thanh Navigation Tabs chuẩn */}
       <div
-        className="finance-declaration-tabs"
         style={{
           display: 'flex',
-          gap: '4px',
-          padding: '0 20px',
+          gap: '2px',
+          padding: '0 12px',
           borderBottom: '1px solid var(--border-default)',
           backgroundColor: 'var(--bg-surface-1)',
           overflowX: 'auto',
         }}
       >
-        <button
-          onClick={() => setActiveTab('cash-investments')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'cash-investments' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'cash-investments' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'cash-investments' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <Wallet2 size={14} />
-          <span className="hidden sm:inline">1. Tiền và Đầu tư tài chính</span>
-          <span className="sm:hidden">1. Tiền tệ</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('debts')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'debts' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'debts' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'debts' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <CreditCard size={14} />
-          <span className="hidden sm:inline">2. Công nợ chi tiết đầu kỳ</span>
-          <span className="sm:hidden">2. Công nợ</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('inventory')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'inventory' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'inventory' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'inventory' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <BoxSeam size={14} />
-          <span className="hidden sm:inline">3. Hàng tồn kho đầu kỳ</span>
-          <span className="sm:hidden">3. Tồn kho</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('fixed-assets')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'fixed-assets' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'fixed-assets' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'fixed-assets' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <Building size={14} />
-          <span className="hidden sm:inline">4. Tài sản cố định và Dài hạn</span>
-          <span className="sm:hidden">4. TSCĐ</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('capital-liabilities')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'capital-liabilities' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'capital-liabilities' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'capital-liabilities' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <PiggyBank size={14} />
-          <span className="hidden sm:inline">5. Nguồn vốn và Nợ vay</span>
-          <span className="sm:hidden">5. Nguồn vốn</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('account-summary')}
-          style={{
-            padding: '10px 14px',
-            border: 'none',
-            borderBottom: activeTab === 'account-summary' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            backgroundColor: 'transparent',
-            color: activeTab === 'account-summary' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            fontWeight: activeTab === 'account-summary' ? 600 : 500,
-            fontSize: '0.8125rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <TableIcon size={14} />
-          <span className="hidden sm:inline">6. Bảng tổng hợp TK ({accountBalances.length})</span>
-          <span className="sm:hidden">6. Tổng hợp TK</span>
-        </button>
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                padding: '9px 12px',
+                border: 'none',
+                borderBottom: isActive ? '2px solid var(--color-primary)' : '2px solid transparent',
+                backgroundColor: 'transparent',
+                color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
+                fontWeight: isActive ? 600 : 500,
+                fontSize: '0.8125rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {tab.icon}
+              <span className="hidden sm:inline">{tab.label}</span>
+              <span className="sm:hidden">{tab.shortLabel}</span>
+              {typeof tab.count === 'number' && (
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    backgroundColor: isActive ? 'rgba(13, 148, 136, 0.12)' : 'var(--bg-surface-2)',
+                    color: isActive ? 'var(--color-primary)' : 'var(--text-secondary)',
+                    fontWeight: 600,
+                  }}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* 4. Tab Body Content */}
-      <div className="finance-declaration-body" style={{ flex: 1, padding: '20px', overflowY: 'auto' }}>
-        {/* TAB 1: TIỀN VÀ ĐẦU TƯ TÀI CHÍNH */}
-        {activeTab === 'cash-investments' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-                <Wallet2 size={16} style={{ color: 'var(--color-primary)' }} />
-                <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Tiền mặt tại quỹ két (TK 1111 - Mã 111)
+      {/* 3. TableToolbar chuẩn dự án */}
+      <div style={{ padding: '8px', borderBottom: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+        <TableToolbar
+          searchValue={showSearch ? searchQuery : undefined}
+          onSearchChange={showSearch ? setSearchQuery : undefined}
+          searchPlaceholder={
+            activeTab === 'debts'
+              ? 'Tìm tên khách hàng, NCC, dự án...'
+              : activeTab === 'account-summary'
+                ? 'Tìm mã tài khoản, tên TK...'
+                : 'Tìm tên ngân hàng, số tài khoản...'
+          }
+          filters={[
+            {
+              id: 'fiscal-year',
+              value: String(fiscalYear),
+              onChange: (val) => setFiscalYear(Number(val)),
+              minWidth: '175px',
+              leftIcon: <Calendar3 size={13} />,
+              options: availableYears.map((yr) => ({
+                value: String(yr),
+                label: `Năm ${yr} (01/01/${yr})`,
+              })),
+            },
+          ]}
+          onRefresh={loadDeclaration}
+          menuItems={toolbarMenuItems}
+          rightActions={
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleAutoSyncFromDb('current_snapshot')}
+                disabled={isLoading || isSaving || isSyncingDb || lockInfo.isLocked}
+                title={`Lấy toàn bộ số dư thực tế hiện có trong hệ thống làm số dư đầu kỳ Năm ${fiscalYear}`}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <CameraFill size={13} />
+                  <span className="hidden lg:inline">{isSyncingDb ? 'Đang lấy...' : `Lấy số dư hiện tại → ${fiscalYear}`}</span>
+                  <span className="lg:hidden">Số dư hiện tại</span>
                 </span>
-              </div>
-              <div style={{ maxWidth: '480px' }}>
+              </Button>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleToggleOpeningLock}
+                disabled={isLoading || isSaving || isSyncingDb || isTogglingLock}
+                style={lockInfo.isLocked ? { color: '#b45309', borderColor: '#f59e0b' } : undefined}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  {lockInfo.isLocked ? <UnlockFill size={13} /> : <LockFill size={13} />}
+                  <span className="hidden sm:inline">{lockInfo.isLocked ? 'Mở khóa' : 'Khóa đầu kỳ'}</span>
+                </span>
+              </Button>
+
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => handleSave()}
+                disabled={isLoading || isSaving || isSyncingDb || lockInfo.isLocked}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Save size={13} />
+                  <span className="hidden sm:inline">{isSaving ? 'Đang lưu...' : 'Lưu khởi tạo'}</span>
+                  <span className="sm:hidden">Lưu</span>
+                </span>
+              </Button>
+            </div>
+          }
+        />
+      </div>
+
+      {/* 4. Nội dung từng Tab */}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* TAB 1: TIỀN & NGÂN HÀNG */}
+        {activeTab === 'cash-investments' && (
+          <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
+              <div style={{ padding: '14px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
                 <NumberInput
-                  label="Số dư tiền mặt tại quỹ văn phòng (VNĐ)"
+                  label="Tiền mặt tại quỹ két (TK 1111)"
                   value={cashInHand}
-                  onValueChange={(val) => setCashInHand(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setCashInHand(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Số dư tiền mặt tồn quỹ tại thời điểm bắt đầu kỳ kế toán"
+                />
+              </div>
+              <div style={{ padding: '14px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+                <NumberInput
+                  label="Đầu tư tài chính ngắn hạn (TK 128)"
+                  value={shortTermInvestments}
+                  onValueChange={(val) => !lockInfo.isLocked && setShortTermInvestments(val)}
+                  disabled={lockInfo.isLocked}
+                  suffix="đ"
                 />
               </div>
             </div>
 
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Building size={16} style={{ color: 'var(--color-primary)' }} />
-                  <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Tiền gửi ngân hàng (TK 1121 - Mã 112)
+            <div style={{ borderRadius: '8px', border: '1px solid var(--border-default)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderBottom: '1px solid var(--border-default)',
+                  backgroundColor: 'var(--bg-surface-2)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Tiền gửi ngân hàng (TK 1121) — Tổng: <span style={{ color: 'var(--color-primary)' }}>{formatVND(totalBankDeposits)}</span>
+                </div>
+                <Button variant="primary" size="sm" onClick={openAddBank} disabled={lockInfo.isLocked}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <Plus size={15} /> Thêm tài khoản
                   </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-primary)' }}>
-                    Tổng tiền gửi: {formatVND(totalBankDeposits)}
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={handleAddBankAccount}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Plus size={14} /> Thêm tài khoản
-                    </span>
-                  </Button>
-                </div>
+                </Button>
               </div>
-
-              {bankAccounts.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-surface-2)', borderRadius: '6px' }}>
-                  Chưa có tài khoản ngân hàng nào. Bấm "+ Thêm tài khoản" để khai báo.
-                </div>
-              ) : (
-                <div className="table-responsive" style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
-                    <thead>
-                      <tr style={{ backgroundColor: 'var(--bg-surface-2)', borderBottom: '1px solid var(--border-default)' }}>
-                        <th style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--text-secondary)' }}>NGÂN HÀNG / CHI NHÁNH</th>
-                        <th className="hidden sm:table-cell" style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--text-secondary)' }}>SỐ TÀI KHOẢN</th>
-                        <th className="w-[135px] sm:w-[220px]" style={{ padding: '8px 12px', textAlign: 'right', color: 'var(--text-secondary)' }}>SỐ DƯ ĐẦU KỲ (VNĐ)</th>
-                        <th style={{ padding: '8px 6px', textAlign: 'center', width: '36px' }}></th>
+              <FullWidthTable loading={isLoading}>
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-[var(--bg-surface-2)] border-b border-[var(--border-default)] text-left text-xs uppercase text-[var(--text-secondary)]">
+                      <th className="py-2.5 px-3 w-12 text-center">#</th>
+                      <th className="py-2.5 px-3">Ngân hàng / Tên tài khoản</th>
+                      <th className="py-2.5 px-3 w-48">Số tài khoản</th>
+                      <th className="py-2.5 px-3 w-44 text-right">Số dư đầu kỳ</th>
+                      <th className="py-2.5 px-3 w-24 text-center">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBanks.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-[var(--text-secondary)]">
+                          Chưa có tài khoản ngân hàng đầu kỳ.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {bankAccounts.map((acc) => (
-                        <tr key={acc.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                          <td style={{ padding: '8px 12px' }}>
-                            <input
-                              type="text"
-                              value={acc.bankName}
-                              onChange={(e) => handleUpdateBankAccount(acc.id, 'bankName', e.target.value)}
-                              placeholder="Tên ngân hàng - Chi nhánh"
-                              style={{
-                                width: '100%',
-                                padding: '6px 8px',
-                                borderRadius: '4px',
-                                border: '1px solid var(--border-default)',
-                                backgroundColor: 'var(--bg-surface-1)',
-                                color: 'var(--text-primary)',
-                                fontSize: '0.8125rem',
-                              }}
-                            />
-                            <div className="sm:hidden mt-1">
-                              <input
-                                type="text"
-                                value={acc.accountNumber}
-                                onChange={(e) => handleUpdateBankAccount(acc.id, 'accountNumber', e.target.value)}
-                                placeholder="Số tài khoản ngân hàng"
-                                style={{
-                                  width: '100%',
-                                  padding: '4px 8px',
-                                  borderRadius: '4px',
-                                  border: '1px solid var(--border-default)',
-                                  backgroundColor: 'var(--bg-surface-1)',
-                                  color: 'var(--text-secondary)',
-                                  fontSize: '0.75rem',
-                                }}
-                              />
+                    ) : (
+                      filteredBanks.map((b, idx) => (
+                        <tr key={b.id} className="border-b border-[var(--border-default)] hover:bg-[var(--bg-surface-2)]">
+                          <td className="py-2.5 px-3 text-center text-[var(--text-secondary)]">{idx + 1}</td>
+                          <td className="py-2.5 px-3 font-medium text-[var(--text-primary)]">{b.bankName || '—'}</td>
+                          <td className="py-2.5 px-3 font-mono text-xs">{b.accountNumber || '—'}</td>
+                          <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-[var(--color-primary)]">
+                            {formatVND(b.balance)}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <div style={{ display: 'inline-flex', gap: '6px' }}>
+                              <button
+                                onClick={() => openEditBank(b)}
+                                disabled={lockInfo.isLocked}
+                                className="p-1 rounded hover:bg-[var(--bg-surface-2)] text-[var(--text-secondary)] disabled:opacity-40"
+                                title="Sửa"
+                              >
+                                <PencilSquare size={14} />
+                              </button>
+                              <button
+                                onClick={() => setBankAccounts((prev) => prev.filter((x) => x.id !== b.id))}
+                                disabled={lockInfo.isLocked}
+                                className="p-1 rounded hover:bg-red-50 text-red-500 disabled:opacity-40"
+                                title="Xóa"
+                              >
+                                <Trash size={14} />
+                              </button>
                             </div>
                           </td>
-                          <td className="hidden sm:table-cell" style={{ padding: '8px 12px' }}>
-                            <input
-                              type="text"
-                              value={acc.accountNumber}
-                              onChange={(e) => handleUpdateBankAccount(acc.id, 'accountNumber', e.target.value)}
-                              placeholder="Số tài khoản ngân hàng"
-                              style={{
-                                width: '100%',
-                                padding: '6px 8px',
-                                borderRadius: '4px',
-                                border: '1px solid var(--border-default)',
-                                backgroundColor: 'var(--bg-surface-1)',
-                                color: 'var(--text-primary)',
-                                fontSize: '0.8125rem',
-                              }}
-                            />
-                          </td>
-                          <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                            <NumberInput
-                              value={acc.balance}
-                              onValueChange={(val) => handleUpdateBankAccount(acc.id, 'balance', val)}
-                              suffix="đ"
-                            />
-                          </td>
-                          <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                            <button
-                              onClick={() => handleRemoveBankAccount(acc.id)}
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                color: '#ef4444',
-                                cursor: 'pointer',
-                                padding: '4px',
-                              }}
-                              title="Xóa tài khoản"
-                            >
-                              <Trash size={14} />
-                            </button>
-                          </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-                <FileEarmarkText size={16} style={{ color: 'var(--color-primary)' }} />
-                <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Đầu tư tài chính ngắn hạn (TK 128 / Mã 120, 121)
-                </span>
-              </div>
-              <div style={{ maxWidth: '480px' }}>
-                <NumberInput
-                  label="Tiền gửi tiết kiệm có kỳ hạn 3 - 6 tháng (VNĐ)"
-                  value={shortTermInvestments}
-                  onValueChange={(val) => setShortTermInvestments(val)}
-                  suffix="đ"
-                  helperText="Tiền gửi tiết kiệm, chứng chỉ tiền gửi có kỳ hạn dưới 1 năm"
-                />
-              </div>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </FullWidthTable>
             </div>
           </div>
         )}
 
-        {/* TAB 2: CÔNG NỢ CHI TIẾT ĐẦU KỲ */}
+        {/* TAB 2: CÔNG NỢ ĐẦU KỲ (FullWidthTable + Pagination + Offcanvas) */}
         {activeTab === 'debts' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Phải thu khách hàng */}
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <div>
-                  <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Phải thu ngắn hạn khách hàng (TK 131 - Mã 131)
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Chi tiết các khoản nợ phải thu từ khách hàng, chủ đầu tư đầu kỳ
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--color-primary)' }}>
-                    Tổng phải thu: {formatVND(totalCustomerReceivables)}
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={handleAddCustomerDebt}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Plus size={14} /> Thêm khách hàng
-                    </span>
-                  </Button>
-                </div>
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <div
+              style={{
+                padding: '8px 14px',
+                borderBottom: '1px solid var(--border-default)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '8px',
+                backgroundColor: 'var(--bg-surface-2)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Button
+                  variant={debtSubTab === 'receivables' ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => setDebtSubTab('receivables')}
+                >
+                  Phải thu KH — TK 131 ({customerDebts.length} • {formatVND(totalCustomerReceivables)})
+                </Button>
+                <Button
+                  variant={debtSubTab === 'payables' ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => setDebtSubTab('payables')}
+                >
+                  Phải trả NCC — TK 331 ({supplierDebts.length} • {formatVND(totalSupplierPayables)})
+                </Button>
               </div>
-
-              {customerDebts.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-surface-2)', borderRadius: '6px' }}>
-                  Chưa có công nợ khách hàng nào. Bấm "+ Thêm khách hàng" để khai báo số dư đầu kỳ.
-                </div>
-              ) : (
-                <div className="table-responsive" style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
-                    <thead>
-                      <tr style={{ backgroundColor: 'var(--bg-surface-2)', borderBottom: '1px solid var(--border-default)' }}>
-                        <th style={{ padding: '8px 10px', textAlign: 'left', color: 'var(--text-secondary)' }}>KHÁCH HÀNG / DỰ ÁN</th>
-                        <th className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', width: '180px' }}>GIÁ TRỊ HĐ</th>
-                        <th className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', width: '180px' }}>ĐÃ THANH TOÁN</th>
-                        <th className="w-[125px] sm:w-[180px]" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)' }}>CÒN PHẢI THU (VNĐ)</th>
-                        <th style={{ padding: '8px 6px', textAlign: 'center', width: '36px' }}></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {customerDebts.map((item) => (
-                        <tr key={item.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                          <td style={{ padding: '8px 10px' }}>
-                            <input
-                              type="text"
-                              value={item.customerName}
-                              onChange={(e) => handleUpdateCustomerDebt(item.id, 'customerName', e.target.value)}
-                              placeholder="Tên khách hàng / Chủ đầu tư"
-                              style={{
-                                width: '100%',
-                                padding: '4px 8px',
-                                marginBottom: '4px',
-                                borderRadius: '4px',
-                                border: '1px solid var(--border-default)',
-                                backgroundColor: 'var(--bg-surface-1)',
-                                color: 'var(--text-primary)',
-                                fontSize: '0.8125rem',
-                              }}
-                            />
-                            <input
-                              type="text"
-                              value={item.projectName}
-                              onChange={(e) => handleUpdateCustomerDebt(item.id, 'projectName', e.target.value)}
-                              placeholder="Tên dự án / Hợp đồng"
-                              style={{
-                                width: '100%',
-                                padding: '4px 8px',
-                                borderRadius: '4px',
-                                border: '1px solid var(--border-default)',
-                                backgroundColor: 'var(--bg-surface-1)',
-                                color: 'var(--text-secondary)',
-                                fontSize: '0.75rem',
-                              }}
-                            />
-                          </td>
-                          <td className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right' }}>
-                            <NumberInput
-                              value={item.contractValue}
-                              onValueChange={(val) => handleUpdateCustomerDebt(item.id, 'contractValue', val)}
-                              suffix="đ"
-                            />
-                          </td>
-                          <td className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right' }}>
-                            <NumberInput
-                              value={item.paidAmount}
-                              onValueChange={(val) => handleUpdateCustomerDebt(item.id, 'paidAmount', val)}
-                              suffix="đ"
-                            />
-                          </td>
-                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--color-primary)' }}>
-                            {formatVND(item.remainingAmount)}
-                          </td>
-                          <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                            <button
-                              onClick={() => handleRemoveCustomerDebt(item.id)}
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                color: '#ef4444',
-                                cursor: 'pointer',
-                                padding: '4px',
-                              }}
-                              title="Xóa công nợ"
-                            >
-                              <Trash size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={debtSubTab === 'receivables' ? openAddCustomer : openAddSupplier}
+                disabled={lockInfo.isLocked}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Plus size={15} /> {debtSubTab === 'receivables' ? 'Thêm KH nợ đầu kỳ' : 'Thêm NCC nợ đầu kỳ'}
+                </span>
+              </Button>
             </div>
 
-            {/* Phải trả người bán */}
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <div>
-                  <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Phải trả người bán ngắn hạn (TK 331 - Mã 311)
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Chi tiết các khoản nợ phải trả cho nhà cung cấp vật tư, dịch vụ đầu kỳ
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: '#dc2626' }}>
-                    Tổng nợ NCC: {formatVND(totalSupplierPayables)}
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={handleAddSupplierDebt}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Plus size={14} /> Thêm nhà cung cấp
-                    </span>
-                  </Button>
-                </div>
-              </div>
-
-              {supplierDebts.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-surface-2)', borderRadius: '6px' }}>
-                  Chưa có công nợ nhà cung cấp nào. Bấm "+ Thêm nhà cung cấp" để khai báo số dư đầu kỳ.
-                </div>
-              ) : (
-                <div className="table-responsive" style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <FullWidthTable loading={isLoading} style={{ flex: 1 }}>
+                {debtSubTab === 'receivables' ? (
+                  <table className="w-full text-sm border-collapse">
                     <thead>
-                      <tr style={{ backgroundColor: 'var(--bg-surface-2)', borderBottom: '1px solid var(--border-default)' }}>
-                        <th style={{ padding: '8px 10px', textAlign: 'left', color: 'var(--text-secondary)' }}>NHÀ CUNG CẤP VẬT TƯ</th>
-                        <th className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', width: '180px' }}>TỔNG TIỀN MUA</th>
-                        <th className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)', width: '180px' }}>ĐÃ THANH TOÁN</th>
-                        <th className="w-[125px] sm:w-[180px]" style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--text-secondary)' }}>CÒN NỢ NCC (VNĐ)</th>
-                        <th style={{ padding: '8px 6px', textAlign: 'center', width: '36px' }}></th>
+                      <tr className="bg-[var(--bg-surface-2)] border-b border-[var(--border-default)] text-left text-xs uppercase text-[var(--text-secondary)]">
+                        <th className="py-2.5 px-3 w-12 text-center">#</th>
+                        <th className="py-2.5 px-3">Khách hàng / Đại lý</th>
+                        <th className="py-2.5 px-3">Diễn giải / Dự án</th>
+                        <th className="py-2.5 px-3 w-40 text-right">Dư nợ đầu kỳ</th>
+                        <th className="py-2.5 px-3 w-24 text-center">Thao tác</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {supplierDebts.map((item) => (
-                        <tr key={item.id} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                          <td style={{ padding: '8px 10px' }}>
-                            <input
-                              type="text"
-                              value={item.supplierName}
-                              onChange={(e) => handleUpdateSupplierDebt(item.id, 'supplierName', e.target.value)}
-                              placeholder="Tên nhà cung cấp / Đối tác"
-                              style={{
-                                width: '100%',
-                                padding: '6px 8px',
-                                borderRadius: '4px',
-                                border: '1px solid var(--border-default)',
-                                backgroundColor: 'var(--bg-surface-1)',
-                                color: 'var(--text-primary)',
-                                fontSize: '0.8125rem',
-                              }}
-                            />
-                          </td>
-                          <td className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right' }}>
-                            <NumberInput
-                              value={item.totalAmount}
-                              onValueChange={(val) => handleUpdateSupplierDebt(item.id, 'totalAmount', val)}
-                              suffix="đ"
-                            />
-                          </td>
-                          <td className="hidden sm:table-cell" style={{ padding: '8px 10px', textAlign: 'right' }}>
-                            <NumberInput
-                              value={item.paidAmount}
-                              onValueChange={(val) => handleUpdateSupplierDebt(item.id, 'paidAmount', val)}
-                              suffix="đ"
-                            />
-                          </td>
-                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>
-                            {formatVND(item.remainingAmount)}
-                          </td>
-                          <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                            <button
-                              onClick={() => handleRemoveSupplierDebt(item.id)}
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                color: '#ef4444',
-                                cursor: 'pointer',
-                                padding: '4px',
-                              }}
-                              title="Xóa công nợ"
-                            >
-                              <Trash size={14} />
-                            </button>
+                      {pagedCustomerDebts.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-[var(--text-secondary)]">
+                            Không có dữ liệu công nợ phải thu đầu kỳ.
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        pagedCustomerDebts.map((c, idx) => (
+                          <tr key={c.id} className="border-b border-[var(--border-default)] hover:bg-[var(--bg-surface-2)]">
+                            <td className="py-2 px-3 text-center text-[var(--text-secondary)]">
+                              {(page - 1) * pageSize + idx + 1}
+                            </td>
+                            <td className="py-2 px-3 font-medium text-[var(--text-primary)]">{c.customerName}</td>
+                            <td className="py-2 px-3 text-[var(--text-secondary)] text-xs">{c.projectName || '—'}</td>
+                            <td className="py-2 px-3 text-right font-semibold tabular-nums text-[var(--color-primary)]">
+                              {formatVND(c.remainingAmount)}
+                            </td>
+                            <td className="py-2 px-3 text-center">
+                              <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                <button
+                                  onClick={() => openEditCustomer(c)}
+                                  disabled={lockInfo.isLocked}
+                                  className="p-1 rounded hover:bg-[var(--bg-surface-2)] text-[var(--text-secondary)] disabled:opacity-40"
+                                >
+                                  <PencilSquare size={14} />
+                                </button>
+                                <button
+                                  onClick={() => setCustomerDebts((prev) => prev.filter((x) => x.id !== c.id))}
+                                  disabled={lockInfo.isLocked}
+                                  className="p-1 rounded hover:bg-red-50 text-red-500 disabled:opacity-40"
+                                >
+                                  <Trash size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
-                </div>
-              )}
+                ) : (
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--bg-surface-2)] border-b border-[var(--border-default)] text-left text-xs uppercase text-[var(--text-secondary)]">
+                        <th className="py-2.5 px-3 w-12 text-center">#</th>
+                        <th className="py-2.5 px-3">Nhà cung cấp / Đối tác</th>
+                        <th className="py-2.5 px-3 w-44 text-right">Dư nợ phải trả đầu kỳ</th>
+                        <th className="py-2.5 px-3 w-24 text-center">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedSupplierDebts.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-8 text-center text-[var(--text-secondary)]">
+                            Không có dữ liệu công nợ phải trả đầu kỳ.
+                          </td>
+                        </tr>
+                      ) : (
+                        pagedSupplierDebts.map((s, idx) => (
+                          <tr key={s.id} className="border-b border-[var(--border-default)] hover:bg-[var(--bg-surface-2)]">
+                            <td className="py-2 px-3 text-center text-[var(--text-secondary)]">
+                              {(page - 1) * pageSize + idx + 1}
+                            </td>
+                            <td className="py-2 px-3 font-medium text-[var(--text-primary)]">{s.supplierName}</td>
+                            <td className="py-2 px-3 text-right font-semibold tabular-nums text-rose-600">
+                              {formatVND(s.remainingAmount)}
+                            </td>
+                            <td className="py-2 px-3 text-center">
+                              <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                <button
+                                  onClick={() => openEditSupplier(s)}
+                                  disabled={lockInfo.isLocked}
+                                  className="p-1 rounded hover:bg-[var(--bg-surface-2)] text-[var(--text-secondary)] disabled:opacity-40"
+                                >
+                                  <PencilSquare size={14} />
+                                </button>
+                                <button
+                                  onClick={() => setSupplierDebts((prev) => prev.filter((x) => x.id !== s.id))}
+                                  disabled={lockInfo.isLocked}
+                                  className="p-1 rounded hover:bg-red-50 text-red-500 disabled:opacity-40"
+                                >
+                                  <Trash size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </FullWidthTable>
+
+              <div style={{ borderTop: '1px solid var(--border-default)', padding: '6px 12px' }}>
+                <Pagination
+                  currentPage={page}
+                  totalItems={debtSubTab === 'receivables' ? filteredCustomerDebts.length : filteredSupplierDebts.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(sz) => {
+                    setPageSize(sz);
+                    setPage(1);
+                  }}
+                  itemName={debtSubTab === 'receivables' ? 'khách hàng' : 'nhà cung cấp'}
+                />
+              </div>
             </div>
 
             {/* Các khoản công nợ khác */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-              <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-                <NumberInput
-                  label="Trả trước cho người bán ngắn hạn (TK 331 dư Nợ / Mã 132)"
-                  value={prepaymentsToSuppliers}
-                  onValueChange={(val) => setPrepaymentsToSuppliers(val)}
-                  suffix="đ"
-                  helperText="Số tiền đã tạm ứng trước cho nhà cung cấp chưa nhận hàng"
-                />
-              </div>
-
-              <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-                <NumberInput
-                  label="Người mua trả tiền trước ngắn hạn (TK 131 dư Có / Mã 312)"
-                  value={customerPrepayments}
-                  onValueChange={(val) => setCustomerPrepayments(val)}
-                  suffix="đ"
-                  helperText="Tiền khách hàng / chủ đầu tư đặt cọc trước hợp đồng"
-                />
-              </div>
-
-              <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-                <NumberInput
-                  label="Phải thu ngắn hạn khác - Tạm ứng (TK 141 / Mã 136)"
-                  value={otherShortTermReceivables}
-                  onValueChange={(val) => setOtherShortTermReceivables(val)}
-                  suffix="đ"
-                  helperText="Tạm ứng công tác phí, mua hàng nhân viên chưa hoàn ứng"
-                />
-              </div>
+            <div
+              style={{
+                padding: '10px 14px',
+                borderTop: '1px solid var(--border-default)',
+                backgroundColor: 'var(--bg-surface-2)',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '12px',
+              }}
+            >
+              <NumberInput
+                label="Trả trước cho người bán (Dư Nợ TK 331)"
+                value={prepaymentsToSuppliers}
+                onValueChange={(val) => !lockInfo.isLocked && setPrepaymentsToSuppliers(val)}
+                disabled={lockInfo.isLocked}
+                suffix="đ"
+              />
+              <NumberInput
+                label="Phải thu khác & Tạm ứng (TK 138, 141)"
+                value={otherShortTermReceivables}
+                onValueChange={(val) => !lockInfo.isLocked && setOtherShortTermReceivables(val)}
+                disabled={lockInfo.isLocked}
+                suffix="đ"
+              />
+              <NumberInput
+                label="Người mua trả tiền trước (Dư Có TK 131)"
+                value={customerPrepayments}
+                onValueChange={(val) => !lockInfo.isLocked && setCustomerPrepayments(val)}
+                disabled={lockInfo.isLocked}
+                suffix="đ"
+              />
             </div>
           </div>
         )}
 
-        {/* TAB 3: HÀNG TỒN KHO ĐẦU KỲ */}
+        {/* TAB 3: HÀNG TỒN KHO ĐẦU KỲ (1521, 154, 155, 156, 2294) */}
         {activeTab === 'inventory' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '14px' }}>
+            <div
+              style={{
+                padding: '16px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-default)',
+                backgroundColor: 'var(--bg-surface-1)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                 <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Tổng giá trị Hàng tồn kho đầu kỳ (TK 140)
+                  Hàng tồn kho đầu kỳ (Chuẩn TT 99/2025/TT-BTC)
                 </span>
-                <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-primary)' }}>
-                  {formatVND(totalInventory)}
+                <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+                  Tổng tồn kho: {formatVND(totalInventory)}
                 </span>
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                 <NumberInput
-                  label="1. Nguyên vật liệu tồn kho (TK 152 / Mã 141)"
+                  label="Nguyên liệu, vật liệu chính (TK 1521)"
                   value={rawMaterials}
-                  onValueChange={(val) => setRawMaterials(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setRawMaterials(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Gỗ tấm, sơn, phụ kiện kim khí, vật tư phụ tồn kho"
                 />
-
                 <NumberInput
-                  label="2. Chi phí SXKD dở dang xưởng (TK 154 / Mã 141)"
+                  label="Chi phí SXKD dở dang (TK 154)"
                   value={workInProgress}
-                  onValueChange={(val) => setWorkInProgress(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setWorkInProgress(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Sản phẩm đang nằm trên dây chuyền sản xuất dở dang"
                 />
-
                 <NumberInput
-                  label="3. Thành phẩm tồn kho (TK 155 / Mã 141)"
+                  label="Thành phẩm sản xuất (TK 155)"
+                  value={manufacturedGoods}
+                  onValueChange={(val) => !lockInfo.isLocked && setManufacturedGoods(val)}
+                  disabled={lockInfo.isLocked}
+                  suffix="đ"
+                />
+                <NumberInput
+                  label="Hàng hóa thương mại (TK 156)"
                   value={finishedGoods}
-                  onValueChange={(val) => setFinishedGoods(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setFinishedGoods(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Thành phẩm hoàn chỉnh đang lưu kho chờ bàn giao"
                 />
-
                 <NumberInput
-                  label="4. Dự phòng giảm giá hàng tồn kho (TK 2294 / Mã 149 - Ghi âm)"
+                  label="Dự phòng giảm giá HTK (TK 2294 — ghi âm)"
                   value={inventoryProvision}
-                  allowNegative={true}
-                  onValueChange={(val) => setInventoryProvision(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setInventoryProvision(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Trích lập dự phòng vật tư lỗi hỏng hoặc giảm giá"
                 />
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 4: TÀI SẢN CỐ ĐỊNH VÀ DÀI HẠN */}
+        {/* TAB 4: TÀI SẢN CỐ ĐỊNH & DÀI HẠN */}
         {activeTab === 'fixed-assets' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '14px' }}>
-                Tài sản cố định hữu hình và vô hình (Mã 220)
-              </span>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ padding: '16px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '14px' }}>
+                <span style={{ fontSize: '0.9375rem', fontWeight: 700 }}>Tài sản cố định hữu hình & vô hình</span>
+                <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+                  Giá trị còn lại: {formatVND(totalTangibleFixedAssetsNet + totalIntangibleFixedAssetsNet)}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                 <NumberInput
-                  label="Nguyên giá TSCĐ hữu hình (TK 211 / Mã 222)"
+                  label="Nguyên giá TSCĐ hữu hình (TK 211)"
                   value={tangibleOriginal}
-                  onValueChange={(val) => setTangibleOriginal(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setTangibleOriginal(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Nguyên giá nhà xưởng, máy móc thiết bị, phương tiện vận tải"
                 />
-
                 <NumberInput
-                  label="Hao mòn lũy kế TSCĐ hữu hình (TK 2141 / Mã 223 - Ghi âm)"
+                  label="Hao mòn lũy kế TSCĐ hữu hình (TK 2141 — ghi âm)"
                   value={tangibleDepreciation}
-                  allowNegative={true}
-                  onValueChange={(val) => setTangibleDepreciation(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setTangibleDepreciation(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText={`Giá trị còn lại: ${formatVND(totalTangibleFixedAssetsNet)}`}
                 />
-
                 <NumberInput
-                  label="Tài sản cố định vô hình (TK 213 / Mã 227)"
+                  label="Nguyên giá TSCĐ vô hình (TK 213)"
                   value={intangibleOriginal}
-                  onValueChange={(val) => setIntangibleOriginal(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setIntangibleOriginal(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Bản quyền phần mềm quản trị, thương hiệu, bằng sáng chế"
+                />
+                <NumberInput
+                  label="Hao mòn lũy kế TSCĐ vô hình (TK 2143 — ghi âm)"
+                  value={intangibleDepreciation}
+                  onValueChange={(val) => !lockInfo.isLocked && setIntangibleDepreciation(val)}
+                  disabled={lockInfo.isLocked}
+                  suffix="đ"
                 />
               </div>
             </div>
 
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '14px' }}>
-                Tài sản dở dang và Chi phí dài hạn khác (Mã 240, 260, 210)
-              </span>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+            <div style={{ padding: '16px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }}>Tài sản dài hạn khác</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                 <NumberInput
-                  label="Chi phí xây dựng cơ bản dở dang (TK 241 / Mã 242)"
+                  label="Chi phí XDCB dở dang (TK 241)"
                   value={constructionInProgress}
-                  onValueChange={(val) => setConstructionInProgress(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setConstructionInProgress(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Dự án nâng cấp, xây dựng nhà máy hoặc phân xưởng dở dang"
                 />
-
                 <NumberInput
-                  label="Chi phí trả trước dài hạn (TK 242 / Mã 261)"
+                  label="Chi phí trả trước dài hạn (TK 242)"
                   value={longTermPrepayments}
-                  onValueChange={(val) => setLongTermPrepayments(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setLongTermPrepayments(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Chi phí thuê đất phân bổ nhiều năm, CCDC dùng nhiều kỳ"
                 />
-
                 <NumberInput
-                  label="Ký cược, ký quỹ dài hạn (TK 244 / Mã 210)"
+                  label="Phải thu dài hạn khác (TK 138 / 244)"
                   value={longTermReceivables}
-                  onValueChange={(val) => setLongTermReceivables(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setLongTermReceivables(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Ký cược, ký quỹ thuê mặt bằng hoặc bảo lãnh hợp đồng dài hạn"
                 />
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 5: NGUỒN VỐN VÀ NỢ VAY */}
+        {/* TAB 5: NGUỒN VỐN & VAY */}
         {activeTab === 'capital-liabilities' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Vốn chủ sở hữu */}
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '14px' }}>
-                Vốn chủ sở hữu (TK 400 - Căn cứ pháp lý theo ĐKKD và BCTC năm trước)
-              </span>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ padding: '16px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ fontSize: '0.9375rem', fontWeight: 700 }}>Vốn chủ sở hữu & Lợi nhuận chưa phân phối</span>
+                {!isBalanced && !lockInfo.isLocked && (
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <Button variant="secondary" size="sm" onClick={() => handleAutoBalanceInto('411')}>
+                      Cân đối vào TK 411
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => handleAutoBalanceInto('4211')}>
+                      Cân đối vào TK 4211
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                 <NumberInput
-                  label="Vốn đầu tư của chủ sở hữu (TK 411 / Mã 411)"
+                  label="Vốn đầu tư của chủ sở hữu (TK 411)"
                   value={ownerEquity}
-                  onValueChange={(val) => setOwnerEquity(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setOwnerEquity(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Vốn điều lệ thực góp của các thành viên / cổ đông"
                 />
-
                 <NumberInput
-                  label="Quỹ đầu tư phát triển (TK 418 / Mã 418)"
+                  label="Quỹ đầu tư phát triển (TK 414)"
                   value={developmentFund}
-                  onValueChange={(val) => setDevelopmentFund(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setDevelopmentFund(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Trích lập từ lợi nhuận các năm trước chuyển sang"
                 />
-
                 <NumberInput
-                  label="LNST chưa phân phối lũy kế kỳ trước (TK 421a / Mã 421a)"
+                  label="LNST chưa phân phối năm trước (TK 4211)"
                   value={retainedEarningsAccumulated}
-                  onValueChange={(val) => setRetainedEarningsAccumulated(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setRetainedEarningsAccumulated(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Lấy từ Báo cáo tài chính kiểm toán năm trước chuyển sang"
                 />
               </div>
             </div>
 
-            {/* Vay ngân hàng & Nghĩa vụ khác */}
-            <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', padding: '16px' }}>
-              <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: '14px' }}>
-                Vay ngân hàng, Thuế và Phải trả người lao động
-              </span>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+            <div style={{ padding: '16px', borderRadius: '8px', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-surface-1)' }}>
+              <div style={{ fontSize: '0.9375rem', fontWeight: 700, marginBottom: '14px' }}>Vay ngân hàng, Thuế & Phải trả người lao động</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                 <NumberInput
-                  label="Vay ngắn hạn ngân hàng (TK 3411 / Mã 320)"
+                  label="Vay ngắn hạn ngân hàng (TK 3411)"
                   value={shortTermLoans}
-                  onValueChange={(val) => setShortTermLoans(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setShortTermLoans(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Hạn mức tín dụng ngân hàng bổ sung vốn lưu động"
                 />
-
                 <NumberInput
-                  label="Vay trung và dài hạn ngân hàng (TK 3412 / Mã 338)"
+                  label="Vay trung và dài hạn (TK 3412)"
                   value={longTermLoans}
-                  onValueChange={(val) => setLongTermLoans(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setLongTermLoans(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Vay đầu tư máy móc thiết bị và nhà xưởng dài hạn"
                 />
-
                 <NumberInput
-                  label="Thuế và các khoản phải nộp Nhà nước (TK 333 / Mã 313)"
+                  label="Thuế và các khoản phải nộp NN (TK 333)"
                   value={taxPayables}
-                  onValueChange={(val) => setTaxPayables(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setTaxPayables(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Nghĩa vụ thuế GTGT, TNDN, TNCN còn nợ Nhà nước đầu kỳ"
                 />
-
                 <NumberInput
-                  label="Thuế GTGT được khấu trừ đầu kỳ (TK 1331 / Mã 151)"
+                  label="Thuế GTGT được khấu trừ đầu kỳ (TK 1331)"
                   value={vatDeductible}
-                  onValueChange={(val) => setVatDeductible(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setVatDeductible(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Thuế GTGT đầu vào còn được khấu trừ chuyển kỳ"
                 />
-
                 <NumberInput
-                  label="Phải trả người lao động đầu kỳ (TK 334 / Mã 314)"
+                  label="Phải trả người lao động (TK 334)"
                   value={employeePayables}
-                  onValueChange={(val) => setEmployeePayables(val)}
+                  onValueChange={(val) => !lockInfo.isLocked && setEmployeePayables(val)}
+                  disabled={lockInfo.isLocked}
                   suffix="đ"
-                  helperText="Lương và phụ cấp cán bộ nhân viên tháng trước chưa thanh toán"
                 />
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 6: BẢNG TỔNG HỢP SỐ DƯ ĐẦU KỲ THEO TÀI KHOẢN (ĐỒNG BỘ SỔ CÁI) */}
+        {/* TAB 6: BẢNG TỔNG HỢP TK (FullWidthTable) */}
         {activeTab === 'account-summary' && (
-          <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', overflow: 'hidden' }}>
-            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <div>
-                <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Bảng tổng hợp số dư đầu kỳ năm {fiscalYear} đang đồng bộ với Sổ cái (TT 99/2025/TT-BTC)
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Số liệu từ bảng <code>accounting_opening_balances</code> — dùng chung cho Sổ cái, Cân đối tài khoản và Chốt năm.
-                </div>
-              </div>
-              {(() => {
-                const sumDr = accountBalances.reduce((s, r) => s + (r.openingDebit || 0), 0);
-                const sumCr = accountBalances.reduce((s, r) => s + (r.openingCredit || 0), 0);
-                const balanced = Math.abs(sumDr - sumCr) < 1000 && accountBalances.length > 0;
-                return (
-                  <span
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      backgroundColor: balanced ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.1)',
-                      color: balanced ? '#047857' : '#b91c1c',
-                    }}
-                  >
-                    {balanced ? 'Cân đối Nợ = Có' : accountBalances.length === 0 ? 'Chưa có số dư đầu kỳ' : `Lệch ${formatVND(Math.abs(sumDr - sumCr))}`}
-                  </span>
-                );
-              })()}
-            </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <FullWidthTable loading={isLoading} style={{ flex: 1 }}>
+              <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr style={{ backgroundColor: 'var(--bg-surface-2)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
-                    <th style={{ padding: '10px 14px', width: '110px' }}>Mã TK</th>
-                    <th style={{ padding: '10px 14px' }}>Tên tài khoản</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right', width: '200px' }}>Dư Nợ đầu kỳ (VNĐ)</th>
-                    <th style={{ padding: '10px 14px', textAlign: 'right', width: '200px' }}>Dư Có đầu kỳ (VNĐ)</th>
+                  <tr className="bg-[var(--bg-surface-2)] border-b border-[var(--border-default)] text-left text-xs uppercase text-[var(--text-secondary)]">
+                    <th className="py-2.5 px-4 w-28">Mã TK</th>
+                    <th className="py-2.5 px-4">Tên tài khoản (TT 99/2025/TT-BTC)</th>
+                    <th className="py-2.5 px-4 w-48 text-right">Dư Nợ đầu kỳ</th>
+                    <th className="py-2.5 px-4 w-48 text-right">Dư Có đầu kỳ</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {accountBalances.length === 0 ? (
+                  {filteredAccounts.length === 0 ? (
                     <tr>
-                      <td colSpan={4} style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                        Chưa có dữ liệu số dư đầu kỳ cho năm {fiscalYear}. Hãy nhập số liệu ở các tab 1–5 và bấm "Lưu dữ liệu khởi tạo" hoặc thực hiện Chốt năm {fiscalYear - 1}.
+                      <td colSpan={4} className="py-10 text-center text-[var(--text-secondary)]">
+                        Chưa có số dư đầu kỳ cho năm {fiscalYear}. Bấm "Lấy số dư hiện tại → {fiscalYear}" hoặc nhập liệu ở Tab 1–5 rồi bấm "Lưu khởi tạo".
                       </td>
                     </tr>
                   ) : (
                     <>
-                      {accountBalances.map((row) => (
-                        <tr key={row.accountCode} style={{ borderBottom: '1px solid var(--border-default)' }}>
-                          <td style={{ padding: '9px 14px', fontWeight: 700, color: 'var(--color-primary)' }}>{row.accountCode}</td>
-                          <td style={{ padding: '9px 14px', color: 'var(--text-primary)' }}>{row.accountName}</td>
-                          <td style={{ padding: '9px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: row.openingDebit > 0 ? 600 : 400 }}>
+                      {filteredAccounts.map((row) => (
+                        <tr key={row.accountCode} className="border-b border-[var(--border-default)] hover:bg-[var(--bg-surface-2)]">
+                          <td className="py-2.5 px-4 font-bold text-[var(--color-primary)]">{row.accountCode}</td>
+                          <td className="py-2.5 px-4 text-[var(--text-primary)]">{row.accountName}</td>
+                          <td className="py-2.5 px-4 text-right tabular-nums font-medium">
                             {row.openingDebit > 0 ? formatVND(row.openingDebit) : '—'}
                           </td>
-                          <td style={{ padding: '9px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: row.openingCredit > 0 ? 600 : 400 }}>
+                          <td className="py-2.5 px-4 text-right tabular-nums font-medium">
                             {row.openingCredit > 0 ? formatVND(row.openingCredit) : '—'}
                           </td>
                         </tr>
                       ))}
-                      <tr style={{ backgroundColor: 'var(--bg-surface-2)', fontWeight: 700 }}>
-                        <td colSpan={2} style={{ padding: '10px 14px' }}>TỔNG CỘNG ({accountBalances.length} tài khoản)</td>
-                        <td style={{ padding: '10px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-primary)' }}>
-                          {formatVND(accountBalances.reduce((s, r) => s + (r.openingDebit || 0), 0))}
+                      <tr className="bg-[var(--bg-surface-2)] font-bold">
+                        <td colSpan={2} className="py-2.5 px-4">
+                          TỔNG CỘNG ({accountBalances.length} tài khoản)
                         </td>
-                        <td style={{ padding: '10px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-primary)' }}>
-                          {formatVND(accountBalances.reduce((s, r) => s + (r.openingCredit || 0), 0))}
-                        </td>
+                        <td className="py-2.5 px-4 text-right tabular-nums text-[var(--color-primary)]">{formatVND(obSumDr)}</td>
+                        <td className="py-2.5 px-4 text-right tabular-nums text-[var(--color-primary)]">{formatVND(obSumCr)}</td>
                       </tr>
                     </>
                   )}
                 </tbody>
               </table>
-            </div>
+            </FullWidthTable>
           </div>
         )}
       </div>
+
+      {/* OFFCANVAS THÊM / SỬA DÒNG CHI TIẾT (width="400px" chuẩn dự án) */}
+      <Offcanvas
+        isOpen={editorKind !== null}
+        onClose={closeEditor}
+        title={
+          editorKind === 'bank'
+            ? 'Tài khoản ngân hàng đầu kỳ'
+            : editorKind === 'customer'
+              ? 'Công nợ phải thu đầu kỳ (TK 131)'
+              : 'Công nợ phải trả đầu kỳ (TK 331)'
+        }
+        width="400px"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', width: '100%' }}>
+            <Button variant="secondary" size="sm" onClick={closeEditor}>
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={
+                editorKind === 'bank'
+                  ? saveBankEditor
+                  : editorKind === 'customer'
+                    ? saveCustomerEditor
+                    : saveSupplierEditor
+              }
+            >
+              Xác nhận
+            </Button>
+          </div>
+        }
+      >
+        {editorKind === 'bank' && editingBank && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <Input
+              label="Tên ngân hàng"
+              value={editingBank.bankName}
+              onChange={(e) => setEditingBank({ ...editingBank, bankName: e.target.value })}
+              placeholder="VD: Vietcombank, BIDV, Techcombank..."
+            />
+            <Input
+              label="Số tài khoản"
+              value={editingBank.accountNumber}
+              onChange={(e) => setEditingBank({ ...editingBank, accountNumber: e.target.value })}
+              placeholder="VD: 1029384756"
+            />
+            <NumberInput
+              label="Số dư đầu kỳ (VNĐ)"
+              value={editingBank.balance}
+              onValueChange={(val) => setEditingBank({ ...editingBank, balance: val })}
+              suffix="đ"
+            />
+          </div>
+        )}
+
+        {editorKind === 'customer' && editingCustomer && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <Input
+              label="Tên khách hàng / Đại lý"
+              value={editingCustomer.customerName}
+              onChange={(e) => setEditingCustomer({ ...editingCustomer, customerName: e.target.value })}
+              placeholder="Nhập tên khách hàng..."
+            />
+            <Input
+              label="Diễn giải / Dự án"
+              value={editingCustomer.projectName}
+              onChange={(e) => setEditingCustomer({ ...editingCustomer, projectName: e.target.value })}
+              placeholder="Số dư công nợ đầu kỳ..."
+            />
+            <NumberInput
+              label="Dư nợ đầu kỳ (VNĐ)"
+              value={editingCustomer.contractValue}
+              onValueChange={(val) =>
+                setEditingCustomer({
+                  ...editingCustomer,
+                  contractValue: val,
+                  paidAmount: 0,
+                  remainingAmount: val,
+                })
+              }
+              suffix="đ"
+            />
+          </div>
+        )}
+
+        {editorKind === 'supplier' && editingSupplier && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <Input
+              label="Tên nhà cung cấp"
+              value={editingSupplier.supplierName}
+              onChange={(e) => setEditingSupplier({ ...editingSupplier, supplierName: e.target.value })}
+              placeholder="Nhập tên nhà cung cấp..."
+            />
+            <NumberInput
+              label="Dư nợ phải trả đầu kỳ (VNĐ)"
+              value={editingSupplier.totalAmount}
+              onValueChange={(val) =>
+                setEditingSupplier({
+                  ...editingSupplier,
+                  totalAmount: val,
+                  paidAmount: 0,
+                  remainingAmount: val,
+                })
+              }
+              suffix="đ"
+            />
+          </div>
+        )}
+      </Offcanvas>
     </div>
   );
 };

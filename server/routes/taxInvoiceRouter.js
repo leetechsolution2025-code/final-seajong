@@ -507,7 +507,7 @@ router.get('/api/finance/tax/summary', async (req, res) => {
       ),
       dbAll(`SELECT id, code, fullName, departmentName, position, baseSalary, insuranceSalary, mealAllowance, phoneAllowance, isInsuranceEnrolled, dependents, status FROM Employee WHERE status = 'active' ORDER BY fullName ASC`),
       dbAll(`SELECT * FROM tax_pit_dependents WHERE is_active = 1`),
-      dbAll(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances`),
+      dbAll(`SELECT account_code, opening_debit, opening_credit FROM accounting_opening_balances WHERE period LIKE ?`, [`${year}-%`]),
       dbAll(`SELECT id, entry_date FROM accounting_journal_entries WHERE entry_date >= ? AND entry_date <= ?`, [startIso, endIso]),
       dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
       month

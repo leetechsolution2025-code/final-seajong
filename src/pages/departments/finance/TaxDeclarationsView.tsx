@@ -20,11 +20,12 @@ import {
   Button,
   Input,
   Select,
-  PrintPreviewModal,
   YearStepper,
 } from '../../../components/common';
 import { StepPage } from '../../../components/common/StepPage';
 import { NumberInput } from '../../../components/common/NumberInput';
+import { PrintPreview } from '../../../components/common/PrintPreview';
+import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
 import { useToast } from '../../../components/ui/Toast';
 
 const fmtMoney = (n?: number | null) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} đ`;
@@ -86,6 +87,7 @@ export interface TaxDeclarationsViewProps {
 }
 
 export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShowToast }) => {
+  const company = useCompanyInfo();
   const toast = useToast();
   const notifyRef = useRef((_type: 'success' | 'error' | 'warning' | 'info', _title: string, _message: string) => {});
   notifyRef.current = (type, title, message) => {
@@ -1014,104 +1016,249 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
       </Offcanvas>
 
       {showTaxPrint && taxSummary && (
-        <PrintPreviewModal
-          title={`TỜ KHAI THUẾ GTGT (01/GTGT) và TNDN (03/TNDN) — Q${quarter}/${year}`}
-          subtitle="Chuẩn Thông tư 80/2021, Nghị định 181/2025 và nghị định 320/2025"
-          documentId="tax-declaration-print-doc"
-          printOrientation="portrait"
+        <PrintPreview
+          isOpen={showTaxPrint}
           onClose={() => setShowTaxPrint(false)}
-          document={
-            <div className="pdf-content-page p-6 text-slate-900 text-xs">
-              <div className="text-center mb-4">
-                <div className="font-bold text-sm uppercase">CÔNG TY CỔ PHẦN SEAJONG VIỆT NAM</div>
-                <h2 className="text-base font-bold uppercase mt-2">
-                  TỔNG HỢP KÊ KHAI THUẾ QUÝ {quarter}/{year}
-                </h2>
+          hideSidebar={true}
+          documentTitle={`TỜ KHAI THUẾ GTGT (01/GTGT) & TNDN (03/TNDN) — ${month ? `T${month}` : `Q${quarter}`}/${year}`}
+          documentCode={month ? `TK-THUE-${year}${month}` : `TK-THUE-Q${quarter}-${year}`}
+          defaultOrientation="portrait"
+          defaultPaperSize="A4"
+        >
+          <div className="text-slate-900 text-xs" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
+            {/* Quốc hiệu - Tiêu ngữ căn giữa + Khung Mẫu số góc phải chuẩn TT 80/2021/TT-BTC */}
+            <div style={{ position: 'relative', marginBottom: '12px' }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                  CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+                </div>
+                <div style={{ fontSize: '12px', fontWeight: 700, marginTop: '2px' }}>
+                  Độc lập - Tự do - Hạnh phúc
+                </div>
+                <div style={{ width: '120px', height: '1px', backgroundColor: '#0f172a', margin: '3px auto 0' }} />
               </div>
-
-              <h3 className="font-bold text-xs uppercase mb-1.5">I. Tờ khai thuế GTGT (Mẫu 01/GTGT — Tiểu mục 1701)</h3>
-              <table className="w-full border-collapse border border-slate-400 text-[11px] mb-4">
-                <thead>
-                  <tr className="bg-slate-100">
-                    <th className="border border-slate-400 p-1.5 text-center w-16">Mã CT</th>
-                    <th className="border border-slate-400 p-1.5 text-left">Chỉ tiêu</th>
-                    <th className="border border-slate-400 p-1.5 text-right w-36">Số tiền (VNĐ)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[22]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT còn được khấu trừ kỳ trước chuyển sang</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c22)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[23]</td>
-                    <td className="border border-slate-400 p-1.5">Giá trị hàng hóa, dịch vụ mua vào</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c23)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[24]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT hàng hóa, dịch vụ mua vào</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c24)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[25]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT được khấu trừ kỳ này (đã lọc NĐ 181/2025)</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c25)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[34]</td>
-                    <td className="border border-slate-400 p-1.5">Doanh thu hàng hóa, dịch vụ bán ra chịu thuế</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c34)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[35]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT hàng hóa, dịch vụ bán ra</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c35)}</td>
-                  </tr>
-                  <tr className="font-bold bg-slate-50">
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[40]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT phải nộp trong kỳ</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c40)}</td>
-                  </tr>
-                  <tr className="font-bold bg-slate-50">
-                    <td className="border border-slate-400 p-1.5 text-center font-mono">[43]</td>
-                    <td className="border border-slate-400 p-1.5">Thuế GTGT còn được khấu trừ chuyển kỳ sau</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.vat01Gtgt?.c43)}</td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <h3 className="font-bold text-xs uppercase mb-1.5">II. Thuế TNDN tạm tính (Mẫu 03/TNDN — Tiểu mục 1052)</h3>
-              <table className="w-full border-collapse border border-slate-400 text-[11px]">
-                <tbody>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5">Doanh thu tính thuế TNDN</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono w-36">{fmtMoney(taxSummary.citSummary?.revenue)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5">Chi phí được trừ</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.expense)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5">Chi phí không được trừ (hóa đơn TM ≥ 5 triệu)</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.nonDeductibleAmount)}</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-slate-400 p-1.5">Thu nhập tính thuế TNDN</td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.taxableProfit)}</td>
-                  </tr>
-                  <tr className="font-bold bg-slate-50">
-                    <td className="border border-slate-400 p-1.5">
-                      Thuế TNDN tạm tính (thuế suất {taxSummary.citSummary?.recommendedCitRate || 20}%)
-                    </td>
-                    <td className="border border-slate-400 p-1.5 text-right font-mono">{fmtMoney(taxSummary.citSummary?.estimatedCit)}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  border: '1px solid #334155',
+                  padding: '3px 8px',
+                  fontSize: '9.5px',
+                  textAlign: 'center',
+                  lineHeight: 1.35,
+                  maxWidth: '185px',
+                }}
+              >
+                <div style={{ fontWeight: 700 }}>Mẫu số: 01/GTGT & 03/TNDN</div>
+                <div style={{ fontStyle: 'italic' }}>
+                  (Ban hành kèm theo Thông tư số 80/2021/TT-BTC ngày 29/9/2021 của Bộ Tài chính)
+                </div>
+              </div>
             </div>
-          }
-        />
+
+            {/* Tiêu đề Tờ khai chuẩn */}
+            <div style={{ textAlign: 'center', marginTop: '26px', marginBottom: '10px' }}>
+              <h2 style={{ fontSize: '15px', fontWeight: 700, textTransform: 'uppercase', margin: 0 }}>
+                TỜ KHAI TỔNG HỢP THUẾ GIÁ TRỊ GIA TĂNG & THUẾ TNDN TẠM TÍNH
+              </h2>
+              <div style={{ fontSize: '11.5px', fontStyle: 'italic', marginTop: '3px' }}>
+                (Áp dụng theo Thông tư 80/2021/TT-BTC, Nghị định 181/2025/NĐ-CP và Nghị định 320/2025/NĐ-CP)
+              </div>
+              <div style={{ fontSize: '12px', marginTop: '6px' }}>
+                <span style={{ fontWeight: 700 }}>[01] Kỳ tính thuế:</span>{' '}
+                {month ? `Tháng ${month} năm ${year}` : `Quý ${quarter} năm ${year}`}
+              </div>
+              <div style={{ fontSize: '11.5px', marginTop: '3px' }}>
+                <span style={{ fontWeight: 700 }}>[02] Lần đầu:</span> [x] &nbsp;&nbsp;&nbsp;&nbsp;
+                <span style={{ fontWeight: 700 }}>[03] Bổ sung lần thứ:</span> [ &nbsp;&nbsp; ]
+              </div>
+            </div>
+
+            {/* Thông tin Người nộp thuế chuẩn TT 80/2021 */}
+            <div style={{ fontSize: '12px', lineHeight: 1.65, marginBottom: '10px' }}>
+              <div>
+                <span style={{ fontWeight: 700 }}>[04] Tên người nộp thuế:</span>{' '}
+                <span style={{ fontWeight: 700, textTransform: 'uppercase' }}>
+                  {company.company_name || 'CÔNG TY CỔ PHẦN SEAJONG VIỆT NAM'}
+                </span>
+              </div>
+              <div>
+                <span style={{ fontWeight: 700 }}>[05] Mã số thuế:</span>{' '}
+                <span style={{ fontWeight: 700, letterSpacing: '1px' }}>
+                  {company.tax_code || '—'}
+                </span>
+              </div>
+              <div>
+                <span style={{ fontWeight: 700 }}>[06] Địa chỉ:</span>{' '}
+                {company.address || 'Sàn dịch vụ thương mại tầng 1, chung cư CT3, Khu nhà ở Cầu Diễn, Phường Phú Diễn, Thành Phố Hà Nội, Việt Nam'}
+              </div>
+              <div>
+                <span style={{ fontWeight: 700 }}>[07] Điện thoại:</span> {company.phone || '0931339343'}
+                &nbsp;&nbsp;&nbsp;&nbsp;
+                <span style={{ fontWeight: 700 }}>[08] Email:</span> {company.email || 'contact@seajong.com'}
+              </div>
+            </div>
+
+            <div style={{ textAlign: 'right', fontSize: '11px', fontStyle: 'italic', marginBottom: '4px' }}>
+              Đơn vị tính: Đồng Việt Nam (VNĐ)
+            </div>
+
+            <h3 style={{ fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', marginBottom: '6px' }}>
+              I. Tờ khai thuế Giá trị gia tăng (Mẫu 01/GTGT — Tiểu mục 1701)
+            </h3>
+            <table className="w-full border-collapse border border-slate-700 text-[11.5px] mb-4">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-700 p-1.5 text-center w-10">STT</th>
+                  <th className="border border-slate-700 p-1.5 text-left">Chỉ tiêu</th>
+                  <th className="border border-slate-700 p-1.5 text-center w-16">Mã số</th>
+                  <th className="border border-slate-700 p-1.5 text-right w-40">Số tiền (VNĐ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">1</td>
+                  <td className="border border-slate-700 p-1.5">Thuế GTGT còn được khấu trừ kỳ trước chuyển sang</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[22]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c22)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">2</td>
+                  <td className="border border-slate-700 p-1.5">Giá trị hàng hóa, dịch vụ mua vào</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[23]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c23)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">3</td>
+                  <td className="border border-slate-700 p-1.5">Thuế GTGT của hàng hóa, dịch vụ mua vào</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[24]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c24)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">4</td>
+                  <td className="border border-slate-700 p-1.5">Tổng số thuế GTGT được khấu trừ kỳ này (đã lọc NĐ 181/2025)</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[25]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c25)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">5</td>
+                  <td className="border border-slate-700 p-1.5">Tổng doanh thu hàng hóa, dịch vụ bán ra chịu thuế GTGT</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[34]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c34)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">6</td>
+                  <td className="border border-slate-700 p-1.5">Tổng thuế GTGT hàng hóa, dịch vụ bán ra</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[35]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c35)}</td>
+                </tr>
+                <tr className="font-bold">
+                  <td className="border border-slate-700 p-1.5 text-center">7</td>
+                  <td className="border border-slate-700 p-1.5">Thuế GTGT phải nộp trong kỳ</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[40]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c40)}</td>
+                </tr>
+                <tr className="font-bold">
+                  <td className="border border-slate-700 p-1.5 text-center">8</td>
+                  <td className="border border-slate-700 p-1.5">Thuế GTGT còn được khấu trừ chuyển kỳ sau</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[43]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.vat01Gtgt?.c43)}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3 style={{ fontWeight: 700, fontSize: '12px', textTransform: 'uppercase', marginBottom: '6px' }}>
+              II. Thuế Thu nhập doanh nghiệp tạm tính (Mẫu 03/TNDN — Tiểu mục 1052)
+            </h3>
+            <table className="w-full border-collapse border border-slate-700 text-[11.5px] mb-4">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-700 p-1.5 text-center w-10">STT</th>
+                  <th className="border border-slate-700 p-1.5 text-left">Chỉ tiêu</th>
+                  <th className="border border-slate-700 p-1.5 text-center w-16">Mã số</th>
+                  <th className="border border-slate-700 p-1.5 text-right w-40">Số tiền (VNĐ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">1</td>
+                  <td className="border border-slate-700 p-1.5">Doanh thu tính thuế TNDN trong kỳ</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[A1]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.citSummary?.revenue)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">2</td>
+                  <td className="border border-slate-700 p-1.5">Chi phí được trừ khi xác định thu nhập chịu thuế</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[B1]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.citSummary?.expense)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">3</td>
+                  <td className="border border-slate-700 p-1.5">Chi phí không được trừ (hóa đơn tiền mặt ≥ 5 triệu — NĐ 181/2025)</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[B4]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.citSummary?.nonDeductibleAmount)}</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-700 p-1.5 text-center">4</td>
+                  <td className="border border-slate-700 p-1.5">Thu nhập tính thuế TNDN</td>
+                  <td className="border border-slate-700 p-1.5 text-center">[C4]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.citSummary?.taxableProfit)}</td>
+                </tr>
+                <tr className="font-bold">
+                  <td className="border border-slate-700 p-1.5 text-center">5</td>
+                  <td className="border border-slate-700 p-1.5">
+                    Thuế TNDN tạm tính (thuế suất {taxSummary.citSummary?.recommendedCitRate || 20}% — NĐ 320/2025)
+                  </td>
+                  <td className="border border-slate-700 p-1.5 text-center">[D1]</td>
+                  <td className="border border-slate-700 p-1.5 text-right">{fmtMoney(taxSummary.citSummary?.estimatedCit)}</td>
+                </tr>
+                <tr className="font-bold bg-slate-100">
+                  <td colSpan={3} className="border border-slate-700 p-1.5 uppercase">
+                    Tổng nghĩa vụ thuế phải nộp NSNN trong kỳ ([40] + [D1])
+                  </td>
+                  <td className="border border-slate-700 p-1.5 text-right">
+                    {fmtMoney((Number(taxSummary.vat01Gtgt?.c40) || 0) + (Number(taxSummary.citSummary?.estimatedCit) || 0))}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Cam đoan & Chữ ký chuẩn TT 80/2021/TT-BTC */}
+            <div style={{ fontSize: '11.5px', fontStyle: 'italic', marginBottom: '6px' }}>
+              Tôi cam đoan số liệu kê khai trên là đúng sự thật và chịu trách nhiệm trước pháp luật về những số liệu đã kê khai./.
+            </div>
+            <div style={{ textAlign: 'right', fontSize: '11.5px', fontStyle: 'italic', marginBottom: '10px' }}>
+              Hà Nội, ngày {new Date().getDate()} tháng {new Date().getMonth() + 1} năm {new Date().getFullYear()}
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '16px',
+                textAlign: 'center',
+                pageBreakInside: 'avoid',
+                fontSize: '11.5px',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>Người lập biểu</div>
+                <div style={{ fontSize: '10.5px', fontStyle: 'italic' }}>(Ký, ghi rõ họ tên)</div>
+                <div style={{ height: '72px' }} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>Kế toán trưởng</div>
+                <div style={{ fontSize: '10.5px', fontStyle: 'italic' }}>(Ký, ghi rõ họ tên)</div>
+                <div style={{ height: '72px' }} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>Người nộp thuế hoặc đại diện hợp pháp</div>
+                <div style={{ fontSize: '10.5px', fontStyle: 'italic' }}>(Ký, ghi rõ họ tên; chức vụ và đóng dấu)</div>
+                <div style={{ height: '72px' }} />
+              </div>
+            </div>
+          </div>
+        </PrintPreview>
       )}
 
       {/* OFFCANVAS CHI TIẾT THUẾ TNCN NHÂN VIÊN (width="400px") */}
