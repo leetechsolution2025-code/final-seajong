@@ -1,6 +1,6 @@
 /**
  * Financial Report Engine for Seajong Enterprise
- * Chuẩn mực kế toán Thông tư 200/2014/TT-BTC
+ * Chuẩn mực kế toán Thông tư 99/2025/TT-BTC
  * 
  * Tự động tổng hợp dữ liệu từ các bảng:
  * - fixed_assets (Tài sản cố định, nguyên giá, hao mòn)
@@ -1579,7 +1579,7 @@ function buildReportFromData(dbData, period, prevReport = null) {
       isEstimated: !hasRealTax && !hasInitDec,
       estimateNote: hasRealTax
         ? 'Đã đồng bộ tự động từ TK 3331 (Thuế GTGT đầu ra) & Thuế TNCN bảng lương'
-        : (initNote || 'Nghĩa vụ thuế môn bài, thuế GTGT còn nộp')
+        : (initNote || 'Nghĩa vụ thuế GTGT, thuế TNDN và thuế TNCN còn nộp')
     },
     {
       code: '314',

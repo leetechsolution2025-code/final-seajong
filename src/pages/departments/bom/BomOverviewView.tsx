@@ -2300,7 +2300,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
         )}
       >
         {() => (
-          <div style={{ fontFamily: "'Inter', sans-serif", color: '#0f172a', lineHeight: 1.45 }}>
+          <div style={{ fontFamily: "'Roboto Condensed', sans-serif", color: '#0f172a', lineHeight: 1.45 }}>
             {/* Header văn bản quy chuẩn doanh nghiệp (không có đường kẻ ngang dưới phần thông tin) */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: '12px', marginBottom: '24px' }}>
               <div style={{ maxWidth: '58%' }}>

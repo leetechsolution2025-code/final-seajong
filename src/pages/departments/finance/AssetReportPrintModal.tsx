@@ -395,7 +395,7 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
               (V/v: Báo cáo quản lý Vốn bằng tiền và danh mục Tài sản cố định - Cập nhật tính đến {meta.docDate})
             </div>
             <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px' }}>
-              Chuẩn mực kế toán doanh nghiệp Việt Nam theo Thông tư 200/2014/TT-BTC
+              Chuẩn mực kế toán doanh nghiệp Việt Nam theo Thông tư 99/2025/TT-BTC
             </div>
           </div>
 

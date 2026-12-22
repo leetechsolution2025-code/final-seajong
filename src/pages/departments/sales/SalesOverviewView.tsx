@@ -15,6 +15,9 @@ import {
 } from 'react-bootstrap-icons';
 import { EventOffcanvas } from '../../../components/common/EventOffcanvas';
 import { DepartmentActionMenu } from '../../../components/common/DepartmentActionMenu';
+import { PrintPreview } from '../../../components/common/PrintPreview';
+import { PrintCompanyHeader } from '../../../components/common/PrintCompanyHeader';
+import { Select } from '../../../components/common/Select';
 import { calendarEventService, getCurrentSessionUser, getLocalCachedEvents } from '../../../services/calendarEventService';
 import type { PlannerItem } from '../../../components/common/TodoListPlanner';
 import type { UserProfile } from '../../../types';
@@ -187,6 +190,7 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
   const [chartMetric, setChartMetric] = useState<'sales' | 'revenue'>('sales');
   const [lastUpdated, setLastUpdated] = useState<string>(() => new Date().toLocaleTimeString('vi-VN'));
   const [isEventDrawerOpen, setIsEventDrawerOpen] = useState<boolean>(false);
+  const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState<boolean>(false);
   const [activeChartHover, setActiveChartHover] = useState<number | null>(null);
   const [isMobileView, setIsMobileView] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 768 : false
@@ -811,11 +815,11 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
                 },
                 {
                   id: 'print-sales-overview',
-                  icon: <Printer className="text-blue-600 text-[15px] shrink-0" />,
+                  icon: <Printer className="text-cyan-600 text-[15px] shrink-0" />,
                   title: 'In báo cáo tổng quan',
                   description: 'Xuất bản in tổng quan kinh doanh',
                   onClick: () => {
-                    window.print();
+                    setIsPrintPreviewOpen(true);
                   },
                 },
               ]}
@@ -1861,6 +1865,464 @@ export const SalesOverviewView: React.FC<SalesOverviewViewProps> = ({
         defaultView="week"
         user={sessionUser}
       />
+
+      {/* ── 6. XEM TRƯỚC & IN BÁO CÁO TỔNG QUAN KINH DOANH ── */}
+      <PrintPreview
+        isOpen={isPrintPreviewOpen}
+        onClose={() => setIsPrintPreviewOpen(false)}
+        defaultPaperSize="A4"
+        defaultOrientation="portrait"
+        documentTitle="BÁO CÁO TỔNG QUAN KINH DOANH"
+        documentCode={
+          selectedPeriod === 'month'
+            ? `BC-KD-${new Date().getFullYear()}-T${String(selectedMonth).padStart(2, '0')}`
+            : selectedPeriod === 'quarter'
+            ? `BC-KD-${new Date().getFullYear()}-Q${Math.floor(new Date().getMonth() / 3) + 1}`
+            : `BC-KD-${new Date().getFullYear()}-NAM`
+        }
+        department="Phòng Kinh doanh"
+        author={sessionUser.name || 'Phòng Kinh doanh'}
+        sidebarTitle="Chọn kỳ báo cáo"
+        sidebarWidth={280}
+        sidebarContent={() => (
+          <div className="print-sidebar-section" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div>
+              <label
+                className="form-label"
+                style={{
+                  fontSize: '0.8125rem',
+                  fontWeight: 600,
+                  color: 'var(--text-primary)',
+                  marginBottom: '8px',
+                  display: 'block',
+                }}
+              >
+                Kỳ báo cáo
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {[
+                  { value: 'month' as const, label: 'Báo cáo theo tháng' },
+                  { value: 'quarter' as const, label: 'Báo cáo theo quý' },
+                  { value: 'year' as const, label: 'Báo cáo cả năm' },
+                ].map((opt) => (
+                  <label
+                    key={opt.value}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      cursor: 'pointer',
+                      fontSize: '0.84rem',
+                      color: 'var(--text-primary)',
+                      fontWeight: selectedPeriod === opt.value ? 600 : 400,
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="salesOverviewPrintPeriod"
+                      value={opt.value}
+                      checked={selectedPeriod === opt.value}
+                      onChange={() => setSelectedPeriod(opt.value)}
+                      style={{
+                        accentColor: 'var(--color-primary, #0891b2)',
+                        cursor: 'pointer',
+                        width: '15px',
+                        height: '15px',
+                        margin: 0,
+                      }}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {selectedPeriod === 'month' && (
+              <Select
+                label="Tháng báo cáo"
+                value={String(selectedMonth)}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                options={Array.from({ length: 12 }, (_, idx) => ({
+                  value: String(idx + 1),
+                  label: `Tháng ${String(idx + 1).padStart(2, '0')}/${new Date().getFullYear()}`,
+                }))}
+              />
+            )}
+          </div>
+        )}
+      >
+        {() => {
+          const kpiSigned = salesStats?.kpi?.signed;
+          const kpiRevenue = salesStats?.kpi?.revenue;
+          const kpiDealerDev = salesStats?.kpi?.dealerDev;
+          const kpiSupport = salesStats?.kpi?.dealerSupport;
+          const trendRows = salesStats?.trendData?.length ? salesStats.trendData : DEFAULT_TREND_DATA;
+
+          const now = new Date();
+          const dayStr = String(now.getDate()).padStart(2, '0');
+          const monthStr = String(now.getMonth() + 1).padStart(2, '0');
+          const yearStr = now.getFullYear();
+          const activePeriodLabel =
+            selectedPeriod === 'month'
+              ? currentPeriodLabels.month
+              : selectedPeriod === 'quarter'
+              ? currentPeriodLabels.quarter
+              : currentPeriodLabels.year;
+          const reportCode =
+            selectedPeriod === 'month'
+              ? `BC-KD-${yearStr}-T${String(selectedMonth).padStart(2, '0')}`
+              : selectedPeriod === 'quarter'
+              ? `BC-KD-${yearStr}-Q${Math.floor(now.getMonth() / 3) + 1}`
+              : `BC-KD-${yearStr}-NAM`;
+
+          const fmtBil = (v?: number) =>
+            Number(v || 0).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const fmtPct = (v?: number) => `${Number(v || 0).toFixed(1)}%`;
+
+          const signedTotal = kpiSigned?.totalValueBillion ?? 0;
+          const signedSeajong = kpiSigned?.seajongBillion ?? 0;
+          const signedOem = kpiSigned?.oemBillion ?? 0;
+          const signedTarget = kpiSigned?.targetBillion ?? 0;
+          const signedRate = kpiSigned?.achievementRate ?? 0;
+
+          const revTotal = kpiRevenue?.totalValueBillion ?? 0;
+          const revSeajong = kpiRevenue?.seajongBillion ?? 0;
+          const revOem = kpiRevenue?.oemBillion ?? 0;
+          const revTarget = kpiRevenue?.targetBillion ?? 0;
+          const revRate = kpiRevenue?.achievementRate ?? 0;
+
+          const devCount = kpiDealerDev?.developedCount ?? 0;
+          const devTarget = kpiDealerDev?.targetNewDealers ?? 0;
+          const devRate = kpiDealerDev?.achievementRate ?? 0;
+
+          const supTotal = kpiSupport?.totalCount ?? 0;
+          const supSla = kpiSupport?.slaRate ?? 0;
+
+          const sumSigned6m = trendRows.reduce((s, r) => s + (r.signed || 0), 0);
+          const sumSignedSj6m = trendRows.reduce((s, r) => s + (r.signedSeajong || 0), 0);
+          const sumSignedOem6m = trendRows.reduce((s, r) => s + (r.signedOem || 0), 0);
+          const sumTarget6m = trendRows.reduce((s, r) => s + (r.targetSales ?? r.target ?? 0), 0);
+          const sumRev6m = trendRows.reduce((s, r) => s + (r.revenue || 0), 0);
+          const rate6m = sumTarget6m > 0 ? (sumSigned6m / sumTarget6m) * 100 : 0;
+
+          const evalBadge = (rate: number) =>
+            rate >= 100
+              ? { text: 'Đạt chỉ tiêu', color: '#047857', bg: '#ecfdf5' }
+              : rate >= 80
+              ? { text: 'Gần đạt', color: '#b45309', bg: '#fffbeb' }
+              : { text: 'Cần thúc đẩy', color: '#be123c', bg: '#fff1f2' };
+
+          const thStyle: React.CSSProperties = {
+            border: '1px solid #cbd5e1',
+            padding: '6px 8px',
+            backgroundColor: '#f1f5f9',
+            fontWeight: 700,
+            color: '#0f172a',
+          };
+          const tdStyle: React.CSSProperties = {
+            border: '1px solid #cbd5e1',
+            padding: '6px 8px',
+            color: '#1e293b',
+          };
+
+          return (
+            <div style={{ fontFamily: "'Roboto Condensed', sans-serif", color: '#0f172a', lineHeight: 1.45 }}>
+              <PrintCompanyHeader showNationalMotto={true} />
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '0.75rem',
+                  color: '#475569',
+                  marginTop: '8px',
+                  marginBottom: '12px',
+                }}
+              >
+                <span>
+                  Số: <strong>{reportCode}</strong>
+                </span>
+                <span style={{ fontStyle: 'italic' }}>
+                  Hà Nội, ngày {dayStr} tháng {monthStr} năm {yearStr}
+                </span>
+              </div>
+
+              {/* Tiêu đề chính */}
+              <div style={{ textAlign: 'center', margin: '10px 0 18px 0' }}>
+                <h1
+                  style={{
+                    fontSize: '1.35rem',
+                    fontWeight: 900,
+                    textTransform: 'uppercase',
+                    color: '#0f172a',
+                    margin: '0 0 4px 0',
+                    letterSpacing: '0.02em',
+                  }}
+                >
+                  BÁO CÁO TỔNG QUAN KINH DOANH
+                </h1>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0891b2', marginBottom: '2px' }}>
+                  Kỳ báo cáo: {activePeriodLabel}
+                </div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                  Đơn vị lập: Phòng Kinh doanh • Thời điểm tổng hợp: {lastUpdated}
+                </div>
+              </div>
+
+              {/* I. CHỈ TIÊU KINH DOANH THEN CHỐT */}
+              <div style={{ marginBottom: '16px' }}>
+                <h3
+                  style={{
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    color: '#0f172a',
+                    borderLeft: '3px solid #0891b2',
+                    paddingLeft: '8px',
+                    margin: '0 0 8px 0',
+                  }}
+                >
+                  I. Kết quả thực hiện chỉ tiêu kinh doanh then chốt (KPI)
+                </h3>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thStyle, width: '36px', textAlign: 'center' }}>STT</th>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>Chỉ tiêu kinh doanh</th>
+                      <th style={{ ...thStyle, width: '74px', textAlign: 'center' }}>ĐVT</th>
+                      <th style={{ ...thStyle, width: '88px', textAlign: 'right' }}>Kế hoạch</th>
+                      <th style={{ ...thStyle, width: '88px', textAlign: 'right' }}>Thực hiện</th>
+                      <th style={{ ...thStyle, width: '74px', textAlign: 'right' }}>Tỷ lệ đạt</th>
+                      <th style={{ ...thStyle, width: '96px', textAlign: 'center' }}>Đánh giá</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      {
+                        stt: 1,
+                        name: `Tổng doanh số ký mới (Seajong: ${fmtBil(signedSeajong)} tỷ • OEM: ${fmtBil(signedOem)} tỷ)`,
+                        unit: 'tỷ đồng',
+                        plan: fmtBil(signedTarget),
+                        actual: fmtBil(signedTotal),
+                        rate: signedRate,
+                      },
+                      {
+                        stt: 2,
+                        name: `Tổng doanh thu thực thu (Seajong: ${fmtBil(revSeajong)} tỷ • OEM: ${fmtBil(revOem)} tỷ)`,
+                        unit: 'tỷ đồng',
+                        plan: fmtBil(revTarget),
+                        actual: fmtBil(revTotal),
+                        rate: revRate,
+                      },
+                      {
+                        stt: 3,
+                        name: `Phát triển hệ thống đại lý mới (Tiềm năng: ${kpiDealerDev?.leadsCount ?? 0} • Đang chăm sóc: ${kpiDealerDev?.inCareCount ?? 0})`,
+                        unit: 'đại lý',
+                        plan: String(devTarget),
+                        actual: String(devCount),
+                        rate: devRate,
+                      },
+                      {
+                        stt: 4,
+                        name: `Hỗ trợ đại lý & tiếp nhận SLA (Đang xử lý: ${kpiSupport?.inProgressCount ?? 0} • Chờ tiếp nhận: ${kpiSupport?.waitingCount ?? 0})`,
+                        unit: 'yêu cầu',
+                        plan: '100% SLA',
+                        actual: String(supTotal),
+                        rate: supTotal === 0 ? 100 : supSla,
+                      },
+                    ].map((row) => {
+                      const badge = evalBadge(row.rate);
+                      return (
+                        <tr key={row.stt}>
+                          <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 600 }}>{row.stt}</td>
+                          <td style={{ ...tdStyle, fontWeight: 600 }}>{row.name}</td>
+                          <td style={{ ...tdStyle, textAlign: 'center', color: '#475569' }}>{row.unit}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right' }}>{row.plan}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: '#0891b2' }}>
+                            {row.actual}
+                          </td>
+                          <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtPct(row.rate)}</td>
+                          <td style={{ ...tdStyle, textAlign: 'center' }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                color: badge.color,
+                                backgroundColor: badge.bg,
+                              }}
+                            >
+                              {badge.text}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* II. CƠ CẤU THEO KÊNH BÁN HÀNG */}
+              <div style={{ marginBottom: '16px' }}>
+                <h3
+                  style={{
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    color: '#0f172a',
+                    borderLeft: '3px solid #0891b2',
+                    paddingLeft: '8px',
+                    margin: '0 0 8px 0',
+                  }}
+                >
+                  II. Cơ cấu doanh số và doanh thu theo kênh ({activePeriodLabel})
+                </h3>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>Kênh kinh doanh</th>
+                      <th style={{ ...thStyle, width: '115px', textAlign: 'right' }}>Doanh số (tỷ đ)</th>
+                      <th style={{ ...thStyle, width: '90px', textAlign: 'right' }}>Tỷ trọng DS</th>
+                      <th style={{ ...thStyle, width: '115px', textAlign: 'right' }}>Doanh thu (tỷ đ)</th>
+                      <th style={{ ...thStyle, width: '90px', textAlign: 'right' }}>Tỷ trọng DT</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td style={{ ...tdStyle, fontWeight: 600 }}>Kênh thương hiệu Seajong</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(signedSeajong)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        {signedTotal > 0 ? fmtPct((signedSeajong / signedTotal) * 100) : '0.0%'}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(revSeajong)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        {revTotal > 0 ? fmtPct((revSeajong / revTotal) * 100) : '0.0%'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ ...tdStyle, fontWeight: 600 }}>Kênh gia công OEM</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(signedOem)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        {signedTotal > 0 ? fmtPct((signedOem / signedTotal) * 100) : '0.0%'}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(revOem)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        {revTotal > 0 ? fmtPct((revOem / revTotal) * 100) : '0.0%'}
+                      </td>
+                    </tr>
+                    <tr style={{ backgroundColor: '#f8fafc' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>Tổng cộng</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: '#0891b2' }}>
+                        {fmtBil(signedTotal)}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>100.0%</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: '#047857' }}>
+                        {fmtBil(revTotal)}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>100.0%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* III. DIỄN BIẾN 6 THÁNG GẦN NHẤT */}
+              <div style={{ marginBottom: '20px' }}>
+                <h3
+                  style={{
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    color: '#0f172a',
+                    borderLeft: '3px solid #0891b2',
+                    paddingLeft: '8px',
+                    margin: '0 0 8px 0',
+                  }}
+                >
+                  III. Diễn biến doanh số và doanh thu 6 tháng gần nhất (ĐVT: tỷ đồng)
+                </h3>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thStyle, textAlign: 'left' }}>Kỳ tháng</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>DS Seajong</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>DS OEM</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>Tổng DS</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>Mục tiêu DS</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>Doanh thu</th>
+                      <th style={{ ...thStyle, textAlign: 'right' }}>Tỷ lệ đạt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trendRows.map((item, idx) => {
+                      const tTarget = item.targetSales ?? item.target ?? 0;
+                      const tRate = tTarget > 0 ? ((item.signed || 0) / tTarget) * 100 : item.rate || 0;
+                      return (
+                        <tr key={item.ym || item.month || idx}>
+                          <td style={{ ...tdStyle, fontWeight: 600 }}>{item.monthFull || item.month}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtBil(item.signedSeajong)}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right' }}>{fmtBil(item.signedOem)}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: '#0891b2' }}>
+                            {fmtBil(item.signed)}
+                          </td>
+                          <td style={{ ...tdStyle, textAlign: 'right', color: '#475569' }}>{fmtBil(tTarget)}</td>
+                          <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, color: '#047857' }}>
+                            {fmtBil(item.revenue)}
+                          </td>
+                          <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 600 }}>{fmtPct(tRate)}</td>
+                        </tr>
+                      );
+                    })}
+                    <tr style={{ backgroundColor: '#f8fafc' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>Lũy kế 6 tháng</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(sumSignedSj6m)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(sumSignedOem6m)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: '#0891b2' }}>
+                        {fmtBil(sumSigned6m)}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700 }}>{fmtBil(sumTarget6m)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: '#047857' }}>
+                        {fmtBil(sumRev6m)}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800 }}>{fmtPct(rate6m)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* CHỮ KÝ XÁC NHẬN */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '24px',
+                  marginTop: '24px',
+                  textAlign: 'center',
+                  fontSize: '0.8rem',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>Người lập báo cáo</div>
+                  <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b' }}>
+                    (Ký và ghi rõ họ tên)
+                  </div>
+                  <div style={{ height: '56px' }} />
+                  <div style={{ fontWeight: 700 }}>{sessionUser.name || 'Phòng Kinh doanh'}</div>
+                </div>
+                <div>
+                  <div style={{ fontWeight: 700, textTransform: 'uppercase' }}>Ban Giám đốc duyệt</div>
+                  <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b' }}>
+                    (Ký, đóng dấu và ghi rõ họ tên)
+                  </div>
+                  <div style={{ height: '56px' }} />
+                  <div style={{ fontWeight: 700 }}>Tổng Giám đốc</div>
+                </div>
+              </div>
+            </div>
+          );
+        }}
+      </PrintPreview>
     </div>
   );
 };

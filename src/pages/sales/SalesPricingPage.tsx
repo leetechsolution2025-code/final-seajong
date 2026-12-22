@@ -1460,7 +1460,7 @@ export const SalesPricingPage: React.FC = () => {
                           </div>
                           <span
                             className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                              isOpen ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+                              isOpen ? 'bg-cyan-600 text-white' : 'bg-cyan-50 text-cyan-600'
                             }`}
                           >
                             {item.order || idx + 1}
@@ -1771,7 +1771,7 @@ export const SalesPricingPage: React.FC = () => {
                                 onClick={() => setCurrentImageIdx(i)}
                                 className={`w-2 h-2 rounded-full cursor-pointer transition-all ${
                                   i === currentImageIdx
-                                    ? 'bg-blue-600 scale-110'
+                                    ? 'bg-cyan-600 scale-110'
                                     : 'bg-slate-400/60'
                                 }`}
                               />

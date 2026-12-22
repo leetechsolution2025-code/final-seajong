@@ -496,7 +496,7 @@ export const SalaryAdjustmentsPage: React.FC = () => {
                   variant="primary"
                   size="sm"
                   onClick={() => setIsProposalOpen(true)}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-xs"
                 >
                   <FileEarmarkText size={14} className="mr-1.5" />
                   Trình phê duyệt ({selectedIds.length})
@@ -1046,7 +1046,7 @@ const ProposalSupportOffcanvas: React.FC<ProposalProps> = ({
         onClick={onSubmit}
         isLoading={loading}
         disabled={selectedItems.length === 0}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white"
+        className="bg-cyan-600 hover:bg-cyan-700 text-white"
       >
         Xác nhận và trình phê duyệt
       </Button>

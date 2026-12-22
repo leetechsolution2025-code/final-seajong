@@ -556,6 +556,84 @@ const DEPT_SIDEBAR_CONFIGS: Record<string, { deptName: string; sections: NavSect
   },
 };
 
+const DEPT_CODE_ALIASES: Record<string, string> = {
+  'dai-ly': 'dealer',
+  'khach-hang': 'customer',
+  kho: 'logistics',
+  'kho-hang': 'logistics',
+  warehouse: 'logistics',
+  kd: 'sales',
+  'kinh-doanh': 'sales',
+  'tai-chinh': 'finance',
+  'ke-toan': 'finance',
+  'san-xuat': 'production',
+  sx: 'production',
+  purchasing: 'purchase',
+  'mua-hang': 'purchase',
+  qc: 'qa',
+  'dam-bao-chat-luong': 'qa',
+  quality: 'qa',
+  'nhan-su': 'hr',
+  admin: 'hr',
+};
+
+/**
+ * Tra cứu tên phòng ban / bộ phận và đúng tên chức năng đang chọn trên Sidebar.
+ * Dùng làm nguồn chuẩn duy nhất cho PageHeader (PageTitle) trên toàn hệ thống.
+ */
+export function getActiveSidebarMeta(
+  activeDeptCode: string,
+  activeMenuKey: string
+): { deptName: string; menuLabel: string | null } {
+  const normalizedDept = (activeDeptCode || 'board').toLowerCase().trim();
+  const canonicalDept = DEPT_CODE_ALIASES[normalizedDept] || normalizedDept;
+  const config = DEPT_SIDEBAR_CONFIGS[canonicalDept] || DEPT_SIDEBAR_CONFIGS.board;
+  const deptName = config.deptName;
+
+  if (!activeMenuKey || activeMenuKey === 'overview') {
+    return { deptName, menuLabel: 'Tổng quan' };
+  }
+  if (activeMenuKey === 'my_tasks') {
+    return { deptName, menuLabel: 'Danh sách công việc' };
+  }
+  if (activeMenuKey === 'my_attendance') {
+    return { deptName, menuLabel: 'Chấm công' };
+  }
+  if (activeMenuKey === 'my_requests') {
+    return { deptName, menuLabel: 'Yêu cầu cá nhân' };
+  }
+  if (activeMenuKey === 'recruitment_req') {
+    return { deptName, menuLabel: 'Yêu cầu' };
+  }
+
+  for (const sec of config.sections) {
+    if (sec.flat && sec.id === activeMenuKey) {
+      return { deptName, menuLabel: sec.label };
+    }
+    if (sec.items) {
+      const matched = sec.items.find((item) => item.id === activeMenuKey);
+      if (matched) {
+        return { deptName, menuLabel: matched.name };
+      }
+    }
+  }
+
+  if (activeMenuKey === 'documents') {
+    return { deptName, menuLabel: 'Thư viện tài liệu' };
+  }
+  if (activeMenuKey === 'meetings' || activeMenuKey === 'notebook' || activeMenuKey === 'journal') {
+    return { deptName, menuLabel: 'Nội dung cuộc họp' };
+  }
+  if (activeMenuKey === 'approvals') {
+    return { deptName, menuLabel: 'Duyệt yêu cầu' };
+  }
+  if (activeMenuKey === 'inventory') {
+    return { deptName, menuLabel: 'Kho hàng' };
+  }
+
+  return { deptName, menuLabel: null };
+}
+
 export const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
   const { activeDeptCode, activeMenuKey, setActiveMenuKey } = useDepartment();
   const { user } = useAuth();

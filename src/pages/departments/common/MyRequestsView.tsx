@@ -1452,7 +1452,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                   type="checkbox"
                   checked={pagedList.length > 0 && pagedList.every((item) => selectedIds.includes(item.id))}
                   onChange={toggleSelectAll}
-                  style={{ cursor: 'pointer', width: '16px', height: '16px', accentColor: 'var(--primary-color, #2563eb)' }}
+                  style={{ cursor: 'pointer', width: '16px', height: '16px', accentColor: 'var(--primary-color, #0891b2)' }}
                   title="Chọn tất cả trên trang này"
                 />
               </th>
@@ -1527,7 +1527,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleSelectRow(item.id)}
-                        style={{ cursor: 'pointer', width: '16px', height: '16px', accentColor: 'var(--primary-color, #2563eb)' }}
+                        style={{ cursor: 'pointer', width: '16px', height: '16px', accentColor: 'var(--primary-color, #0891b2)' }}
                       />
                     </td>
                     <td className="!px-2.5 md:!px-[14px] !py-2.5 md:!py-3" style={{ maxWidth: 0 }}>
@@ -1672,9 +1672,9 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
         }}
         icon={
           editingRequest ? (
-            <PencilSquare size={22} style={{ color: 'var(--brand-600, #2563eb)' }} />
+            <PencilSquare size={22} style={{ color: 'var(--brand-600, #0891b2)' }} />
           ) : (
-            <FileEarmarkPlus size={22} style={{ color: 'var(--brand-600, #2563eb)' }} />
+            <FileEarmarkPlus size={22} style={{ color: 'var(--brand-600, #0891b2)' }} />
           )
         }
         title={editingRequest ? `Chỉnh sửa yêu cầu ${editingRequest.code}` : 'Tạo yêu cầu cá nhân mới'}
@@ -2133,7 +2133,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
                         style={{
                           width: '15px',
                           height: '15px',
-                          accentColor: '#2563eb',
+                          accentColor: '#0891b2',
                           cursor: 'pointer',
                         }}
                       />

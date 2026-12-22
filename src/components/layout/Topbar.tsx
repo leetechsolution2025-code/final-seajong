@@ -545,7 +545,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                               setSalesPickerOpen(false);
                               setMsgOpen(true);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border-0 shadow-2xs"
+                            className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer border-0 shadow-2xs"
                             title={`Chat trực tiếp với ${staff.name}`}
                           >
                             <i className="bi bi-chat-dots-fill text-[11px]" />
@@ -564,7 +564,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                           setSalesPickerOpen(false);
                           setMsgOpen(true);
                         }}
-                        className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0 shadow-xs"
+                        className="w-full py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border-0 shadow-xs"
                       >
                         <i className="bi bi-chat-dots-fill text-xs" />
                         <span>Chat ngay với {selectedSalesStaff.name}</span>
@@ -591,7 +591,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                 }}
                 className={`w-[38px] h-[38px] flex items-center justify-center rounded-xl transition-all cursor-pointer border-0 ${
                   switcherOpen 
-                    ? 'bg-indigo-50 text-indigo-600' 
+                    ? 'bg-cyan-50 text-cyan-600' 
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-transparent'
                 }`}
                 title="Quản lý trực tiếp (Chuyển bộ phận)"
@@ -609,7 +609,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                     </h4>
                     <p className="text-[11px] text-slate-400 truncate">Chuyển nhanh sang các bộ phận được cấp quyền</p>
                   </div>
-                  <span className="shrink-0 whitespace-nowrap text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-mono font-semibold bg-cyan-50 text-cyan-700 px-2.5 py-0.5 rounded-full border border-cyan-200">
                     EOS Master
                   </span>
                 </div>
@@ -637,14 +637,14 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                           !hasAccess
                             ? 'border-slate-100 bg-slate-50/70 text-slate-400 opacity-55 cursor-not-allowed'
                             : isSelected
-                            ? 'border-indigo-500 bg-indigo-50/70 text-indigo-700 font-bold cursor-pointer'
-                            : 'border-slate-100 hover:border-indigo-200 hover:bg-indigo-50/40 text-slate-800 bg-transparent cursor-pointer'
+                            ? 'border-cyan-500 bg-cyan-50/70 text-cyan-700 font-bold cursor-pointer'
+                            : 'border-slate-100 hover:border-cyan-200 hover:bg-cyan-50/40 text-slate-800 bg-transparent cursor-pointer'
                         }`}
                       >
                         <div className="flex items-center gap-1">
                           <span
                             className={`text-[10px] font-mono font-bold uppercase ${
-                              isSelected ? 'text-indigo-600' : 'text-slate-400'
+                              isSelected ? 'text-cyan-600' : 'text-slate-400'
                             }`}
                           >
                             {dept.code}
@@ -733,8 +733,8 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
             <i className="bi bi-chat-dots text-[17px]" />
             {unreadMsgCount > 0 && (
               <span className="absolute top-2 right-2 flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-500 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-indigo-600 ring-2 ring-white"></span>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-500 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-600 ring-2 ring-white"></span>
               </span>
             )}
           </button>
@@ -754,7 +754,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
               className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-xl hover:bg-slate-100 transition-all cursor-pointer border-0 bg-transparent"
             >
               {/* Avatar circle (36px soft purple/lavender circle with dark indigo letters LV) */}
-              <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center font-sans shrink-0">
+              <div className="w-9 h-9 rounded-full bg-cyan-100 text-cyan-700 font-bold text-xs flex items-center justify-center font-sans shrink-0">
                 {userInitials}
               </div>
 
@@ -816,11 +816,11 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                           setActiveDeptCode('dealer');
                           setUserMenuOpen(false);
                         }}
-                        className="w-full mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] hover:bg-indigo-50/60 p-1.5 rounded-lg transition-colors text-left border-0 bg-transparent cursor-pointer group"
+                        className="w-full mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] hover:bg-cyan-50/60 p-1.5 rounded-lg transition-colors text-left border-0 bg-transparent cursor-pointer group"
                         title="Bấm để chuyển về Cổng thông tin Đại lý và Nhà phân phối"
                       >
                         <span className="font-medium text-slate-600">Kênh đối tác:</span>
-                        <span className="font-bold text-indigo-600 group-hover:underline flex items-center gap-1">
+                        <span className="font-bold text-cyan-600 group-hover:underline flex items-center gap-1">
                           Đại lý &amp; Nhà phân phối
                           <i className="bi bi-box-arrow-in-right text-xs" />
                         </span>
@@ -844,11 +844,11 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                           navigateToUserDept();
                           setUserMenuOpen(false);
                         }}
-                        className="w-full mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] hover:bg-indigo-50/60 p-1.5 rounded-lg transition-colors text-left border-0 bg-transparent cursor-pointer group"
+                        className="w-full mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] hover:bg-cyan-50/60 p-1.5 rounded-lg transition-colors text-left border-0 bg-transparent cursor-pointer group"
                         title="Bấm để chuyển về phòng ban trực thuộc của bạn"
                       >
                         <span className="font-medium text-slate-600">Phòng ban:</span>
-                        <span className="font-bold text-indigo-600 group-hover:underline flex items-center gap-1">
+                        <span className="font-bold text-cyan-600 group-hover:underline flex items-center gap-1">
                           {user?.employee?.departmentName || 'Ban Giám đốc'}
                           <i className="bi bi-box-arrow-in-right text-xs" />
                         </span>
@@ -874,7 +874,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                     className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left border-0 bg-transparent ${
                       isCustomer
                         ? 'text-slate-400 opacity-60 cursor-not-allowed'
-                        : 'text-slate-700 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer'
+                        : 'text-slate-700 hover:text-cyan-600 hover:bg-cyan-50 cursor-pointer'
                     }`}
                     title={
                       isCustomer
@@ -907,7 +907,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                     className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left border-0 bg-transparent ${
                       !isAdminAccount
                         ? 'text-slate-400 opacity-60 cursor-not-allowed'
-                        : 'text-slate-700 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer'
+                        : 'text-slate-700 hover:text-cyan-600 hover:bg-cyan-50 cursor-pointer'
                     }`}
                     title={
                       !isAdminAccount
@@ -941,7 +941,7 @@ export const Topbar: React.FC<TopbarProps> = ({ collapsed, onToggle }) => {
                     className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left border-0 bg-transparent ${
                       !isAdminAccount
                         ? 'text-slate-400 opacity-60 cursor-not-allowed'
-                        : 'text-slate-700 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer'
+                        : 'text-slate-700 hover:text-cyan-600 hover:bg-cyan-50 cursor-pointer'
                     }`}
                     title={
                       !isAdminAccount

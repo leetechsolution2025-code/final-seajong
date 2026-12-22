@@ -1871,7 +1871,7 @@ export const MarketingPlanPage: React.FC = () => {
             type="button"
             className={`inline-flex items-center justify-center w-8 h-6 rounded-md font-bold text-[11px] transition-all cursor-pointer ${
               active
-                ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
+                ? 'bg-cyan-600 text-white shadow-xs hover:bg-cyan-700'
                 : 'bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-700 border border-slate-200/60'
             }`}
             onClick={() => toggleTaskWeek(row.parentId, row.item.id, 1)}
@@ -1912,7 +1912,7 @@ export const MarketingPlanPage: React.FC = () => {
             type="button"
             className={`inline-flex items-center justify-center w-8 h-6 rounded-md font-bold text-[11px] transition-all cursor-pointer ${
               active
-                ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
+                ? 'bg-cyan-600 text-white shadow-xs hover:bg-cyan-700'
                 : 'bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-700 border border-slate-200/60'
             }`}
             onClick={() => toggleTaskWeek(row.parentId, row.item.id, 2)}
@@ -1953,7 +1953,7 @@ export const MarketingPlanPage: React.FC = () => {
             type="button"
             className={`inline-flex items-center justify-center w-8 h-6 rounded-md font-bold text-[11px] transition-all cursor-pointer ${
               active
-                ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
+                ? 'bg-cyan-600 text-white shadow-xs hover:bg-cyan-700'
                 : 'bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-700 border border-slate-200/60'
             }`}
             onClick={() => toggleTaskWeek(row.parentId, row.item.id, 3)}
@@ -1994,7 +1994,7 @@ export const MarketingPlanPage: React.FC = () => {
             type="button"
             className={`inline-flex items-center justify-center w-8 h-6 rounded-md font-bold text-[11px] transition-all cursor-pointer ${
               active
-                ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
+                ? 'bg-cyan-600 text-white shadow-xs hover:bg-cyan-700'
                 : 'bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-700 border border-slate-200/60'
             }`}
             onClick={() => toggleTaskWeek(row.parentId, row.item.id, 4)}
@@ -2734,7 +2734,7 @@ export const MarketingPlanPage: React.FC = () => {
                       type="button"
                       className={`w-7 h-7 rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-xs'
+                          ? 'bg-cyan-600 text-white shadow-xs'
                           : 'text-slate-600 hover:bg-white hover:text-slate-900'
                       }`}
                       onClick={() => setSelectedMonth(m)}
@@ -2831,7 +2831,7 @@ export const MarketingPlanPage: React.FC = () => {
                         <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              allocPct > 100 ? 'bg-rose-500' : allocPct >= 95 ? 'bg-emerald-500' : 'bg-indigo-600'
+                              allocPct > 100 ? 'bg-rose-500' : allocPct >= 95 ? 'bg-emerald-500' : 'bg-cyan-600'
                             }`}
                             style={{ width: `${Math.min(100, allocPct)}%` }}
                           />
@@ -2985,7 +2985,7 @@ export const MarketingPlanPage: React.FC = () => {
                         title={`Tháng ${m}`}
                         className={`flex-1 h-7 rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                           isActive
-                            ? 'bg-indigo-600 text-white shadow-xs'
+                            ? 'bg-cyan-600 text-white shadow-xs'
                             : 'text-slate-600 hover:bg-white hover:text-slate-900'
                         }`}
                       >
@@ -3443,7 +3443,7 @@ export const MarketingPlanPage: React.FC = () => {
                     type="button"
                     className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer border ${
                       isSelected
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
                         : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                     onClick={() => {

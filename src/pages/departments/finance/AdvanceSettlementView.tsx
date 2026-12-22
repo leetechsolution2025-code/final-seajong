@@ -2123,7 +2123,7 @@ export const AdvanceSettlementView: React.FC<AdvanceSettlementViewProps> = ({
               </div>
               <div style={{ textAlign: 'right', fontSize: '11px', color: '#475569' }}>
                 <div><strong>Mẫu số 04 - TT</strong></div>
-                <div>(Ban hành theo Thông tư 200/2014/TT-BTC)</div>
+                <div>(Ban hành theo Thông tư 99/2025/TT-BTC)</div>
                 <div style={{ marginTop: '4px', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a', fontSize: '13px' }}>
                   Số: {selectedItem.settlementCode || selectedItem.advanceCode}
                 </div>

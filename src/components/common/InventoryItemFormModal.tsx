@@ -408,7 +408,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
       {/* ── Header Card chuẩn Enterprise (khoảng đệm ngoài 8px) ── */}
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 shadow-2xs">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center shrink-0">
             {effectiveMode === 'create' ? <PlusCircle size={17} /> : <PencilSquare size={17} />}
           </div>
           <div className="min-w-0">
@@ -471,7 +471,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
               {/* Section 1: THÔNG TIN CƠ BẢN */}
               <div className="flex items-center justify-between gap-2 pb-2.5 mb-3.5 border-b border-slate-100">
                 <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                     <InfoCircle size={13} />
                   </div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -580,7 +580,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
                 {/* ĐẶC TÍNH VẬT LIỆU */}
                 <div>
                   <div className="flex items-center gap-2 pb-2 mb-2.5 border-b border-slate-100">
-                    <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                       <Layers size={13} />
                     </div>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -600,7 +600,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
                 {/* TÀI CHÍNH & KHO VẬN */}
                 <div>
                   <div className="flex items-center gap-2 pb-2 mb-2.5 border-b border-slate-100">
-                    <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                       <CurrencyDollar size={13} />
                     </div>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -667,7 +667,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
               {/* TÊN GỌI KÊ KHAI */}
               <div className="md:col-span-6 flex flex-col">
                 <div className="flex items-center gap-2 pb-2 mb-2.5 border-b border-slate-100">
-                  <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                     <CardText size={13} />
                   </div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -694,7 +694,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
             <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 flex flex-col gap-2.5">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                     <ImageIcon size={13} />
                   </div>
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
@@ -755,7 +755,7 @@ export const InventoryItemFormModal: React.FC<InventoryItemFormModalProps> = ({
             {/* Card 2: THÔNG TIN BỔ SUNG */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-4 flex-1 flex flex-col gap-3">
               <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <div className="w-6 h-6 rounded-md bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
                   <ListUl size={13} />
                 </div>
                 <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">

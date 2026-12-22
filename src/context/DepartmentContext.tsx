@@ -140,4 +140,6 @@ export const useDepartment = () => {
   return context;
 };
 
+export const useOptionalDepartment = () => useContext(DepartmentContext);
+
 export default DepartmentContext;

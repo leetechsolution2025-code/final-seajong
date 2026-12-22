@@ -145,55 +145,100 @@ router.delete('/api/finance/tax/invoices/:id', async (req, res) => {
   }
 });
 
-// Parse & Import XML Hóa đơn điện tử chuẩn NĐ 70/2025 & TT 32/2025/TT-BTC
+// Parse & Import XML Hóa đơn điện tử chuẩn NĐ 70/2025 & TT 32/2025/TT-BTC (hỗ trợ 1 file hoặc nhiều file hàng loạt + chống trùng)
 router.post('/api/finance/tax/invoices/import-xml', async (req, res) => {
   try {
-    const xml = String(req.body?.xmlContent || '').trim();
     const direction = req.body?.invoiceType === 'output' ? 'output' : 'input';
     const paymentMethod = req.body?.paymentMethod === 'cash' ? 'cash' : 'transfer';
-    if (!xml) {
+
+    const xmlList = Array.isArray(req.body?.xmlFiles) && req.body.xmlFiles.length > 0
+      ? req.body.xmlFiles.map((f) => ({ fileName: String(f?.fileName || ''), xmlContent: String(f?.xmlContent || '').trim() })).filter((f) => f.xmlContent)
+      : (String(req.body?.xmlContent || '').trim() ? [{ fileName: '', xmlContent: String(req.body.xmlContent).trim() }] : []);
+
+    if (xmlList.length === 0) {
       return res.status(400).json({ error: 'Thiếu nội dung file XML hóa đơn điện tử' });
     }
+
     const extractTag = (src, tag) => {
       const m = src.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
       return m ? m[1].trim() : '';
     };
-    const invoiceNumber = extractTag(xml, 'SHDon') || `HD-${Date.now().toString().slice(-6)}`;
-    const invoiceSeries = extractTag(xml, 'KHDon') || extractTag(xml, 'KHHDon') || '1C26TYY';
-    const issueDateRaw = extractTag(xml, 'NLap');
-    const issueDate = /^\d{4}-\d{2}-\d{2}/.test(issueDateRaw) ? issueDateRaw.slice(0, 10) : new Date().toISOString().slice(0, 10);
 
-    const partnerBlock = direction === 'input' ? extractTag(xml, 'NBan') : extractTag(xml, 'NMua');
-    const partnerName = extractTag(partnerBlock || xml, 'Ten') || 'Đối tác hóa đơn XML';
-    const partnerTaxCode = extractTag(partnerBlock || xml, 'MST') || '';
+    const imported = [];
+    const duplicates = [];
 
-    const subtotal = Math.round(Number(extractTag(xml, 'TgTCThue') || extractTag(xml, 'TgTien') || 0) || 0);
-    const vatAmount = Math.round(Number(extractTag(xml, 'TgTThue') || 0) || 0);
-    const totalAmount = Math.round(Number(extractTag(xml, 'TgTTToan') || (subtotal + vatAmount)) || 0);
-    const vatRate = subtotal > 0 ? Math.round((vatAmount / subtotal) * 100) : 8;
+    for (let idx = 0; idx < xmlList.length; idx++) {
+      const xml = xmlList[idx].xmlContent;
+      const invoiceNumber = extractTag(xml, 'SHDon') || `HD-${Date.now().toString().slice(-6)}-${idx}`;
+      const invoiceSeries = extractTag(xml, 'KHDon') || extractTag(xml, 'KHHDon') || '1C26TYY';
+      const issueDateRaw = extractTag(xml, 'NLap');
+      const issueDate = /^\d{4}-\d{2}-\d{2}/.test(issueDateRaw) ? issueDateRaw.slice(0, 10) : new Date().toISOString().slice(0, 10);
 
-    const violatesNonCash5M = direction === 'input' && totalAmount >= 5_000_000 && paymentMethod === 'cash';
-    const isVatDeductible = violatesNonCash5M ? 0 : 1;
-    const isCitDeductible = violatesNonCash5M ? 0 : 1;
-    const deductibleNote = violatesNonCash5M
-      ? 'Không đủ ĐK khấu trừ GTGT & chi phí được trừ TNDN (≥ 5 triệu thanh toán tiền mặt theo NĐ 181/2025)'
-      : 'Import từ XML chuẩn TT 32/2025 — Đủ ĐK khấu trừ';
+      const partnerBlock = direction === 'input' ? extractTag(xml, 'NBan') : extractTag(xml, 'NMua');
+      const partnerName = extractTag(partnerBlock || xml, 'Ten') || 'Đối tác hóa đơn XML';
+      const partnerTaxCode = extractTag(partnerBlock || xml, 'MST') || '';
 
-    const id = `INV-XML-${Date.now()}`;
-    await dbRun(
-      `INSERT INTO invoices (
-        id, invoice_number, invoice_series, invoice_type, issue_date,
-        partner_name, partner_tax_code, subtotal, vat_rate, vat_amount, total_amount,
-        payment_method, is_vat_deductible, is_cit_deductible, deductible_note, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded')`,
-      [
-        id, invoiceNumber, invoiceSeries, direction, issueDate,
-        partnerName, partnerTaxCode, subtotal, vatRate, vatAmount, totalAmount,
-        paymentMethod, isVatDeductible, isCitDeductible, deductibleNote,
-      ]
-    );
+      // Chống trùng số hóa đơn + ký hiệu + MST đối tác + loại hóa đơn
+      const dup = await dbGet(
+        `SELECT id FROM invoices
+         WHERE invoice_number = ? AND invoice_series = ? AND COALESCE(partner_tax_code, '') = ? AND invoice_type = ?
+         LIMIT 1`,
+        [invoiceNumber, invoiceSeries, partnerTaxCode, direction]
+      );
+      if (dup) {
+        duplicates.push({ invoiceNumber, invoiceSeries, partnerName, fileName: xmlList[idx].fileName });
+        continue;
+      }
 
-    res.json({ success: true, id, invoiceNumber, partnerName, totalAmount, vatAmount });
+      const subtotal = Math.round(Number(extractTag(xml, 'TgTCThue') || extractTag(xml, 'TgTien') || 0) || 0);
+      const vatAmount = Math.round(Number(extractTag(xml, 'TgTThue') || 0) || 0);
+      const totalAmount = Math.round(Number(extractTag(xml, 'TgTTToan') || (subtotal + vatAmount)) || 0);
+      const vatRate = subtotal > 0 ? Math.round((vatAmount / subtotal) * 100) : 8;
+
+      const violatesNonCash5M = direction === 'input' && totalAmount >= 5_000_000 && paymentMethod === 'cash';
+      const isVatDeductible = violatesNonCash5M ? 0 : 1;
+      const isCitDeductible = violatesNonCash5M ? 0 : 1;
+      const deductibleNote = violatesNonCash5M
+        ? 'Không đủ ĐK khấu trừ GTGT & chi phí được trừ TNDN (≥ 5 triệu thanh toán tiền mặt theo NĐ 181/2025)'
+        : 'Nhập từ XML chuẩn TT 32/2025 — Đủ ĐK khấu trừ';
+
+      const id = `INV-XML-${Date.now()}-${idx}`;
+      await dbRun(
+        `INSERT INTO invoices (
+          id, invoice_number, invoice_series, invoice_type, issue_date,
+          partner_name, partner_tax_code, subtotal, vat_rate, vat_amount, total_amount,
+          payment_method, is_vat_deductible, is_cit_deductible, deductible_note, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded')`,
+        [
+          id, invoiceNumber, invoiceSeries, direction, issueDate,
+          partnerName, partnerTaxCode, subtotal, vatRate, vatAmount, totalAmount,
+          paymentMethod, isVatDeductible, isCitDeductible, deductibleNote,
+        ]
+      );
+      imported.push({ id, invoiceNumber, invoiceSeries, partnerName, totalAmount, vatAmount });
+    }
+
+    if (xmlList.length === 1 && duplicates.length === 1) {
+      return res.status(409).json({
+        success: false,
+        duplicate: true,
+        error: `Hóa đơn ${duplicates[0].invoiceSeries}-${duplicates[0].invoiceNumber} (${duplicates[0].partnerName}) đã tồn tại trong hệ thống.`,
+      });
+    }
+
+    const first = imported[0] || {};
+    res.json({
+      success: true,
+      id: first.id || null,
+      invoiceNumber: first.invoiceNumber || '',
+      partnerName: first.partnerName || '',
+      totalAmount: first.totalAmount || 0,
+      vatAmount: first.vatAmount || 0,
+      importedCount: imported.length,
+      duplicateCount: duplicates.length,
+      imported,
+      duplicates,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -734,6 +779,258 @@ function resolvePositionLabel(pos) {
         abolishedFrom: '2026-01-01',
         legalRef: 'Nghị quyết 198/2025/QH15 (Khoản 7 Điều 10)',
         required: year < 2026,
+      },
+      htkkInvoices: {
+        input: invs
+          .filter((i) => i.invoice_type === 'input')
+          .map((i) => ({
+            invoiceSeries: i.invoice_series || '',
+            invoiceNumber: i.invoice_number || '',
+            issueDate: i.issue_date || '',
+            partnerName: i.partner_name || '',
+            partnerTaxCode: i.partner_tax_code || '',
+            subtotal: Math.round(Number(i.subtotal) || 0),
+            vatRate: Number(i.vat_rate) || 0,
+            vatAmount: Math.round(Number(i.vat_amount) || 0),
+            totalAmount: Math.round(Number(i.total_amount) || 0),
+            paymentMethod: i.payment_method || 'transfer',
+            isVatDeductible: Number(i.is_vat_deductible) === 1,
+            note: i.deductible_note || '',
+          })),
+        output: invs
+          .filter((i) => i.invoice_type === 'output')
+          .map((i) => ({
+            invoiceSeries: i.invoice_series || '',
+            invoiceNumber: i.invoice_number || '',
+            issueDate: i.issue_date || '',
+            partnerName: i.partner_name || '',
+            partnerTaxCode: i.partner_tax_code || '',
+            subtotal: Math.round(Number(i.subtotal) || 0),
+            vatRate: Number(i.vat_rate) || 0,
+            vatAmount: Math.round(Number(i.vat_amount) || 0),
+            totalAmount: Math.round(Number(i.total_amount) || 0),
+            note: i.note || '',
+          })),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================
+// QUYẾT TOÁN THUẾ CẢ NĂM (03/TNDN + KIỂM TRA 80% NĐ 91/2022 + 05/QTT-TNCN + ĐỐI SOÁT CHÉO)
+// ============================================================
+
+function calculateAnnualPit2026(annualGrossIncome, annualInsurance, dependentsCount) {
+  const personalDed = 15_500_000 * 12; // 186.000.000 đ/năm (NQ 110/2025)
+  const dependentDed = Math.max(0, Number(dependentsCount) || 0) * 6_200_000 * 12; // 74.400.000 đ/NPT/năm
+  const taxable = Math.max(0, annualGrossIncome - annualInsurance - personalDed - dependentDed);
+  // Biểu thuế lũy tiến 5 bậc năm 2026 (Luật TNCN 109/2025/QH15 — quy đổi năm = bậc tháng * 12)
+  const brackets = [
+    { limit: 120_000_000, rate: 0.05 },
+    { limit: 360_000_000, rate: 0.1 },
+    { limit: 720_000_000, rate: 0.2 },
+    { limit: 1_200_000_000, rate: 0.3 },
+    { limit: Infinity, rate: 0.35 },
+  ];
+  let tax = 0;
+  let prev = 0;
+  for (const b of brackets) {
+    if (taxable <= prev) break;
+    const slice = Math.min(taxable, b.limit) - prev;
+    tax += slice * b.rate;
+    prev = b.limit;
+  }
+  return {
+    personalDeduction: personalDed,
+    dependentDeduction: dependentDed,
+    taxableIncome: Math.round(taxable),
+    annualPitTax: Math.round(tax),
+  };
+}
+
+router.get('/api/finance/tax/annual-settlement', async (req, res) => {
+  try {
+    const year = Math.max(2020, Math.min(2100, parseInt(String(req.query.year || new Date().getFullYear()), 10) || new Date().getFullYear()));
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+
+    const [jeRows, jeLines, yearInvs, citObligations, employees, dependents, payrollRows, monthlyPayrolls] = await Promise.all([
+      dbAll(`SELECT id, entry_date FROM accounting_journal_entries WHERE entry_date >= ? AND entry_date <= ?`, [yearStart, yearEnd]),
+      dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
+      dbAll(`SELECT * FROM invoices WHERE status != 'cancelled' AND issue_date >= ? AND issue_date <= ?`, [yearStart, yearEnd]),
+      dbAll(`SELECT id, period_key, payable_amount, paid_amount, status FROM tax_obligations WHERE year = ? AND tax_type = 'CIT'`, [year]),
+      dbAll(`SELECT id, code, fullName, departmentName, position, mealAllowance, phoneAllowance, dependents, status FROM Employee ORDER BY fullName ASC`),
+      dbAll(`SELECT * FROM tax_pit_dependents WHERE is_active = 1`),
+      dbAll(
+        `SELECT employeeId, thang, luongCoBan, phuCap, thuong, luongLamThem, khauTruBH, thueTNCN, trangThai
+         FROM Payroll WHERE nam = ?`,
+        [year]
+      ).catch(() => []),
+      dbAll(
+        `SELECT employee_id, month, work_salary, total_allowance, ot_salary, bonus_amount, insurance_deduction, tax_deduction, net_salary, status
+         FROM monthly_payrolls WHERE year = ?`,
+        [year]
+      ).catch(() => []),
+    ]);
+
+    // 1. Quyết toán TNDN cả năm (03/TNDN — NĐ 320/2025 + Quy tắc tạm nộp >= 80% NĐ 91/2022)
+    const yearEntryIds = new Set(jeRows.map((e) => e.id));
+    let glRevenue511 = 0;
+    let glRevenueTotal = 0;
+    let glDeductions521 = 0;
+    let glExpenseTotal = 0;
+    for (const l of jeLines) {
+      if (!yearEntryIds.has(l.entry_id)) continue;
+      const ac = String(l.account_code || '');
+      const amt = Number(l.amount) || 0;
+      const dr = l.type === 'DEBIT' ? amt : 0;
+      const cr = l.type === 'CREDIT' ? amt : 0;
+      if (ac.startsWith('511')) {
+        glRevenue511 += cr - dr;
+        glRevenueTotal += cr - dr;
+      } else if (ac.startsWith('515') || ac.startsWith('711')) {
+        glRevenueTotal += cr - dr;
+      } else if (ac.startsWith('521')) {
+        glDeductions521 += dr - cr;
+      } else if (ac.startsWith('632') || ac.startsWith('635') || ac.startsWith('641') || ac.startsWith('642') || ac.startsWith('811')) {
+        glExpenseTotal += dr - cr;
+      }
+    }
+    const netRevenue = Math.max(0, Math.round(glRevenueTotal - glDeductions521));
+    const totalExpense = Math.max(0, Math.round(glExpenseTotal));
+    const nonDeductibleAmount = Math.round(
+      yearInvs
+        .filter((i) => i.invoice_type === 'input' && Number(i.is_cit_deductible) === 0)
+        .reduce((s, i) => s + (Number(i.subtotal) || 0), 0)
+    );
+    const taxableProfit = Math.max(0, netRevenue - Math.max(0, totalExpense - nonDeductibleAmount));
+    const citRate = netRevenue <= 3_000_000_000 ? 15 : netRevenue <= 50_000_000_000 ? 17 : 20;
+    const annualCitPayable = Math.round((taxableProfit * citRate) / 100);
+    const provisionalCitPaid = Math.round(citObligations.reduce((s, o) => s + (Number(o.paid_amount) || 0), 0));
+    const threshold80Pct = Math.round(annualCitPayable * 0.8);
+    const shortfall80Pct = Math.max(0, threshold80Pct - provisionalCitPaid);
+    const remainingCitPayable = Math.max(0, annualCitPayable - provisionalCitPaid);
+
+    // 2. Quyết toán TNCN cả năm (05/QTT-TNCN — Luật TNCN 109/2025 & NQ 110/2025)
+    const depCountByEmp = new Map();
+    for (const d of dependents) {
+      const k1 = d.employee_id ? String(d.employee_id) : '';
+      const k2 = String(d.employee_name || '').toLowerCase().trim();
+      if (k1) depCountByEmp.set(k1, (depCountByEmp.get(k1) || 0) + 1);
+      if (k2) depCountByEmp.set(k2, (depCountByEmp.get(k2) || 0) + 1);
+    }
+
+    const empAgg = new Map();
+    const usePrismaPayroll = (payrollRows || []).length > 0;
+    if (usePrismaPayroll) {
+      for (const p of payrollRows) {
+        const eid = String(p.employeeId || '');
+        if (!eid) continue;
+        const cur = empAgg.get(eid) || { months: new Set(), totalIncome: 0, allowance: 0, insurance: 0, pitWithheld: 0 };
+        if (p.thang) cur.months.add(Number(p.thang));
+        cur.totalIncome += (Number(p.luongCoBan) || 0) + (Number(p.phuCap) || 0) + (Number(p.thuong) || 0) + (Number(p.luongLamThem) || 0);
+        cur.allowance += Number(p.phuCap) || 0;
+        cur.insurance += Number(p.khauTruBH) || 0;
+        cur.pitWithheld += Number(p.thueTNCN) || 0;
+        empAgg.set(eid, cur);
+      }
+    } else {
+      for (const p of monthlyPayrolls || []) {
+        const eid = String(p.employee_id || '');
+        if (!eid) continue;
+        const cur = empAgg.get(eid) || { months: new Set(), totalIncome: 0, allowance: 0, insurance: 0, pitWithheld: 0 };
+        if (p.month) cur.months.add(Number(p.month));
+        cur.totalIncome += (Number(p.work_salary) || 0) + (Number(p.total_allowance) || 0) + (Number(p.ot_salary) || 0) + (Number(p.bonus_amount) || 0);
+        cur.allowance += Number(p.total_allowance) || 0;
+        cur.insurance += Number(p.insurance_deduction) || 0;
+        cur.pitWithheld += Number(p.tax_deduction) || 0;
+        empAgg.set(eid, cur);
+      }
+    }
+
+    const pitAnnualEmployees = employees
+      .filter((emp) => empAgg.has(String(emp.id)))
+      .map((emp) => {
+        const agg = empAgg.get(String(emp.id));
+        const monthsCount = Math.max(1, agg.months.size);
+        const regDep = depCountByEmp.get(String(emp.id)) || depCountByEmp.get(String(emp.fullName || '').toLowerCase().trim()) || 0;
+        const depCnt = regDep > 0 ? regDep : Math.max(0, Number(emp.dependents) || 0);
+        const mealExempt = Math.min(730_000, Math.max(0, Number(emp.mealAllowance) || 0)) * monthsCount;
+        const phoneExempt = Math.max(0, Number(emp.phoneAllowance) || 0) * monthsCount;
+        const taxExempt = Math.min(Math.max(0, agg.allowance), mealExempt + phoneExempt);
+        const grossAnnual = Math.max(0, Math.round(agg.totalIncome - taxExempt));
+        const insAnnual = Math.max(0, Math.round(agg.insurance));
+        const calc = calculateAnnualPit2026(grossAnnual, insAnnual, depCnt);
+        const withheld = Math.max(0, Math.round(agg.pitWithheld));
+        const diff = calc.annualPitTax - withheld;
+        return {
+          employeeId: emp.id,
+          employeeCode: emp.code || '',
+          fullName: emp.fullName || '',
+          departmentName: emp.departmentName || '-',
+          monthsCount,
+          dependentsCount: depCnt,
+          totalIncome: Math.round(agg.totalIncome),
+          taxExemptAllowance: Math.round(taxExempt),
+          grossAnnualIncome: grossAnnual,
+          annualInsurance: insAnnual,
+          ...calc,
+          pitWithheld: withheld,
+          pitPayableMore: Math.max(0, diff),
+          pitRefund: Math.max(0, -diff),
+        };
+      });
+
+    // 3. Đối soát chéo Hóa đơn GTGT <-> Sổ cái & NĐ 181/2025
+    const outputInvs = yearInvs.filter((i) => i.invoice_type === 'output');
+    const inputInvs = yearInvs.filter((i) => i.invoice_type === 'input');
+    const outputInvoicesSubtotal = Math.round(outputInvs.reduce((s, i) => s + (Number(i.subtotal) || 0), 0));
+    const unpostedInvoicesCount = yearInvs.filter((i) => !i.journal_entry_id).length;
+    const cashOver5mInputs = inputInvs.filter((i) => Number(i.total_amount) >= 5_000_000 && i.payment_method === 'cash');
+    const cashOver5mInputTotal = Math.round(cashOver5mInputs.reduce((s, i) => s + (Number(i.total_amount) || 0), 0));
+
+    res.json({
+      success: true,
+      year,
+      dueDate: `${year + 1}-03-31`,
+      citAnnual: {
+        subItemCode: '1052',
+        netRevenue,
+        totalExpense,
+        nonDeductibleAmount,
+        taxableProfit,
+        citRate,
+        annualCitPayable,
+        provisionalCitPaid,
+        threshold80Pct,
+        isCompliant80Pct: provisionalCitPaid >= threshold80Pct,
+        shortfall80Pct,
+        remainingCitPayable,
+      },
+      pitAnnual: {
+        subItemCode: '1001',
+        personalDeductionAnnual: 186_000_000,
+        dependentDeductionAnnual: 74_400_000,
+        employeesCount: pitAnnualEmployees.length,
+        totalAnnualIncome: pitAnnualEmployees.reduce((s, e) => s + e.totalIncome, 0),
+        totalAnnualPitTax: pitAnnualEmployees.reduce((s, e) => s + e.annualPitTax, 0),
+        totalPitWithheld: pitAnnualEmployees.reduce((s, e) => s + e.pitWithheld, 0),
+        totalPitPayableMore: pitAnnualEmployees.reduce((s, e) => s + e.pitPayableMore, 0),
+        totalPitRefund: pitAnnualEmployees.reduce((s, e) => s + e.pitRefund, 0),
+        employees: pitAnnualEmployees,
+      },
+      crossCheck: {
+        totalInvoicesCount: yearInvs.length,
+        outputInvoicesCount: outputInvs.length,
+        inputInvoicesCount: inputInvs.length,
+        glRevenue511: Math.round(glRevenue511),
+        outputInvoicesSubtotal,
+        unbilledRevenueGap: Math.round(glRevenue511 - outputInvoicesSubtotal),
+        unpostedInvoicesCount,
+        cashOver5mInputCount: cashOver5mInputs.length,
+        cashOver5mInputTotal,
       },
     });
   } catch (err) {

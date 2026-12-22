@@ -786,7 +786,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                               className={`inline-block px-2 py-0.5 rounded text-xs font-black shadow-xs ${item.matrixGroup.startsWith("A")
                                 ? "bg-rose-600 text-white"
                                 : item.matrixGroup.startsWith("B")
-                                  ? "bg-blue-600 text-white"
+                                  ? "bg-cyan-600 text-white"
                                   : "bg-slate-700 text-white"
                                 }`}
                             >
@@ -1117,7 +1117,7 @@ export const InventoryOptimization: React.FC<InventoryOptimizationProps> = ({ cu
                               e.stopPropagation();
                               handleOpenRopDetail(item);
                             }}
-                            className="text-[10px] text-blue-600 hover:text-white hover:bg-blue-600 font-medium whitespace-nowrap bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 transition-colors flex-shrink-0"
+                            className="text-[10px] text-cyan-600 hover:text-white hover:bg-cyan-600 font-medium whitespace-nowrap bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200 transition-colors flex-shrink-0"
                             title="Nhấn để xem chi tiết công thức toán học và đồ thị ROP"
                           >
                             Chi tiết ROP

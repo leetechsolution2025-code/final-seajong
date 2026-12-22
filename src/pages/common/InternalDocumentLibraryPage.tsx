@@ -773,7 +773,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
       title="Thư viện tài liệu nội bộ"
       description="Kho lưu trữ văn bản điều hành, hồ sơ pháp lý CO/CQ, quy trình SOP, biểu mẫu chuẩn và tài liệu kỹ thuật gốc"
       icon="bi-archive"
-      color="indigo"
+      color="cyan"
       badge="VĂN THƯ LƯU TRỮ"
       hideTicker={true}
       useCard={true}
@@ -787,7 +787,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
             onClick={() => setActiveShelf('all')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
               activeShelf === 'all'
-                ? 'bg-indigo-600 text-white shadow-xs'
+                ? 'bg-cyan-600 text-white shadow-xs'
                 : 'text-slate-600 hover:bg-white hover:text-slate-900'
             }`}
           >
@@ -812,7 +812,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                 onClick={() => setActiveShelf(cat.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'bg-cyan-600 text-white shadow-xs'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
@@ -899,12 +899,12 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
             <table style={{ tableLayout: 'fixed', width: '100%' }}>
               <thead>
                 <tr>
-                  <th style={{ width: '13%', whiteSpace: 'nowrap' }}>Số hiệu</th>
-                  <th style={{ width: '35%' }}>Tên văn bản / Tài liệu gốc</th>
-                  <th style={{ width: '18%' }}>Nhóm lưu trữ và Bộ phận</th>
-                  <th style={{ width: '13%', whiteSpace: 'nowrap' }}>Ban hành và phạm vi</th>
-                  <th style={{ width: '10%', whiteSpace: 'nowrap' }}>Hiệu lực</th>
-                  <th style={{ width: '11%', textAlign: 'right', whiteSpace: 'nowrap' }}>Thao tác</th>
+                  <th style={{ width: '135px', whiteSpace: 'nowrap' }}>Số hiệu</th>
+                  <th>Tên văn bản / Tài liệu gốc</th>
+                  <th style={{ width: '185px', whiteSpace: 'nowrap' }}>Nhóm lưu trữ và Bộ phận</th>
+                  <th style={{ width: '150px', whiteSpace: 'nowrap' }}>Ban hành và phạm vi</th>
+                  <th style={{ width: '130px', whiteSpace: 'nowrap' }}>Hiệu lực</th>
+                  <th style={{ width: '130px', textAlign: 'right', whiteSpace: 'nowrap' }}>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -912,7 +912,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                   <tr>
                     <td colSpan={6} className="text-center py-16">
                       <div className="flex flex-col items-center justify-center gap-2.5 max-w-md mx-auto">
-                        <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                        <div className="w-12 h-12 rounded-2xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-600">
                           <Folder2Open size={24} />
                         </div>
                         <div className="text-sm font-semibold text-slate-700">
@@ -946,7 +946,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                       <tr
                         key={doc.id}
                         onClick={() => setPreviewDoc(doc)}
-                        className={`cursor-pointer hover:bg-indigo-50/35 transition-colors ${
+                        className={`cursor-pointer hover:bg-cyan-50/35 transition-colors ${
                           isArchived ? 'opacity-75' : ''
                         }`}
                       >
@@ -966,7 +966,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                               )}
                             </button>
                             <div className="min-w-0">
-                              <div className="font-mono text-xs font-bold text-indigo-700 truncate">
+                              <div className="font-mono text-xs font-bold text-cyan-700 truncate">
                                 {doc.code}
                               </div>
                               <div className="text-[11px] text-slate-400 font-medium">
@@ -1033,15 +1033,15 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                         </td>
 
                         {/* Cột 5: Trạng thái hiệu lực */}
-                        <td>
+                        <td className="whitespace-nowrap">
                           {isArchived ? (
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
                               Hết hiệu lực
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                               Đang hiệu lực
                             </span>
                           )}
@@ -1057,7 +1057,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                               type="button"
                               onClick={() => setPreviewDoc(doc)}
                               title="Xem tài liệu"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-600 hover:bg-cyan-50 transition-colors cursor-pointer"
                             >
                               <Eye size={14} />
                             </button>
@@ -1076,7 +1076,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                               type="button"
                               onClick={(e) => handleOpenEdit(doc, e)}
                               title="Cập nhật thông tin / Phiên bản mới"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-600 hover:bg-cyan-50 transition-colors cursor-pointer"
                             >
                               <PencilSquare size={14} />
                             </button>
@@ -1160,10 +1160,10 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
               }}
               className={`rounded-xl border-2 border-dashed p-3.5 text-center transition-all cursor-pointer ${
                 isDraggingFile
-                  ? 'border-indigo-500 bg-indigo-50/70'
+                  ? 'border-cyan-500 bg-cyan-50/70'
                   : formState.fileName
                   ? 'border-emerald-300 bg-emerald-50/35'
-                  : 'border-slate-200 hover:border-indigo-400 hover:bg-slate-50'
+                  : 'border-slate-200 hover:border-cyan-400 hover:bg-slate-50'
               }`}
             >
               {formState.fileName ? (
@@ -1186,7 +1186,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-1 py-1">
-                  <CloudArrowUp size={22} className="text-indigo-500" />
+                  <CloudArrowUp size={22} className="text-cyan-500" />
                   <span className="text-xs font-semibold text-slate-700">
                     Chọn hoặc kéo thả tệp vào đây
                   </span>
@@ -1233,7 +1233,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                       }))
                     }
                     title="Tự động cấp số hiệu tiếp theo"
-                    className="text-slate-400 hover:text-indigo-600 cursor-pointer"
+                    className="text-slate-400 hover:text-cyan-600 cursor-pointer"
                   >
                     <ArrowRepeat size={13} />
                   </button>
@@ -1321,7 +1321,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
               placeholder="Tóm tắt ngắn gọn nội dung hoặc phạm vi áp dụng..."
               value={formState.summary}
               onChange={(e) => setFormState((prev) => ({ ...prev, summary: e.target.value }))}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 resize-none"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 resize-none"
             />
           </div>
 
@@ -1334,7 +1334,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, isPinned: e.target.checked }))
                 }
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
               />
               <span className="font-medium">Ghim lên đầu thư viện (Văn bản trọng tâm)</span>
             </label>
@@ -1346,7 +1346,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                 onChange={(e) =>
                   setFormState((prev) => ({ ...prev, notifyStaff: e.target.checked }))
                 }
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                className="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
               />
               <span className="font-medium">Gửi thông báo ban hành tới nhân sự liên quan</span>
             </label>
@@ -1375,7 +1375,7 @@ export const InternalDocumentLibraryPage: React.FC<InternalDocumentLibraryPagePr
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-50 text-cyan-700 border border-cyan-200/80">
                         {previewDoc.code}
                       </span>
                       <h3 className="text-sm font-bold text-slate-900 truncate max-w-xl m-0">

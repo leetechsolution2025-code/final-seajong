@@ -514,7 +514,7 @@ export const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
             padding: '5px 30px 5px 10px',
             paddingRight: !hidePositionBadge && singleSelectedEmp && (singleSelectedEmp.position || singleSelectedEmp.department) ? '135px' : (clearable && selectedTokens.length > 0 ? '44px' : '28px'),
             borderRadius: 'var(--radius-sm, 6px)',
-            border: `1px solid ${error ? 'var(--color-danger, #ef4444)' : isOpen ? 'var(--color-primary, #4f46e5)' : 'var(--border-default, #cbd5e1)'}`,
+            border: `1px solid ${error ? 'var(--color-danger, #ef4444)' : isOpen ? 'var(--color-primary, #0891b2)' : 'var(--border-default, #cbd5e1)'}`,
             fontSize: '0.8125rem',
             outline: 'none',
             backgroundColor: disabled ? '#f8fafc' : '#ffffff',

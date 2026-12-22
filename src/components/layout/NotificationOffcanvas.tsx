@@ -43,7 +43,14 @@ export interface NotificationItem {
   month?: number | null;
   year?: number | null;
   isSlipConfirmed?: boolean;
+  processingStatus?: 'resolved' | 'pending';
 }
+
+/** Loại bỏ emoji/icon thừa đứng trước tiêu đề thông báo */
+const stripLeadingEmoji = (text?: string): string => {
+  if (!text) return '';
+  return text.replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/u, '').trim() || text.trim();
+};
 
 interface NotificationOffcanvasProps {
   isOpen: boolean;
@@ -428,10 +435,10 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveSlide(1)}
-                    className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-sky-600 hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
+                    className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-cyan-600 hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
                     title="Quay về danh sách thông báo"
                   >
-                    <ArrowLeft className="w-4 h-4 text-sky-600" />
+                    <ArrowLeft className="w-4 h-4 text-cyan-600" />
                     <span>Quay lại</span>
                   </button>
                   <div className="h-4 w-px bg-slate-300 mx-1" />
@@ -444,10 +451,10 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <button
                     type="button"
                     onClick={markAllAsRead}
-                    className="p-1.5 rounded-lg text-slate-600 hover:text-sky-600 hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
+                    className="p-1.5 rounded-lg text-slate-600 hover:text-cyan-600 hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
                     title="Đánh dấu tất cả đã đọc"
                   >
-                    <CheckCheck className="w-4 h-4 text-sky-600" />
+                    <CheckCheck className="w-4 h-4 text-cyan-600" />
                     <span className="hidden sm:inline">Đã đọc hết</span>
                   </button>
                 )}
@@ -463,11 +470,15 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
               </div>
             </div>
 
-            {/* VÙNG CHỨA 2 SLIDE CHUYỂN ĐỘNG TRƯỢT NGANG */}
+            {/* VÙNG CHỨA 2 SLIDE CHUYỂN ĐỘNG TRƯỢT NGANG (GPU translate3d mượt mà) */}
             <div className="flex-1 overflow-hidden relative w-full h-full">
-              <div 
-                className="flex w-full h-full transition-transform duration-300 ease-in-out"
-                style={{ transform: activeSlide === 1 ? 'translateX(0%)' : 'translateX(-100%)' }}
+              <div
+                className="flex w-full h-full"
+                style={{
+                  transform: activeSlide === 1 ? 'translate3d(0%, 0, 0)' : 'translate3d(-100%, 0, 0)',
+                  transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  willChange: 'transform',
+                }}
               >
                 
                 {/* ══════════════ SLIDE 1: DANH SÁCH THÔNG BÁO ══════════════ */}
@@ -482,7 +493,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Tìm kiếm thông báo, người gửi, phòng ban..."
-                        className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all text-slate-800 placeholder-slate-400"
+                        className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-cyan-500 transition-all text-slate-800 placeholder-slate-400"
                       />
                       {searchQuery && (
                         <button
@@ -502,31 +513,51 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                     <button
                       type="button"
                       onClick={() => setTab('all')}
-                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
+                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         tab === 'all'
-                          ? 'border-sky-600 text-sky-600'
+                          ? 'border-cyan-600 text-cyan-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Tất cả ({notifications.length})
+                      <span>Tất cả</span>
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-none ${
+                          tab === 'all'
+                            ? 'bg-cyan-600 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {notifications.length}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setTab('unread')}
-                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
+                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         tab === 'unread'
-                          ? 'border-sky-600 text-sky-600'
+                          ? 'border-cyan-600 text-cyan-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Chưa đọc ({unreadCount})
+                      <span>Chưa đọc</span>
+                      {unreadCount > 0 && (
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-none ${
+                            tab === 'unread'
+                              ? 'bg-cyan-600 text-white'
+                              : 'bg-rose-500 text-white'
+                          }`}
+                        >
+                          {unreadCount}
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
                       onClick={() => setTab('urgent')}
                       className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
                         tab === 'urgent'
-                          ? 'border-sky-600 text-sky-600'
+                          ? 'border-cyan-600 text-cyan-600'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
@@ -538,7 +569,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                   <div className="flex-1 overflow-y-auto p-3 space-y-2">
                     {loading && notifications.length === 0 ? (
                       <div className="h-64 flex flex-col items-center justify-center text-slate-400">
-                        <Loader2 className="w-8 h-8 text-sky-600 animate-spin mb-2" />
+                        <Loader2 className="w-8 h-8 text-cyan-600 animate-spin mb-2" />
                         <p className="text-sm font-medium">Đang tải thông báo...</p>
                       </div>
                     ) : filtered.length === 0 ? (
@@ -564,7 +595,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                             }`}
                           >
                             {!item.isRead && (
-                              <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-sky-600 ring-2 ring-sky-100"></span>
+                              <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-cyan-600 ring-2 ring-sky-100"></span>
                             )}
 
                             {/* Dòng 1: Nút xóa ở góc trên bên trái (icon only) + Mức độ ưu tiên + Thời gian */}
@@ -587,14 +618,35 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                 {priority.label}
                               </span>
 
+                              {(() => {
+                                const isResolved = item.processingStatus === 'resolved';
+                                return (
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                      isResolved
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                    }`}
+                                  >
+                                    {isResolved ? 'Đã xử lý' : 'Chờ xử lý'}
+                                  </span>
+                                );
+                              })()}
+
                               <span className="text-xs text-slate-500 font-medium">
                                 {item.time}
                               </span>
                             </div>
 
-                            {/* Dòng 2: Tiêu đề thông báo */}
-                            <h4 className="text-[13px] font-bold text-slate-900 leading-snug group-hover:text-sky-700 transition-colors line-clamp-2">
-                              {item.title}
+                            {/* Dòng 2: Tiêu đề thông báo (bỏ icon/emoji đầu dòng, đã xử lý không in đậm) */}
+                            <h4
+                              className={`text-[13px] leading-snug group-hover:text-sky-700 transition-colors line-clamp-2 ${
+                                item.processingStatus === 'resolved'
+                                  ? 'font-normal text-slate-600'
+                                  : 'font-bold text-slate-900'
+                              }`}
+                            >
+                              {stripLeadingEmoji(item.title)}
                             </h4>
 
                             {/* Dòng 3: Người gửi | Bộ phận hoặc phòng ban + Mũi tên xem chi tiết */}
@@ -606,7 +658,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                   {senderAndDept}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1 text-xs font-semibold text-sky-600 group-hover:translate-x-0.5 transition-transform shrink-0">
+                              <div className="flex items-center gap-1 text-xs font-semibold text-cyan-600 group-hover:translate-x-0.5 transition-transform shrink-0">
                                 <span>Chi tiết</span>
                                 <ChevronRight className="w-4 h-4" />
                               </div>
@@ -644,17 +696,28 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                         }`}
                       >
                         
-                        {/* Huy hiệu ưu tiên & thời gian */}
-                        <div className="flex items-center justify-between gap-2">
-                          {(() => {
-                            const priority = getPriorityBadge(selectedNotif);
-                            return (
-                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border ${priority.className}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${priority.dot}`}></span>
-                                Mức độ: {priority.label}
-                              </span>
-                            );
-                          })()}
+                        {/* Huy hiệu ưu tiên, trạng thái xử lý & thời gian */}
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            {(() => {
+                              const priority = getPriorityBadge(selectedNotif);
+                              return (
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border ${priority.className}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${priority.dot}`}></span>
+                                  Mức độ: {priority.label}
+                                </span>
+                              );
+                            })()}
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                                selectedNotif.processingStatus === 'resolved'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {selectedNotif.processingStatus === 'resolved' ? 'Đã xử lý' : 'Chờ xử lý'}
+                            </span>
+                          </div>
 
                           <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
@@ -664,8 +727,14 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
 
                         {/* Tiêu đề thông báo đầy đủ */}
                         <div className="pb-3 border-b border-slate-100">
-                          <h3 className="text-base font-bold text-slate-900 leading-snug">
-                            {selectedNotif.title}
+                          <h3
+                            className={`text-base leading-snug ${
+                              selectedNotif.processingStatus === 'resolved'
+                                ? 'font-normal text-slate-700'
+                                : 'font-bold text-slate-900'
+                            }`}
+                          >
+                            {stripLeadingEmoji(selectedNotif.title)}
                           </h3>
                         </div>
 
@@ -719,7 +788,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                               </div>
                               <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
                                 <div className="text-[11px] text-slate-500 font-medium">Tăng ca (OT)</div>
-                                <div className="text-[14px] font-bold text-sky-600">
+                                <div className="text-[14px] font-bold text-cyan-600">
                                   {Number(selectedNotif.slipData.otHours || 0).toFixed(1)} giờ
                                 </div>
                               </div>
@@ -876,7 +945,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                   });
                                 }
                               }}
-                              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+                              className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-sky-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
                             >
                               <span>Xem chi tiết và duyệt bảng lương</span>
                               <ArrowRight className="w-4 h-4" />
@@ -1087,7 +1156,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveSlide(1)}
-                        className="mt-3 text-sm text-sky-600 font-semibold hover:underline cursor-pointer"
+                        className="mt-3 text-sm text-cyan-600 font-semibold hover:underline cursor-pointer"
                       >
                         Quay về danh sách
                       </button>

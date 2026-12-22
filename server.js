@@ -38,6 +38,7 @@ import {
   syncAllExistingOrdersToAccounting,
 } from './server/orderAccountingSync.js';
 import { syncPersonalRequestAdvanceToFinance } from './services/advanceAccountingSyncService.js';
+import { calculatePit2026 } from './server/routes/taxInvoiceRouter.js';
 import { syncTasksAutoCompletion } from './server/taskAutoCompletionService.js';
 import { calculateCustomerPreviousDebt } from './server/customerDebtHelper.js';
 import { ensureAndMigrateProductionOrders } from './server/productionOrderMigration.js';
@@ -23947,6 +23948,114 @@ app.get('/api/notifications', async (req, res) => {
       };
     });
 
+    // Tự động đối chiếu trạng thái xử lý thực tế từ DB cho các thông báo (Đã xử lý / Chờ xử lý)
+    try {
+      const entityIds = new Set();
+      const extractedCodes = new Set();
+      for (const it of items) {
+        if (it.entityId) entityIds.add(String(it.entityId).trim());
+        const codeMatches = String(it.title || '').match(/\b(?:YCCHI|YCMH|YC|DH|DBH|ERR|QC|MP|PO|PXH|PNH)-[A-Z0-9-]+\b/gi);
+        if (codeMatches) codeMatches.forEach((c) => extractedCodes.add(c.toUpperCase()));
+      }
+      const allLookupKeys = Array.from(new Set([...entityIds, ...extractedCodes]));
+
+      const [approvalRows, poRows, soRows, defectRows, qcRows] = allLookupKeys.length > 0
+        ? await Promise.all([
+            prisma.approvalRequest.findMany({
+              where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
+              select: { id: true, code: true, status: true },
+            }).catch(() => []),
+            prisma.purchaseOrder.findMany({
+              where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
+              select: { id: true, code: true, trangThai: true },
+            }).catch(() => []),
+            prisma.saleOrder.findMany({
+              where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
+              select: { id: true, code: true, trangThai: true },
+            }).catch(() => []),
+            prisma.defectRecord.findMany({
+              where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
+              select: { id: true, code: true, status: true },
+            }).catch(() => []),
+            prisma.qualityInspection.findMany({
+              where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
+              select: { id: true, code: true, status: true },
+            }).catch(() => []),
+          ])
+        : [[], [], [], [], []];
+
+      const statusByKey = new Map();
+      const putStatus = (id, code, isDone) => {
+        if (id) statusByKey.set(String(id).trim(), isDone ? 'resolved' : 'pending');
+        if (code) statusByKey.set(String(code).trim().toUpperCase(), isDone ? 'resolved' : 'pending');
+      };
+
+      const DONE_STATUSES = new Set([
+        'approved', 'rejected', 'completed', 'cancelled', 'canceled', 'closed', 'resolved', 'paid', 'disbursed',
+        'received', 'ordered', 'delivered', 'da_duyet', 'da_xu_ly', 'hoan_thanh', 'da_giao', 'đã hoàn thành', 'đạt',
+      ]);
+
+      for (const a of approvalRows) {
+        putStatus(a.id, a.code, DONE_STATUSES.has(String(a.status || '').toLowerCase().trim()));
+      }
+      for (const p of poRows) {
+        const st = String(p.trangThai || '').toLowerCase().trim();
+        putStatus(p.id, p.code, Boolean(st && st !== 'pending' && st !== 'draft' && st !== 'cho_duyet' && st !== 'waiting_approval'));
+      }
+      for (const s of soRows) {
+        const st = String(s.trangThai || '').toLowerCase().trim();
+        putStatus(s.id, s.code, DONE_STATUSES.has(st));
+      }
+      for (const d of defectRows) {
+        putStatus(d.id, d.code, DONE_STATUSES.has(String(d.status || '').toLowerCase().trim()));
+      }
+      for (const q of qcRows) {
+        putStatus(q.id, q.code, DONE_STATUSES.has(String(q.status || '').toLowerCase().trim()));
+      }
+
+      for (const it of items) {
+        let resolvedStatus = null;
+        if (it.slipType === 'ATTENDANCE_SLIP' || it.slipType === 'PAYSLIP') {
+          resolvedStatus = it.isSlipConfirmed ? 'resolved' : 'pending';
+        }
+        if (!resolvedStatus && it.entityId && statusByKey.has(String(it.entityId).trim())) {
+          resolvedStatus = statusByKey.get(String(it.entityId).trim());
+        }
+        if (!resolvedStatus) {
+          const codeMatches = String(it.title || '').match(/\b(?:YCCHI|YCMH|YC|DH|DBH|ERR|QC|MP|PO|PXH|PNH)-[A-Z0-9-]+\b/gi);
+          if (codeMatches) {
+            for (const c of codeMatches) {
+              if (statusByKey.has(c.toUpperCase())) {
+                resolvedStatus = statusByKey.get(c.toUpperCase());
+                break;
+              }
+            }
+          }
+        }
+        if (!resolvedStatus) {
+          const tl = String(it.title || '').toLowerCase();
+          if (
+            tl.includes('đã được duyệt') ||
+            tl.includes('đã phê duyệt') ||
+            tl.includes('đã duyệt') ||
+            tl.includes('đã hoàn thành') ||
+            tl.includes('đã chi tiền') ||
+            tl.includes('đã xác nhận') ||
+            tl.includes('đã từ chối')
+          ) {
+            resolvedStatus = 'resolved';
+          } else {
+            resolvedStatus = it.isRead ? 'resolved' : 'pending';
+          }
+        }
+        it.processingStatus = resolvedStatus;
+      }
+    } catch (stErr) {
+      for (const it of items) {
+        it.processingStatus = it.isRead ? 'resolved' : 'pending';
+      }
+    }
+
     const unreadCount = items.filter((i) => !i.isRead).length;
 
     res.json({
@@ -24465,6 +24574,36 @@ app.patch('/api/messages/read', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error('[PATCH /api/messages/read] Error:', err);
+    res.status(500).json({ error: err.message || 'Lỗi máy chủ' });
+  }
+});
+
+// Xóa tin nhắn (người gửi xóa mềm isDeleted = true; người nhận xóa khỏi danh sách của mình)
+app.delete('/api/messages/:id', async (req, res) => {
+  try {
+    const userId = await resolveCurrentChatUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const msgId = String(req.params.id || '').trim();
+    if (!msgId) return res.status(400).json({ error: 'Thiếu mã tin nhắn' });
+
+    const msg = await prisma.message.findUnique({ where: { id: msgId } });
+    if (!msg) return res.status(404).json({ error: 'Không tìm thấy tin nhắn' });
+
+    if (msg.senderId === userId) {
+      await prisma.message.update({
+        where: { id: msgId },
+        data: { isDeleted: true },
+      });
+    } else {
+      await prisma.messageParticipant.deleteMany({
+        where: { messageId: msgId, userId },
+      });
+    }
+
+    res.json({ success: true, id: msgId });
+  } catch (err) {
+    console.error('[DELETE /api/messages/:id] Error:', err);
     res.status(500).json({ error: err.message || 'Lỗi máy chủ' });
   }
 });
@@ -36137,6 +36276,21 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
   const stdDays = data.stats.workDays || 26;
   let updatedCount = 0;
 
+  // Tải danh sách người phụ thuộc giảm trừ gia cảnh TNCN (6,2tr/người/tháng - NQ 110/2025/UBTVQH15)
+  const depCountMap = new Map();
+  try {
+    const depRows = await prisma.$queryRawUnsafe(
+      `SELECT employee_id, employee_code, COUNT(*) as cnt FROM tax_pit_dependents WHERE is_active = 1 GROUP BY employee_id, employee_code`
+    );
+    for (const r of depRows || []) {
+      const cnt = Number(r.cnt) || 0;
+      if (r.employee_id) depCountMap.set(String(r.employee_id), (depCountMap.get(String(r.employee_id)) || 0) + cnt);
+      if (r.employee_code) depCountMap.set(String(r.employee_code), (depCountMap.get(String(r.employee_code)) || 0) + cnt);
+    }
+  } catch {
+    // Bảng tax_pit_dependents chưa khởi tạo hoặc rỗng
+  }
+
   for (const dept of data.departments) {
     for (const emp of dept.employees) {
       const cong = emp.attendance.reduce((acc, a) => acc + (a?.workday || 0), 0);
@@ -36152,15 +36306,25 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
       const khauTruBH = emp.insuranceDeduction ?? 0;
       const chiPhiCty = emp.employerContribution ?? 0;
       const tamUng = emp.advanceDeduction ?? 0;
-      const net = Math.max(
-        0,
-        Math.round(salaryTheoCong + allowances + otSalary - khauTruBH - tamUng)
-      );
-      const tongChiPhi = Math.round(salaryTheoCong + allowances + otSalary + chiPhiCty);
 
       const existing = await prisma.payroll.findFirst({
         where: { employeeId: emp.id, thang: m, nam: y },
       });
+
+      const thuong = existing ? Number(existing.thuong || 0) : 0;
+      const grossIncome = salaryTheoCong + allowances + otSalary + thuong;
+      const depCount =
+        depCountMap.get(String(emp.id)) ||
+        (emp.code ? depCountMap.get(String(emp.code)) : 0) ||
+        0;
+      // Tính thuế TNCN 2026 chuẩn Luật 109/2025/QH15 & NQ 110/2025/UBTVQH15 (15,5tr + 6,2tr/NPT + biểu 5 bậc)
+      const pitResult = calculatePit2026(grossIncome, khauTruBH, depCount);
+      const thueTNCN = pitResult.pitTax;
+      const net = Math.max(
+        0,
+        Math.round(grossIncome - khauTruBH - thueTNCN - tamUng)
+      );
+      const tongChiPhi = Math.round(grossIncome + chiPhiCty);
 
       if (existing) {
         await prisma.payroll.update({
@@ -36173,6 +36337,7 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
             phuCap: Math.round(allowances),
             luongLamThem: Math.round(otSalary),
             khauTruBH: Math.round(khauTruBH),
+            thueTNCN,
             khauTruKhac: Math.round(tamUng),
             luongThucNhan: net,
             chiPhiCtyDong: Math.round(chiPhiCty),
@@ -36194,7 +36359,7 @@ const upsertMonthPayrollRecords = async (month, year, targetStatus) => {
             thuong: 0,
             luongLamThem: Math.round(otSalary),
             khauTruBH: Math.round(khauTruBH),
-            thueTNCN: 0,
+            thueTNCN,
             khauTruKhac: Math.round(tamUng),
             luongThucNhan: net,
             chiPhiCtyDong: Math.round(chiPhiCty),

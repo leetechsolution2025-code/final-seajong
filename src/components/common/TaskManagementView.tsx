@@ -1092,7 +1092,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
       case 'delayed':
         return {
           trackBg: '#bfdbfe',
-          fillBg: '#2563eb',
+          fillBg: '#0891b2',
         };
       case 'paused':
       case 'on_hold':
@@ -1565,7 +1565,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
           <div className="task-mgmt-toolbar-left" style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 0%', minWidth: 0, flexWrap: 'wrap' }}>
             {!hideTitle && title && (
               <div className="task-mgmt-title-block" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <ListTask size={18} style={{ color: '#6366f1', flexShrink: 0 }} />
+                <ListTask size={18} style={{ color: '#0891b2', flexShrink: 0 }} />
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: '0.975rem', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
@@ -1680,7 +1680,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                 style={{
                   border: '1px solid #cbd5e1',
                   backgroundColor: '#ffffff',
-                  color: '#2563eb',
+                  color: '#0891b2',
                   fontSize: '0.72rem',
                   fontWeight: 700,
                   borderRadius: '6px',
@@ -1721,7 +1721,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                       width: '100%',
                       padding: assigneeSearch ? '6px 24px 6px 10px' : '6px 10px',
                       backgroundColor: '#ffffff',
-                      border: assigneeSearch.trim() ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                      border: assigneeSearch.trim() ? '1.5px solid #0891b2' : '1px solid #cbd5e1',
                       borderRadius: '7px',
                       fontSize: '0.78rem',
                       fontFamily: "'Roboto Condensed', sans-serif",
@@ -1812,7 +1812,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                             setIsAssigneeDropdownOpen(false);
                             setCurrentPage(1);
                           }}
-                          style={{ color: '#2563eb', cursor: 'pointer', textTransform: 'none', fontSize: '0.7rem' }}
+                          style={{ color: '#0891b2', cursor: 'pointer', textTransform: 'none', fontSize: '0.7rem' }}
                         >
                           Xoá lọc
                         </span>
@@ -2060,7 +2060,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                     borderRadius: '5px',
                     border: 'none',
                     backgroundColor: viewMode === 'gantt' ? '#ffffff' : 'transparent',
-                    color: viewMode === 'gantt' ? '#2563eb' : '#64748b',
+                    color: viewMode === 'gantt' ? '#0891b2' : '#64748b',
                     fontWeight: viewMode === 'gantt' ? 700 : 500,
                     fontSize: '0.78rem',
                     cursor: 'pointer',
@@ -2129,7 +2129,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
             {scope === 'showroom_construction' ? (
               <>
                 <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                  Tổng hợp đồng triển khai: <span style={{ color: '#2563eb' }}>{contractGroups.length}</span> hợp đồng
+                  Tổng hợp đồng triển khai: <span style={{ color: '#0891b2' }}>{contractGroups.length}</span> hợp đồng
                 </span>
                 <span style={{ color: '#cbd5e1' }}>•</span>
                 <span>
@@ -2139,7 +2139,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
             ) : (
               <>
                 <span style={{ fontWeight: 700, color: '#0f172a' }}>
-                  Nhóm công việc: <span style={{ color: '#2563eb' }}>{contractGroups.length}</span> nhóm
+                  Nhóm công việc: <span style={{ color: '#0891b2' }}>{contractGroups.length}</span> nhóm
                 </span>
                 <span style={{ color: '#cbd5e1' }}>•</span>
                 <span>
@@ -2474,7 +2474,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                       onClick={() => setIsAddModalOpen(true)}
                       style={{
                         padding: '8px 18px',
-                        backgroundColor: '#2563eb',
+                        backgroundColor: '#0891b2',
                         color: '#ffffff',
                         border: 'none',
                         borderRadius: '6px',
@@ -3138,7 +3138,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                             onClick={() => setIsAddModalOpen(true)}
                             style={{
                               padding: '8px 18px',
-                              backgroundColor: '#2563eb',
+                              backgroundColor: '#0891b2',
                               color: '#ffffff',
                               border: 'none',
                               borderRadius: '6px',
@@ -3364,7 +3364,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                                             style={{
                                               fontSize: '0.72rem',
                                               fontWeight: 800,
-                                              color: task.progress === 100 ? '#10b981' : '#2563eb',
+                                              color: task.progress === 100 ? '#10b981' : '#0891b2',
                                             }}
                                           >
                                             {task.progress}%
@@ -3789,12 +3789,12 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sliders size={13} style={{ color: '#2563eb' }} />
+                  <Sliders size={13} style={{ color: '#0891b2' }} />
                   <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#334155' }}>
                     Cập nhật tiến độ thực hiện
                   </span>
                 </div>
-                <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#2563eb' }}>
+                <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#0891b2' }}>
                   {updatingProgress}%
                 </span>
               </div>
@@ -3843,7 +3843,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                     style={{
                       width: `${updatingProgress}%`,
                       height: '100%',
-                      backgroundColor: '#2563eb',
+                      backgroundColor: '#0891b2',
                     }}
                   />
                 </div>
@@ -4105,7 +4105,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
               <div style={{ marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>Tiến độ tổng thể</span>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: '#2563eb' }}>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: '#0891b2' }}>
                     {selectedContractGroup.avgProgress}%
                   </span>
                 </div>
@@ -4126,7 +4126,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                         selectedContractGroup.avgProgress === 100
                           ? '#10b981'
                           : selectedContractGroup.avgProgress > 50
-                            ? '#2563eb'
+                            ? '#0891b2'
                             : '#f59e0b',
                       borderRadius: '999px',
                       transition: 'width 0.3s ease',
@@ -4224,7 +4224,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#2563eb' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0891b2' }}>
                           {task.code}
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>

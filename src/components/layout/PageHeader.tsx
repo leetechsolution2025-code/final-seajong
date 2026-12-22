@@ -1,4 +1,6 @@
 import React, { useState, useEffect, memo } from 'react';
+import { useOptionalDepartment } from '../../context/DepartmentContext';
+import { getActiveSidebarMeta } from './Sidebar';
 
 export interface PageHeaderProps {
   /** Tên phòng ban / tiêu đề trang */
@@ -74,6 +76,12 @@ export const PageHeader: React.FC<PageHeaderProps> = memo(({
   badge,
 }) => {
   const colors = COLOR_MAP[color] ?? COLOR_MAP.indigo;
+  const deptCtx = useOptionalDepartment();
+  const sidebarMeta = deptCtx
+    ? getActiveSidebarMeta(deptCtx.activeDeptCode, deptCtx.activeMenuKey)
+    : null;
+  const resolvedTitle = sidebarMeta?.menuLabel || title;
+  const resolvedBadge = sidebarMeta?.deptName || badge;
 
   return (
     <div className="page-header-bar select-none">
@@ -87,10 +95,10 @@ export const PageHeader: React.FC<PageHeaderProps> = memo(({
         {/* Text */}
         <div className="ph-text">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="page-header-title">{title}</h1>
-            {badge && (
+            <h1 className="page-header-title">{resolvedTitle}</h1>
+            {resolvedBadge && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-cyan-50 text-cyan-700 border border-cyan-200/80">
-                {badge}
+                {resolvedBadge}
               </span>
             )}
           </div>

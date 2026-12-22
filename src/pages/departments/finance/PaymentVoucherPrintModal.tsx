@@ -112,7 +112,7 @@ const parseDateParts = (dateStr?: string) => {
 };
 
 /**
- * Component Modal xem trước và in Phiếu Chi chuẩn Thông tư 200/2014/TT-BTC & TT 133/2016/TT-BTC
+ * Component Modal xem trước và in Phiếu Chi chuẩn Thông tư 99/2025/TT-BTC
  * (Mẫu số 02 - TT: Phiếu chi kèm đầy đủ định khoản kép kế toán và 5 chữ ký)
  */
 export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> = ({
@@ -218,10 +218,10 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
             <div style={{ textAlign: 'center', minWidth: '34%' }}>
               <div style={{ fontWeight: 'bold', fontSize: '11.5pt' }}>Mẫu số 02 - TT</div>
               <div style={{ fontSize: '9.5pt', fontStyle: 'italic', marginTop: '2px' }}>
-                (Ban hành theo Thông tư số 200/2014/TT-BTC
+                (Ban hành theo Thông tư số 99/2025/TT-BTC
               </div>
               <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>
-                Ngày 22/12/2014 của Bộ Tài chính)
+                Ngày 27/10/2025 của Bộ Tài chính)
               </div>
             </div>
           </div>

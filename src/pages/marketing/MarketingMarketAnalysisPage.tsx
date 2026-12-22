@@ -332,7 +332,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                           onClick={() => handleChannelChange(ch)}
                           className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-all cursor-pointer ${
                             active
-                              ? "bg-indigo-600 text-white border-indigo-600"
+                              ? "bg-cyan-600 text-white border-cyan-600"
                               : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                           }`}
                         >
@@ -350,7 +350,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                 type="submit"
                 form="campaign-form"
                 disabled={loading}
-                className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer border-0 disabled:opacity-50"
+                className="w-full py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer border-0 disabled:opacity-50"
               >
                 {loading ? (
                   <>
@@ -433,7 +433,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                         <span>Tóm tắt chiến lược điều hành</span>
                       </span>
                       {result?.opportunityScore && (
-                        <span className="text-[11px] font-black px-2 py-0.5 rounded bg-indigo-600 text-white">
+                        <span className="text-[11px] font-black px-2 py-0.5 rounded bg-cyan-600 text-white">
                           Điểm cơ hội: {result.opportunityScore}/100
                         </span>
                       )}
@@ -580,7 +580,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                         <div
                           className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-xs ${
                             msg.role === "user"
-                              ? "bg-indigo-600 text-white"
+                              ? "bg-cyan-600 text-white"
                               : "bg-slate-100 text-slate-700"
                           }`}
                         >
@@ -589,7 +589,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                         <div
                           className={`p-3 rounded-xl max-w-[85%] text-xs leading-relaxed ${
                             msg.role === "user"
-                              ? "bg-indigo-600 text-white"
+                              ? "bg-cyan-600 text-white"
                               : "bg-slate-100 text-slate-800 whitespace-pre-wrap"
                           }`}
                         >
@@ -631,7 +631,7 @@ export const MarketingMarketAnalysisPage: React.FC = () => {
                         type="button"
                         onClick={() => handleSendChat()}
                         disabled={sendingChat || !inputMessage.trim()}
-                        className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer border-0 disabled:opacity-50"
+                        className="h-9 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer border-0 disabled:opacity-50"
                       >
                         {sendingChat ? "..." : "Gửi"}
                       </button>

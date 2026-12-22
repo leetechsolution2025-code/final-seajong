@@ -155,8 +155,46 @@ export const InvoicesTaxView: React.FC<InvoicesTaxViewProps> = ({ onShowToast })
   };
 
   const handleXmlFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (files.length === 0) return;
+
+    // Nhập hàng loạt nhiều file XML cùng lúc (có tự động chống trùng số/ký hiệu/MST)
+    if (files.length > 1) {
+      try {
+        const xmlFiles = await Promise.all(
+          files.map(async (f) => ({
+            fileName: f.name,
+            xmlContent: await f.text(),
+          }))
+        );
+        const res = await fetch('/api/finance/tax/invoices/import-xml', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            xmlFiles,
+            invoiceType: typeFilter === 'output' ? 'output' : 'input',
+            paymentMethod: 'transfer',
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          notify('error', 'Nhập hàng loạt thất bại', data.error || 'Không thể nhập các file XML.');
+          return;
+        }
+        await loadInvoices();
+        notify(
+          'success',
+          'Nhập XML hàng loạt hoàn tất',
+          `Đã nhập ${data.importedCount || 0} hóa đơn mới${data.duplicateCount ? `, bỏ qua ${data.duplicateCount} hóa đơn trùng` : ''}.`
+        );
+      } catch (err: any) {
+        notify('error', 'Lỗi nhập XML hàng loạt', err?.message || 'Không thể đọc danh sách tệp XML.');
+      }
+      return;
+    }
+
+    const file = files[0];
     if (!file) return;
 
     try {
@@ -374,6 +412,7 @@ export const InvoicesTaxView: React.FC<InvoicesTaxViewProps> = ({ onShowToast })
         ref={xmlInputRef}
         type="file"
         accept=".xml,text/xml,application/xml"
+        multiple
         onChange={handleXmlFileSelected}
         className="hidden"
       />
@@ -588,32 +627,54 @@ export const InvoicesTaxView: React.FC<InvoicesTaxViewProps> = ({ onShowToast })
             </Button>
           </div>
 
-          <Select
-            label="Phân loại hóa đơn"
-            value={invForm.invoiceType}
-            onChange={(e) => {
-              const nextType = e.target.value;
-              setInvForm((prev) => {
-                if (!xmlParties) return { ...prev, invoiceType: nextType };
-                return {
-                  ...prev,
-                  invoiceType: nextType,
-                  partnerName:
-                    nextType === 'input'
-                      ? xmlParties.sellerName || xmlParties.buyerName
-                      : xmlParties.buyerName || xmlParties.sellerName,
-                  partnerTaxCode:
-                    nextType === 'input'
-                      ? xmlParties.sellerMst || xmlParties.buyerMst
-                      : xmlParties.buyerMst || xmlParties.sellerMst,
-                };
-              });
-            }}
-            options={[
-              { value: 'input', label: 'Hóa đơn mua vào (Đầu vào)' },
-              { value: 'output', label: 'Hóa đơn bán ra (Đầu ra)' },
-            ]}
-          />
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">Phân loại hóa đơn</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { value: 'input', label: 'Hóa đơn mua vào' },
+                { value: 'output', label: 'Hóa đơn bán ra' },
+              ].map((opt) => {
+                const checked = invForm.invoiceType === opt.value;
+                return (
+                  <label
+                    key={opt.value}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                      checked
+                        ? 'border-teal-600 bg-teal-50/70 text-teal-800'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="invoiceType"
+                      value={opt.value}
+                      checked={checked}
+                      onChange={() => {
+                        const nextType = opt.value;
+                        setInvForm((prev) => {
+                          if (!xmlParties) return { ...prev, invoiceType: nextType };
+                          return {
+                            ...prev,
+                            invoiceType: nextType,
+                            partnerName:
+                              nextType === 'input'
+                                ? xmlParties.sellerName || xmlParties.buyerName
+                                : xmlParties.buyerName || xmlParties.sellerName,
+                            partnerTaxCode:
+                              nextType === 'input'
+                                ? xmlParties.sellerMst || xmlParties.buyerMst
+                                : xmlParties.buyerMst || xmlParties.sellerMst,
+                          };
+                        });
+                      }}
+                      className="accent-teal-600"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Input
               label="Số hóa đơn"

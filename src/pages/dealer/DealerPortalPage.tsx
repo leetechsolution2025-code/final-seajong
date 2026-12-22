@@ -2822,7 +2822,7 @@ export const DealerPortalPage: React.FC = () => {
                   type="button"
                   disabled={isSavingSupportTicket}
                   onClick={() => handleSubmitDraftSupportTicket(selectedSupportTicket)}
-                  className="flex-1 py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="flex-1 py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Send className="w-4 h-4" />
                   <span>Gửi yêu cầu</span>

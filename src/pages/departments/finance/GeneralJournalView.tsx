@@ -1323,7 +1323,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Printer size={18} style={{ color: '#4f46e5' }} />
                 <span style={{ fontWeight: 700, fontSize: '0.875rem' }}>
-                  Mẫu in Sổ Nhật Ký Chung (Mẫu số S03a-DN theo TT 200/2014/TT-BTC)
+                  Mẫu in Sổ Nhật Ký Chung (Mẫu số S03a-DN theo TT 99/2025/TT-BTC)
                 </span>
               </div>
               <button
@@ -1356,9 +1356,9 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
                       <td style={{ verticalAlign: 'top', textAlign: 'right', width: '40%' }}>
                         <div style={{ fontWeight: 'bold', fontSize: '10pt' }}>Mẫu số S03a-DN</div>
                         <div style={{ fontSize: '8.5pt', fontStyle: 'italic', color: '#475569' }}>
-                          (Ban hành theo Thông tư số 200/2014/TT-BTC
+                          (Ban hành theo Thông tư số 99/2025/TT-BTC
                           <br />
-                          ngày 22/12/2014 của Bộ Tài chính)
+                          ngày 27/10/2025 của Bộ Tài chính)
                         </div>
                       </td>
                     </tr>

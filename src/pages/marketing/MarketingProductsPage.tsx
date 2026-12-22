@@ -248,7 +248,7 @@ export const MarketingProductsPage: React.FC = () => {
                     >
                       <div
                         className={`w-7 h-4 rounded-full transition-colors relative ${
-                          active ? 'bg-blue-600 shadow-2xs' : 'bg-slate-300'
+                          active ? 'bg-cyan-600 shadow-2xs' : 'bg-slate-300'
                         }`}
                       >
                         <div
@@ -323,7 +323,7 @@ export const MarketingProductsPage: React.FC = () => {
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${
                     syncing
                       ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse'
-                      : 'bg-blue-700 hover:bg-blue-600 text-white'
+                      : 'bg-cyan-700 hover:bg-cyan-600 text-white'
                   }`}
                   title={syncing ? 'Đang đồng bộ - Nhấn để xem tiến trình' : 'Đồng bộ từ seajong.com'}
                 >
@@ -702,7 +702,7 @@ export const MarketingProductsPage: React.FC = () => {
                         ? 'bg-gradient-to-r from-blue-600 to-emerald-500'
                         : syncLog?.status === 'error'
                         ? 'bg-rose-500'
-                        : 'bg-blue-600'
+                        : 'bg-cyan-600'
                     }`}
                     style={{
                       width:
@@ -801,7 +801,7 @@ export const MarketingProductsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleStartSync}
-                      className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <i className="bi bi-arrow-repeat" />
                       Thử lại
@@ -822,7 +822,7 @@ export const MarketingProductsPage: React.FC = () => {
                         fetchProducts();
                         setShowSyncModal(false);
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      className="flex-1 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <i className="bi bi-grid-3x3-gap-fill" />
                       Xem sản phẩm

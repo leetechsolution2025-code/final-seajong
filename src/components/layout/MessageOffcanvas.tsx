@@ -2,11 +2,14 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getAvatarInitials } from '../../utils/avatar';
 import { Offcanvas } from '../common/Offcanvas';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { SuggestionInput, type SuggestionItem } from '../common/SuggestionInput';
+import { Button } from '../common/Button';
 import {
   MessageSquare,
   Search,
   X,
-  ArrowLeft,
+  ChevronLeft,
   CheckCheck,
   CheckCircle2,
   ChevronRight,
@@ -19,6 +22,7 @@ import {
   Loader2,
   Phone,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 
 export interface SalesStaffMember {
@@ -58,7 +62,24 @@ interface MessageItem {
   isSentByMe?: boolean;
   recipientName?: string | null;
   recipientUserId?: string | null;
+  audienceType?: 'individual' | 'group' | 'department';
+  audienceValue?: string;
 }
+
+type StartChatTarget =
+  | {
+      audienceType: 'individual';
+      user: RecipientData['users'][number];
+    }
+  | {
+      audienceType: 'group';
+      users: RecipientData['users'][number][];
+    }
+  | {
+      audienceType: 'department';
+      department: { code: string; name: string };
+      memberCount: number;
+    };
 
 interface ThreadMsg {
   id: string;
@@ -210,8 +231,8 @@ function VoiceAttachmentPlayer({
         gap: '10px',
         padding: '8px 11px',
         borderRadius: '12px',
-        background: isBubbleSentByMe ? 'rgba(0, 104, 255, 0.08)' : '#f8fafc',
-        border: isBubbleSentByMe ? '1px solid rgba(0, 104, 255, 0.2)' : '1px solid #e2e8f0',
+        background: isBubbleSentByMe ? 'rgba(8, 145, 178, 0.08)' : '#f8fafc',
+        border: isBubbleSentByMe ? '1px solid rgba(8, 145, 178, 0.2)' : '1px solid #e2e8f0',
         minWidth: '210px',
         maxWidth: '100%',
       }}
@@ -247,14 +268,14 @@ function VoiceAttachmentPlayer({
           height: '34px',
           borderRadius: '50%',
           border: 'none',
-          background: '#0068ff',
+          background: '#0891b2',
           color: '#ffffff',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
           flexShrink: 0,
-          boxShadow: '0 2px 6px rgba(0, 104, 255, 0.25)',
+          boxShadow: '0 2px 6px rgba(8, 145, 178, 0.25)',
         }}
       >
         <i
@@ -289,10 +310,10 @@ function VoiceAttachmentPlayer({
                   transition: 'height 0.15s ease, background-color 0.15s ease',
                   background: isBubbleSentByMe
                     ? active
-                      ? '#0068ff'
-                      : 'rgba(0, 104, 255, 0.25)'
+                      ? '#0891b2'
+                      : 'rgba(8, 145, 178, 0.25)'
                     : active
-                    ? '#0068ff'
+                    ? '#0891b2'
                     : '#cbd5e1',
                 }}
               />
@@ -311,7 +332,7 @@ function VoiceAttachmentPlayer({
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <i className="bi bi-mic-fill" style={{ fontSize: '10px', color: '#0068ff' }} />
+            <i className="bi bi-mic-fill" style={{ fontSize: '10px', color: '#0891b2' }} />
             Tin nhắn thoại
           </span>
           <span style={{ fontFamily: 'monospace' }}>
@@ -1058,7 +1079,7 @@ function VoiceControlPanel({
             lineHeight: 1.4,
           }}
         >
-          <i className="bi bi-quote text-[#0068ff]" style={{ marginRight: '4px' }} />
+          <i className="bi bi-quote text-[#0891b2]" style={{ marginRight: '4px' }} />
           {liveTranscript}
         </div>
       )}
@@ -1095,7 +1116,7 @@ function AttachmentList({
               borderRadius: '10px',
               overflow: 'hidden',
               border: isBubbleSentByMe
-                ? '1px solid #c7dcfc'
+                ? '1px solid #a5f3fc'
                 : '1px solid #e2e8f0',
               maxWidth: '100%',
             }}
@@ -1146,7 +1167,7 @@ function AttachmentList({
                 download={att.name}
                 style={{
                   fontSize: '11px',
-                  color: '#0068ff',
+                  color: '#0891b2',
                   fontWeight: 600,
                   textDecoration: 'none',
                   flexShrink: 0,
@@ -1170,7 +1191,7 @@ function AttachmentList({
               background: isBubbleSentByMe ? 'rgba(255,255,255,0.85)' : '#f8fafc',
               borderRadius: '8px',
               border: isBubbleSentByMe
-                ? '1px solid #c7dcfc'
+                ? '1px solid #a5f3fc'
                 : '1px solid #e2e8f0',
               textDecoration: 'none',
             }}
@@ -1180,7 +1201,7 @@ function AttachmentList({
                 width: '28px',
                 height: '28px',
                 borderRadius: '7px',
-                background: isBubbleSentByMe ? '#e5efff' : '#f1f5f9',
+                background: isBubbleSentByMe ? '#ecfeff' : '#f1f5f9',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1189,7 +1210,7 @@ function AttachmentList({
             >
               <i
                 className={`bi ${getFileIcon(att.type, att.name)}`}
-                style={{ fontSize: '14px', color: '#0068ff' }}
+                style={{ fontSize: '14px', color: '#0891b2' }}
               />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -1219,7 +1240,7 @@ function AttachmentList({
               className="bi bi-download"
               style={{
                 fontSize: '13px',
-                color: '#0068ff',
+                color: '#0891b2',
                 flexShrink: 0,
               }}
             />
@@ -1230,414 +1251,367 @@ function AttachmentList({
   );
 }
 
-// ── Form Soạn tin nhắn mới (Dành cho Nhân viên nội bộ) ────────────────────────
+// ── Form Chọn người nhận để bắt đầu nhắn tin (Dành cho Nhân viên nội bộ) ──────
 function SendSheet({
-  onBack,
-  onSent,
+  onStartChat,
   chatHeaders,
 }: {
-  onBack: () => void;
-  onSent: () => void;
+  onStartChat: (target: StartChatTarget) => void;
   chatHeaders: Record<string, string>;
 }) {
-  const [content, setContent] = useState('');
-  const [audience, setAudience] = useState<'individual' | 'group'>('individual');
+  const [audience, setAudience] = useState<'individual' | 'group' | 'department'>('individual');
   const [targetVal, setTargetVal] = useState('');
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [selectedDeptCode, setSelectedDeptCode] = useState('');
   const [userSearch, setUserSearch] = useState('');
   const [recipients, setRecipients] = useState<RecipientData>({ departments: [], users: [] });
-  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const sendSheetVoice = useVoiceMessaging({
-    textValue: content,
-    setTextValue: setContent,
-    onAttachAudio: (att) => setAttachments((prev) => [...prev, att]),
-    onSendAudioNow: (att, recognizedText) => {
-      setAttachments((prev) => [...prev, att]);
-      if (recognizedText && !content.trim()) {
-        setContent(recognizedText);
-      }
-    },
-  });
 
   useEffect(() => {
     fetch('/api/notifications/recipients', { headers: chatHeaders })
       .then((r) => (r.ok ? r.json() : { departments: [], users: [] }))
       .then((d) => {
-        if (d && Array.isArray(d.users)) setRecipients(d);
+        if (d && Array.isArray(d.users)) {
+          setRecipients({
+            departments: Array.isArray(d.departments) ? d.departments : [],
+            users: d.users,
+          });
+        }
       })
       .catch(() => {});
   }, [chatHeaders]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    files.forEach((file) => {
-      if (file.size > 5 * 1024 * 1024) {
-        setError(`Tệp "${file.name}" vượt quá giới hạn 5MB.`);
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        setAttachments((prev) => [
-          ...prev,
-          {
-            name: file.name,
-            size: file.size,
-            type: file.type || 'application/octet-stream',
-            dataUrl: reader.result as string,
-          },
-        ]);
-      };
-      reader.readAsDataURL(file);
-    });
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const removeAttachment = (idx: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== idx));
-  };
 
   const toggleGroupUser = (id: string) => {
     setGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (sending) return;
-    if (!content.trim() && attachments.length === 0) {
-      setError('Vui lòng nhập nội dung tin nhắn hoặc đính kèm tệp.');
-      return;
-    }
-    if (audience === 'individual' && !targetVal) {
-      setError('Vui lòng chọn người nhận.');
-      return;
-    }
-    if (audience === 'group' && groupIds.length === 0) {
-      setError('Vui lòng chọn ít nhất 1 người nhận.');
-      return;
+  // Danh sách phòng ban kèm số lượng nhân sự
+  const departmentList = React.useMemo(() => {
+    const countMap = new Map<string, number>();
+    for (const u of recipients.users) {
+      const code = u.departmentCode || '';
+      if (code) countMap.set(code, (countMap.get(code) || 0) + 1);
     }
 
-    setSending(true);
-    setError('');
-    try {
-      const res = await fetch('/api/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...chatHeaders,
-        },
-        body: JSON.stringify({
-          content,
-          audienceType: audience,
-          audienceValue: audience === 'group' ? groupIds.join(',') : targetVal,
-          attachments: attachments.length > 0 ? attachments : undefined,
-        }),
-      });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || 'Lỗi gửi');
+    if (recipients.departments.length > 0) {
+      return recipients.departments.map((d) => ({
+        code: d.code,
+        name: d.name,
+        memberCount: countMap.get(d.code) || 0,
+      }));
+    }
+
+    // Fallback: gom phòng ban từ danh sách nhân sự nếu API chưa trả mảng departments
+    const fallbackMap = new Map<string, { code: string; name: string; memberCount: number }>();
+    for (const u of recipients.users) {
+      const code = u.departmentCode || u.department || '';
+      const name = u.department || u.departmentCode || '';
+      if (!code || !name) continue;
+      const existing = fallbackMap.get(code);
+      if (existing) {
+        existing.memberCount += 1;
+      } else {
+        fallbackMap.set(code, { code, name, memberCount: 1 });
       }
-      onSent();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setSending(false);
+    }
+    return Array.from(fallbackMap.values());
+  }, [recipients]);
+
+  const normalizeSearch = (str: string) =>
+    str
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'd')
+      .toLowerCase()
+      .trim();
+
+  const filteredUsers = React.useMemo(() => {
+    const q = normalizeSearch(userSearch);
+    if (!q) return recipients.users;
+    return recipients.users.filter((u) => {
+      return (
+        normalizeSearch(u.name || '').includes(q) ||
+        normalizeSearch(u.code || '').includes(q) ||
+        normalizeSearch(u.department || '').includes(q) ||
+        normalizeSearch(u.position || '').includes(q)
+      );
+    });
+  }, [recipients.users, userSearch]);
+
+  const filteredDepartments = React.useMemo(() => {
+    const q = normalizeSearch(userSearch);
+    if (!q) return departmentList;
+    return departmentList.filter(
+      (d) => normalizeSearch(d.name).includes(q) || normalizeSearch(d.code).includes(q)
+    );
+  }, [departmentList, userSearch]);
+
+  const suggestions = React.useMemo<SuggestionItem[]>(() => {
+    if (audience === 'department') {
+      return departmentList.map((d) => ({
+        id: d.code,
+        value: d.name,
+        label: d.name,
+        subText: `${d.memberCount} nhân sự`,
+      }));
+    }
+    return recipients.users.map((u) => ({
+      id: u.id,
+      value: u.name,
+      label: u.name,
+      subText: [u.position, u.department].filter(Boolean).join(' • ') || u.code || undefined,
+      category: u.department || undefined,
+    }));
+  }, [audience, departmentList, recipients.users]);
+
+  const handleSelectSuggestion = (item: SuggestionItem) => {
+    if (!item.id) return;
+    if (audience === 'individual') {
+      setTargetVal(item.id);
+    } else if (audience === 'group') {
+      setGroupIds((prev) => (prev.includes(item.id!) ? prev : [...prev, item.id!]));
+      setUserSearch('');
+    } else {
+      setSelectedDeptCode(item.id);
+    }
+  };
+
+  const canStartChat =
+    (audience === 'individual' && Boolean(targetVal)) ||
+    (audience === 'group' && groupIds.length > 0) ||
+    (audience === 'department' && Boolean(selectedDeptCode));
+
+  const handleStartChat = () => {
+    if (!canStartChat) return;
+    if (audience === 'individual') {
+      const user = recipients.users.find((u) => u.id === targetVal);
+      if (user) onStartChat({ audienceType: 'individual', user });
+      return;
+    }
+    if (audience === 'group') {
+      const users = recipients.users.filter((u) => groupIds.includes(u.id));
+      if (users.length > 0) onStartChat({ audienceType: 'group', users });
+      return;
+    }
+    const dept = departmentList.find((d) => d.code === selectedDeptCode);
+    if (dept) {
+      onStartChat({
+        audienceType: 'department',
+        department: { code: dept.code, name: dept.name },
+        memberCount: dept.memberCount,
+      });
     }
   };
 
   const audienceOpts = [
-    { key: 'individual', label: 'Cá nhân', icon: 'bi-person-fill' },
-    { key: 'group', label: 'Nhóm người', icon: 'bi-people-fill' },
+    { key: 'individual', label: 'Cá nhân' },
+    { key: 'group', label: 'Nhóm người' },
+    { key: 'department', label: 'Phòng ban' },
   ] as const;
 
-  const filteredUsers = recipients.users.filter((u) => {
-    const q = userSearch.toLowerCase();
-    return (
-      (u.code || '').toLowerCase().includes(q) ||
-      u.id.toLowerCase().includes(q) ||
-      u.name.toLowerCase().includes(q) ||
-      (u.department || '').toLowerCase().includes(q) ||
-      (u.position || '').toLowerCase().includes(q)
-    );
-  });
-
-  const inp: React.CSSProperties = {
-    width: '100%',
-    padding: '8px 11px',
-    border: '1.5px solid #e2e8f0',
-    borderRadius: '8px',
-    fontSize: '13px',
-    color: '#0f172a',
-    background: '#fff',
-    outline: 'none',
-    boxSizing: 'border-box',
-    fontFamily: 'inherit',
-  };
-
   return (
-    <div className="flex flex-col h-full bg-white">
-      <form
-        onSubmit={handleSend}
-        className="flex-1 overflow-y-auto p-4 flex flex-col gap-3.5"
-      >
-        {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-xs font-medium flex items-center gap-2">
-            <i className="bi bi-exclamation-circle-fill shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div>
-          <label className="text-xs font-bold text-slate-700 block mb-1.5">
+    <div className="flex flex-col h-full bg-white overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col p-4 gap-3 overflow-hidden">
+        {/* Radio button: Cá nhân / Nhóm người / Phòng ban */}
+        <div className="shrink-0">
+          <label className="text-xs font-bold text-slate-700 block mb-2">
             Gửi đến <span className="text-rose-500">*</span>
           </label>
-          <div className="grid grid-cols-2 gap-2">
-            {audienceOpts.map((opt) => {
-              const active = audience === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => {
+          <div className="flex items-center gap-5">
+            {audienceOpts.map((opt) => (
+              <label
+                key={opt.key}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none"
+              >
+                <input
+                  type="radio"
+                  name="messageAudience"
+                  value={opt.key}
+                  checked={audience === opt.key}
+                  onChange={() => {
                     setAudience(opt.key);
                     setTargetVal('');
                     setGroupIds([]);
+                    setSelectedDeptCode('');
                     setUserSearch('');
                   }}
-                  className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                    active
-                      ? 'border-[#0068ff] bg-[#0068ff]/10 text-[#0068ff] shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <i className={`bi ${opt.icon}`} />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
+                  className="accent-[#0891b2] w-3.5 h-3.5 cursor-pointer"
+                />
+                <span className={audience === opt.key ? 'font-semibold text-[#0891b2]' : ''}>
+                  {opt.label}
+                </span>
+              </label>
+            ))}
           </div>
         </div>
 
-        {(audience === 'individual' || audience === 'group') && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-700">
-                {audience === 'individual' ? 'Chọn người nhận' : 'Chọn thành viên nhận tin'}{' '}
-                <span className="text-rose-500">*</span>
-              </label>
-              {audience === 'group' && groupIds.length > 0 && (
-                <span className="text-[11px] font-semibold text-[#0068ff] bg-[#0068ff]/10 px-2 py-0.5 rounded-full border border-[#0068ff]/20">
-                  Đã chọn {groupIds.length} người
-                </span>
-              )}
-            </div>
-
-            <div className="relative flex items-center">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
-              <input
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Tìm theo tên hoặc phòng ban..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0068ff] focus:border-[#0068ff] focus:bg-white text-slate-800 placeholder-slate-400"
-              />
-            </div>
-
-            <div className="max-h-[160px] overflow-y-auto border border-slate-200 rounded-xl bg-white divide-y divide-slate-100 shadow-2xs">
-              {filteredUsers.length === 0 ? (
-                <p className="m-0 p-3 text-center text-xs text-slate-400">
-                  Không tìm thấy người nhận phù hợp
-                </p>
-              ) : (
-                filteredUsers.map((u) => {
-                  const checked =
-                    audience === 'individual' ? targetVal === u.id : groupIds.includes(u.id);
-                  return (
-                    <div
-                      key={u.id}
-                      onClick={() => {
-                        if (audience === 'individual') {
-                          setTargetVal(u.id);
-                        } else {
-                          toggleGroupUser(u.id);
-                        }
-                      }}
-                      className={`p-2.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
-                        checked ? 'bg-[#0068ff]/8' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      {audience === 'individual' ? (
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'border-[#0068ff] bg-[#0068ff]'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {checked && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                        </div>
-                      ) : (
-                        <div
-                          className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'border-[#0068ff] bg-[#0068ff] text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {checked && <CheckCheck className="w-3 h-3 text-white" />}
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p
-                          className={`m-0 text-xs truncate ${
-                            checked ? 'font-bold text-[#0068ff]' : 'font-semibold text-slate-800'
-                          }`}
-                        >
-                          {u.name}
-                        </p>
-                        {(u.code || u.position || u.department) && (
-                          <span className="text-[10.5px] text-slate-500 block truncate">
-                            {[u.code, u.position, u.department].filter(Boolean).join(' • ')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        )}
-
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
+        {/* Ô nhập chọn người nhận có danh sách gợi ý (SuggestionInput) */}
+        <div className="shrink-0">
+          <div className="flex items-center justify-between mb-1">
             <label className="text-xs font-bold text-slate-700">
-              Nội dung tin nhắn <span className="text-rose-500">*</span>
+              {audience === 'individual'
+                ? 'Chọn người nhận'
+                : audience === 'group'
+                ? 'Chọn thành viên nhận tin'
+                : 'Chọn phòng ban nhận tin'}{' '}
+              <span className="text-rose-500">*</span>
             </label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => sendSheetVoice.startVoice('dictation')}
-                className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
-                  sendSheetVoice.isActive && sendSheetVoice.mode === 'dictation'
-                    ? 'bg-rose-50 border-rose-300 text-rose-600 animate-pulse'
-                    : 'bg-[#0068ff]/10 border-[#0068ff]/20 text-[#0068ff] hover:bg-[#0068ff]/20'
-                }`}
-                title="Nhập nội dung bằng giọng nói"
-              >
-                <Mic className="w-3 h-3" />
-                <span>Nói thành chữ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => sendSheetVoice.startVoice('audio')}
-                className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
-                  sendSheetVoice.isActive && sendSheetVoice.mode === 'audio'
-                    ? 'bg-rose-50 border-rose-300 text-rose-600 animate-pulse'
-                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                }`}
-                title="Ghi âm tin nhắn thoại đính kèm"
-              >
-                <i className="bi bi-soundwave text-[11px]" />
-                <span>Ghi âm</span>
-              </button>
-            </div>
+            {audience === 'group' && groupIds.length > 0 && (
+              <span className="text-[11px] font-semibold text-[#0891b2] bg-[#0891b2]/10 px-2 py-0.5 rounded-full border border-[#0891b2]/20">
+                Đã chọn {groupIds.length} người
+              </span>
+            )}
           </div>
-          {sendSheetVoice.isActive && (
-            <div className="mb-2 rounded-xl overflow-hidden border border-[#0068ff]/20">
-              <VoiceControlPanel voice={sendSheetVoice} textValue={content} />
-            </div>
-          )}
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="Nhập tin nhắn hoặc bấm Micro để nói..."
-            rows={3}
-            className="w-full p-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0068ff] focus:border-[#0068ff] focus:bg-white text-slate-800 placeholder-slate-400 resize-none transition-all leading-relaxed"
+          <SuggestionInput
+            value={userSearch}
+            onChange={(val) => {
+              setUserSearch(val);
+              if (!val.trim()) {
+                if (audience === 'individual') setTargetVal('');
+                if (audience === 'department') setSelectedDeptCode('');
+              }
+            }}
+            onSelectSuggestion={handleSelectSuggestion}
+            suggestions={suggestions}
+            placeholder={
+              audience === 'department'
+                ? 'Tìm hoặc chọn phòng ban...'
+                : 'Tìm theo tên, chức vụ hoặc phòng ban...'
+            }
+            emptyMessage={
+              audience === 'department'
+                ? 'Không tìm thấy phòng ban phù hợp'
+                : 'Không tìm thấy người nhận phù hợp'
+            }
           />
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-bold text-slate-700">
-              Đính kèm tệp / ghi âm
-            </label>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-2 py-1 rounded-lg border border-[#0068ff]/20 bg-[#0068ff]/10 hover:bg-[#0068ff]/20 text-[#0068ff] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Paperclip className="w-3.5 h-3.5" />
-              <span>Chọn tệp</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.zip,.rar,.txt"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-          </div>
-
-          {attachments.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {attachments.map((att, idx) =>
-                isAudioAttachment(att) ? (
-                  <div key={idx} className="flex items-center">
-                    <PendingAudioAttachmentChip att={att} onRemove={() => removeAttachment(idx)} />
-                  </div>
-                ) : (
+        {/* Danh sách người nhận / phòng ban tự động chiếm toàn bộ chiều cao khả dụng */}
+        <div className="flex-1 min-h-0 overflow-y-auto border border-slate-200 rounded-xl bg-white divide-y divide-slate-100">
+          {audience === 'department' ? (
+            filteredDepartments.length === 0 ? (
+              <p className="m-0 p-4 text-center text-xs text-slate-400">
+                Không tìm thấy phòng ban phù hợp
+              </p>
+            ) : (
+              filteredDepartments.map((dept) => {
+                const selectedItem = selectedDeptCode === dept.code;
+                return (
                   <div
-                    key={idx}
-                    className="flex items-center gap-2 p-2 bg-slate-50 rounded-xl border border-slate-200"
+                    key={dept.code}
+                    onClick={() => {
+                      setSelectedDeptCode(dept.code);
+                      setUserSearch(dept.name);
+                    }}
+                    className={`px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                      selectedItem ? 'bg-[#0891b2]/10' : 'hover:bg-slate-50'
+                    }`}
                   >
-                    {att.type.startsWith('image/') ? (
-                      <img
-                        src={att.dataUrl}
-                        alt={att.name}
-                        className="w-7 h-7 rounded-md object-cover shrink-0"
-                      />
-                    ) : (
-                      <Paperclip className="w-4 h-4 text-[#0068ff] shrink-0" />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="m-0 text-xs font-semibold text-slate-800 truncate">
-                        {att.name}
-                      </p>
-                      <span className="text-[10px] text-slate-400">
-                        {formatFileSize(att.size)}
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div
+                        className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                          selectedItem
+                            ? 'bg-[#0891b2] text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`m-0 text-xs truncate ${
+                            selectedItem
+                              ? 'font-bold text-[#0891b2]'
+                              : 'font-semibold text-slate-800'
+                          }`}
+                        >
+                          {dept.name}
+                        </p>
+                        <span className="text-[10.5px] text-slate-500 block truncate">
+                          {dept.memberCount} nhân sự
+                        </span>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeAttachment(idx)}
-                      className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
                   </div>
-                )
-              )}
-            </div>
+                );
+              })
+            )
+          ) : filteredUsers.length === 0 ? (
+            <p className="m-0 p-4 text-center text-xs text-slate-400">
+              Không tìm thấy người nhận phù hợp
+            </p>
+          ) : (
+            filteredUsers.map((u) => {
+              const checked =
+                audience === 'individual' ? targetVal === u.id : groupIds.includes(u.id);
+              return (
+                <div
+                  key={u.id}
+                  onClick={() => {
+                    if (audience === 'individual') {
+                      setTargetVal(u.id);
+                      setUserSearch(u.name);
+                    } else {
+                      toggleGroupUser(u.id);
+                    }
+                  }}
+                  className={`px-3 py-2.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    checked ? 'bg-[#0891b2]/10' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  {audience === 'group' && (
+                    <div
+                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+                        checked
+                          ? 'border-[#0891b2] bg-[#0891b2] text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {checked && <CheckCheck className="w-3 h-3 text-white" />}
+                    </div>
+                  )}
+                  <div
+                    className={`w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                      checked ? 'bg-[#0891b2] text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {getAvatarInitials(u.name)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className={`m-0 text-xs truncate ${
+                        checked ? 'font-bold text-[#0891b2]' : 'font-semibold text-slate-800'
+                      }`}
+                    >
+                      {u.name}
+                    </p>
+                    {(u.code || u.position || u.department) && (
+                      <span className="text-[10.5px] text-slate-500 block truncate">
+                        {[u.code, u.position, u.department].filter(Boolean).join(' • ')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
+      </div>
 
-        <button
-          type="submit"
-          disabled={sending}
-          className="mt-auto py-2.5 px-4 rounded-xl bg-[#0068ff] hover:bg-[#0058db] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      {/* Footer chứa nút chuẩn component Button */}
+      <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end shrink-0">
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          disabled={!canStartChat}
+          onClick={handleStartChat}
+          leftIcon={<MessageSquare className="w-4 h-4" />}
+          className="w-full justify-center"
         >
-          {sending ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Send className="w-4 h-4" />
-          )}
-          <span>{sending ? 'Đang gửi...' : 'Gửi tin nhắn ngay'}</span>
-        </button>
-      </form>
+          Nhắn tin
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1824,9 +1798,38 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState<'list' | 'send' | 'detail'>('list');
+  const [slide2Mode, setSlide2Mode] = useState<'send' | 'detail'>('detail');
   const [selected, setSelected] = useState<MessageItem | null>(null);
   const [thread, setThread] = useState<ThreadMsg[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [msgToDelete, setMsgToDelete] = useState<ThreadMsg | null>(null);
+  const [deletingMsg, setDeletingMsg] = useState(false);
+
+  useEffect(() => {
+    if (view === 'send' || view === 'detail') {
+      setSlide2Mode(view);
+    }
+  }, [view]);
+
+  const handleConfirmDeleteMessage = async () => {
+    if (!msgToDelete || deletingMsg) return;
+    setDeletingMsg(true);
+    try {
+      const res = await fetch(`/api/messages/${encodeURIComponent(msgToDelete.id)}`, {
+        method: 'DELETE',
+        headers: getChatHeaders(),
+      });
+      if (res.ok) {
+        setThread((prev) => prev.filter((m) => m.id !== msgToDelete.id));
+        fetchMessages(true);
+      }
+    } catch (err) {
+      console.error('Lỗi xóa tin nhắn:', err);
+    } finally {
+      setDeletingMsg(false);
+      setMsgToDelete(null);
+    }
+  };
 
   const [replyContent, setReplyContent] = useState('');
   const [replyAttachments, setReplyAttachments] = useState<AttachmentItem[]>([]);
@@ -1836,6 +1839,13 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
   const replyFileInputRef = useRef<HTMLInputElement>(null);
   const replyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const threadContainerRef = useRef<HTMLDivElement>(null);
+
+  const scrollThreadToBottom = useCallback((smooth = false) => {
+    const el = threadContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
 
   const fetchMessages = useCallback(
     async (silent = false) => {
@@ -1896,10 +1906,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
           const newThread: ThreadMsg[] = d.thread || [];
           setThread((prev) => {
             if (prev.length !== newThread.length) {
-              setTimeout(
-                () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }),
-                60
-              );
+              requestAnimationFrame(() => scrollThreadToBottom(silent));
             }
             return newThread;
           });
@@ -2018,8 +2025,11 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
       return;
     }
 
+    const isGroupOrDept =
+      (selected.audienceType === 'group' || selected.audienceType === 'department') &&
+      Boolean(selected.audienceValue);
     const replyTargetId = selected.isSentByMe ? selected.recipientUserId : selected.senderId;
-    if (!replyTargetId) {
+    if (!isGroupOrDept && !replyTargetId) {
       setReplyError('Không xác định được người nhận.');
       return;
     }
@@ -2047,8 +2057,8 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
         },
         body: JSON.stringify({
           content: textToSend,
-          audienceType: 'individual',
-          audienceValue: replyTargetId,
+          audienceType: isGroupOrDept ? selected.audienceType : 'individual',
+          audienceValue: isGroupOrDept ? selected.audienceValue : replyTargetId,
           attachments: filesToSend.length > 0 ? filesToSend : undefined,
         }),
       });
@@ -2059,7 +2069,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
       const data = await res.json();
       if (data.message) {
         setThread((prev) => [...prev, data.message]);
-        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);
+        requestAnimationFrame(() => scrollThreadToBottom(true));
       }
       fetchMessages(true);
     } catch (err: any) {
@@ -2128,6 +2138,97 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
     return Array.from(convMap.values());
   }, [messages]);
 
+  const handleStartChat = useCallback(
+    (target: StartChatTarget) => {
+      setReplyContent('');
+      setReplyAttachments([]);
+      setReplyError('');
+
+      if (target.audienceType === 'individual') {
+        const u = target.user;
+        const existing = conversationList.find(
+          (m) => (m.isSentByMe ? m.recipientUserId : m.senderId) === u.id
+        );
+        if (existing) {
+          markRead(existing);
+          return;
+        }
+        const newSelected: MessageItem = {
+          id: `new_${u.id}`,
+          participantId: `new_${u.id}`,
+          content: '',
+          isRead: true,
+          readAt: null,
+          createdAt: new Date().toISOString(),
+          senderId: currentChatUserId,
+          senderName: user?.name || 'Tôi',
+          senderPosition: u.position || null,
+          senderDepartment: u.department || null,
+          isSentByMe: true,
+          recipientUserId: u.id,
+          recipientName: u.name,
+          audienceType: 'individual',
+          audienceValue: u.id,
+        };
+        setSelected(newSelected);
+        setThread([]);
+        setView('detail');
+        fetchStaffConversation(u.id, false);
+        return;
+      }
+
+      if (target.audienceType === 'group') {
+        const names = target.users.map((u) => u.name);
+        const title =
+          names.length <= 2 ? names.join(', ') : `Nhóm ${target.users.length} người nhận`;
+        const newSelected: MessageItem = {
+          id: `group_${Date.now()}`,
+          participantId: `group_${Date.now()}`,
+          content: '',
+          isRead: true,
+          readAt: null,
+          createdAt: new Date().toISOString(),
+          senderId: currentChatUserId,
+          senderName: user?.name || 'Tôi',
+          senderPosition: null,
+          senderDepartment: names.join(', '),
+          isSentByMe: true,
+          recipientUserId: null,
+          recipientName: title,
+          audienceType: 'group',
+          audienceValue: target.users.map((u) => u.id).join(','),
+        };
+        setSelected(newSelected);
+        setThread([]);
+        setView('detail');
+        return;
+      }
+
+      // Phòng ban
+      const newSelected: MessageItem = {
+        id: `dept_${target.department.code}`,
+        participantId: `dept_${target.department.code}`,
+        content: '',
+        isRead: true,
+        readAt: null,
+        createdAt: new Date().toISOString(),
+        senderId: currentChatUserId,
+        senderName: user?.name || 'Tôi',
+        senderPosition: 'Phòng ban',
+        senderDepartment: `${target.memberCount} nhân sự`,
+        isSentByMe: true,
+        recipientUserId: null,
+        recipientName: target.department.name,
+        audienceType: 'department',
+        audienceValue: target.department.code,
+      };
+      setSelected(newSelected);
+      setThread([]);
+      setView('detail');
+    },
+    [conversationList, currentChatUserId, user?.name, fetchStaffConversation]
+  );
+
   const displayed = conversationList.filter((m) => {
     if (tab === 'unread' && m.isRead) return false;
     if (searchQuery.trim()) {
@@ -2160,7 +2261,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
           <div className="px-4 py-3 bg-white border-b border-slate-100 flex items-center justify-between gap-2.5 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative shrink-0">
-                <div className="w-10 h-10 rounded-full bg-[#0068ff] text-white text-xs font-bold flex items-center justify-center shadow-xs">
+                <div className="w-10 h-10 rounded-full bg-[#0891b2] text-white text-xs font-bold flex items-center justify-center shadow-xs">
                   {activeStaff.avatarText || getAvatarInitials(activeStaff.name)}
                 </div>
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5" />
@@ -2170,7 +2271,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                   <span className="text-[13px] font-bold text-slate-900 truncate">
                     {activeStaff.name}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#0068ff]/10 text-[#0068ff] border border-[#0068ff]/20 text-[10px] font-semibold">
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#0891b2]/10 text-[#0891b2] border border-[#0891b2]/20 text-[10px] font-semibold">
                     {activeStaff.position}
                   </span>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
@@ -2210,7 +2311,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
             {/* Lời chào mở đầu của nhân viên bán hàng */}
             <div className="flex flex-col items-start">
               <div className="flex items-center gap-1.5 mb-1 px-1">
-                <span className="text-[10.5px] font-semibold text-[#0068ff]">
+                <span className="text-[10.5px] font-semibold text-[#0891b2]">
                   {activeStaff.name}
                 </span>
                 <span className="text-[10px] text-slate-400">Hỗ trợ trực tuyến</span>
@@ -2247,7 +2348,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                     <div
                       className={`max-w-[88%] px-3.5 py-2.5 rounded-2xl text-[12.5px] leading-relaxed shadow-2xs break-words ${
                         isMe
-                          ? 'bg-[#e5efff] text-[#081c36] border border-[#c7dcfc] rounded-br-xs'
+                          ? 'bg-[#ecfeff] text-[#081c36] border border-[#a5f3fc] rounded-br-xs'
                           : 'bg-white text-[#081c36] border border-[#e2e8f0] rounded-bl-xs'
                       }`}
                     >
@@ -2273,7 +2374,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 key={q}
                 type="button"
                 onClick={() => handleSendCustomerMessage(q)}
-                className="shrink-0 px-2.5 py-1 rounded-full bg-slate-50 hover:bg-[#0068ff]/10 text-slate-600 hover:text-[#0068ff] border border-slate-200/80 hover:border-[#0068ff]/30 text-[11px] font-medium transition-colors cursor-pointer"
+                className="shrink-0 px-2.5 py-1 rounded-full bg-slate-50 hover:bg-[#0891b2]/10 text-slate-600 hover:text-[#0891b2] border border-slate-200/80 hover:border-[#0891b2]/30 text-[11px] font-medium transition-colors cursor-pointer"
               >
                 {q}
               </button>
@@ -2300,7 +2401,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                     key={idx}
                     className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700"
                   >
-                    <i className={`bi ${getFileIcon(att.type, att.name)} text-[#0068ff]`} />
+                    <i className={`bi ${getFileIcon(att.type, att.name)} text-[#0891b2]`} />
                     <span className="max-w-[140px] truncate">{att.name}</span>
                     <button
                       type="button"
@@ -2339,7 +2440,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
             <button
               type="button"
               onClick={() => customerFileRef.current?.click()}
-              className="w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-[#0068ff]/10 text-slate-500 hover:text-[#0068ff] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-[#0891b2]/10 text-slate-500 hover:text-[#0891b2] flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Đính kèm hình ảnh / tệp tin"
             >
               <i className="bi bi-paperclip text-sm" />
@@ -2358,7 +2459,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
               className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                 customerVoice.isActive && customerVoice.mode === 'audio'
                   ? 'border-rose-500 bg-rose-500 text-white shadow-xs animate-pulse'
-                  : 'border-[#0068ff]/30 bg-[#0068ff]/10 hover:bg-[#0068ff]/20 text-[#0068ff]'
+                  : 'border-[#0891b2]/30 bg-[#0891b2]/10 hover:bg-[#0891b2]/20 text-[#0891b2]'
               }`}
               title="Ghi âm tin nhắn thoại"
             >
@@ -2382,7 +2483,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                   }
                 }}
                 placeholder={`Nhắn tin hoặc nói cho ${activeStaff.name}...`}
-                className="w-full pl-3 pr-9 py-2 text-[16px] sm:text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#0068ff] bg-slate-50/70 focus:bg-white text-slate-800"
+                className="w-full pl-3 pr-9 py-2 text-[16px] sm:text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#0891b2] bg-slate-50/70 focus:bg-white text-slate-800"
               />
               <button
                 type="button"
@@ -2390,7 +2491,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center border-0 transition-all cursor-pointer ${
                   customerVoice.isActive && customerVoice.mode === 'dictation'
                     ? 'bg-rose-500 text-white shadow-2xs animate-pulse'
-                    : 'bg-transparent hover:bg-[#0068ff]/10 text-[#0068ff]'
+                    : 'bg-transparent hover:bg-[#0891b2]/10 text-[#0891b2]'
                 }`}
                 title="Nhập tin nhắn bằng giọng nói (Tiếng Việt)"
               >
@@ -2430,7 +2531,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                   customerAttachments.length > 0 ||
                   customerVoice.isActive) &&
                 !customerSending
-                  ? 'bg-[#0068ff] hover:bg-[#0058db] text-white shadow-xs cursor-pointer'
+                  ? 'bg-[#0891b2] hover:bg-[#0e7490] text-white shadow-xs cursor-pointer'
                   : 'bg-slate-100 text-slate-400 cursor-not-allowed'
               }`}
             >
@@ -2464,15 +2565,15 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
           style={{ width: '400px' }}
         >
           {/* HEADER CHUẨN ĐỒNG BỘ TOÀN DỰ ÁN */}
-          <div className="offcanvas-header bg-slate-50/90 border-b border-slate-200 py-3.5 px-4 flex items-center justify-between shrink-0">
+          <div className="offcanvas-header bg-slate-50/90 border-b border-slate-200 h-[64px] px-4 flex items-center justify-between shrink-0">
             {view === 'list' ? (
               <div className="offcanvas-header-content flex items-center gap-3 min-w-0 flex-1">
                 <div 
                   className="offcanvas-header-icon shrink-0"
                   style={{
-                    background: 'linear-gradient(135deg, rgba(0, 104, 255, 0.12) 0%, rgba(0, 104, 255, 0.22) 100%)',
-                    color: '#0068ff',
-                    borderColor: 'rgba(0, 104, 255, 0.25)',
+                    background: 'linear-gradient(135deg, rgba(8, 145, 178, 0.12) 0%, rgba(8, 145, 178, 0.22) 100%)',
+                    color: '#0891b2',
+                    borderColor: 'rgba(8, 145, 178, 0.25)',
                   }}
                   aria-hidden="true"
                 >
@@ -2490,22 +2591,27 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => setView('list')}
-                  className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-[#0068ff] hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
+                  className="w-8 h-8 -ml-1 rounded-full text-slate-600 hover:text-[#0891b2] hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                   title="Quay về danh sách tin nhắn"
+                  aria-label="Quay lại"
                 >
-                  <ArrowLeft className="w-4 h-4 text-[#0068ff]" />
-                  <span>Quay lại</span>
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
-                <div className="h-4 w-px bg-slate-300 mx-1 shrink-0" />
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <div className="w-7 h-7 rounded-full bg-[#0068ff] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                    {(selected.isSentByMe ? selected.recipientName || 'N' : selected.senderName).charAt(0).toUpperCase()}
+                  <div className="w-7 h-7 rounded-full bg-[#0891b2] text-white font-bold text-[11px] flex items-center justify-center shrink-0 shadow-2xs">
+                    {selected.audienceType === 'group' || selected.audienceType === 'department' ? (
+                      <Users className="w-3.5 h-3.5 text-white" />
+                    ) : (
+                      getAvatarInitials(
+                        selected.isSentByMe ? selected.recipientName || 'NN' : selected.senderName
+                      )
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="offcanvas-title text-sm font-bold text-slate-900 truncate">
                       {selected.isSentByMe ? selected.recipientName || 'Người nhận' : selected.senderName}
                     </h4>
-                    <div className="text-[11px] text-[#0068ff] font-medium truncate">
+                    <div className="text-[11px] text-[#0891b2] font-medium truncate">
                       {[selected.senderPosition, selected.senderDepartment].filter(Boolean).join(' • ') || 'Trực tuyến'}
                     </div>
                   </div>
@@ -2516,13 +2622,12 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => setView('list')}
-                  className="px-2 py-1.5 -ml-1 rounded-lg text-slate-700 hover:text-[#0068ff] hover:bg-slate-200/70 transition-colors flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
+                  className="w-8 h-8 -ml-1 rounded-full text-slate-600 hover:text-[#0891b2] hover:bg-slate-100 transition-colors flex items-center justify-center cursor-pointer shrink-0"
                   title="Quay về danh sách tin nhắn"
+                  aria-label="Quay lại"
                 >
-                  <ArrowLeft className="w-4 h-4 text-[#0068ff]" />
-                  <span>Quay lại</span>
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
-                <div className="h-4 w-px bg-slate-300 mx-1 shrink-0" />
                 <h3 className="offcanvas-title text-sm sm:text-base font-bold text-slate-900">
                   Soạn tin nhắn mới
                 </h3>
@@ -2534,17 +2639,12 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#0068ff] hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#0891b2] hover:bg-slate-200/60 transition-colors text-xs flex items-center gap-1 font-semibold cursor-pointer"
                   title="Đánh dấu tất cả đã đọc"
                 >
-                  <CheckCheck className="w-4 h-4 text-[#0068ff]" />
+                  <CheckCheck className="w-4 h-4 text-[#0891b2]" />
                   <span className="hidden sm:inline">Đọc hết</span>
                 </button>
-              )}
-              {view === 'detail' && (
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold shrink-0">
-                  {thread.length} tin
-                </span>
               )}
               <button
                 type="button"
@@ -2557,11 +2657,15 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
             </div>
           </div>
 
-          {/* VÙNG CHỨA 2 SLIDE CHUYỂN ĐỘNG TRƯỢT NGANG */}
+          {/* VÙNG CHỨA 2 SLIDE CHUYỂN ĐỘNG TRƯỢT NGANG (GPU translate3d mượt mà) */}
           <div className="flex-1 overflow-hidden relative w-full h-full">
-            <div 
-              className="flex w-full h-full transition-transform duration-300 ease-in-out"
-              style={{ transform: view === 'list' ? 'translateX(0%)' : 'translateX(-100%)' }}
+            <div
+              className="flex w-full h-full"
+              style={{
+                transform: view === 'list' ? 'translate3d(0%, 0, 0)' : 'translate3d(-100%, 0, 0)',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                willChange: 'transform',
+              }}
             >
               {/* ══════════════ SLIDE 1: DANH SÁCH HỘI THOẠI ══════════════ */}
               <div className="w-full min-w-full shrink-0 h-full flex flex-col bg-white overflow-hidden">
@@ -2574,7 +2678,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Tìm tin nhắn, đồng nghiệp, phòng ban..."
-                      className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0068ff] focus:border-[#0068ff] transition-all text-slate-800 placeholder-slate-400"
+                      className="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0891b2] focus:border-[#0891b2] transition-all text-slate-800 placeholder-slate-400"
                     />
                     {searchQuery && (
                       <button
@@ -2595,31 +2699,51 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                     <button
                       type="button"
                       onClick={() => setTab('all')}
-                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
+                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         tab === 'all'
-                          ? 'border-[#0068ff] text-[#0068ff]'
+                          ? 'border-[#0891b2] text-[#0891b2]'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Tất cả ({conversationList.length})
+                      <span>Tất cả</span>
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-none ${
+                          tab === 'all'
+                            ? 'bg-[#0891b2] text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {conversationList.length}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setTab('unread')}
-                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer ${
+                      className={`pb-2.5 text-sm font-semibold px-2 border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                         tab === 'unread'
-                          ? 'border-[#0068ff] text-[#0068ff]'
+                          ? 'border-[#0891b2] text-[#0891b2]'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      Chưa đọc{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                      <span>Chưa đọc</span>
+                      {unreadCount > 0 && (
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-none ${
+                            tab === 'unread'
+                              ? 'bg-[#0891b2] text-white'
+                              : 'bg-rose-500 text-white'
+                          }`}
+                        >
+                          {unreadCount}
+                        </span>
+                      )}
                     </button>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setView('send')}
-                    className="mb-2 px-2.5 py-1.5 rounded-lg bg-[#0068ff] hover:bg-[#0058db] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                    className="mb-2 px-2.5 py-1.5 rounded-lg bg-[#0891b2] hover:bg-[#0e7490] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Soạn tin</span>
@@ -2630,7 +2754,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
                   {loading && displayed.length === 0 ? (
                     <div className="h-64 flex flex-col items-center justify-center text-slate-400">
-                      <Loader2 className="w-8 h-8 text-[#0068ff] animate-spin mb-2" />
+                      <Loader2 className="w-8 h-8 text-[#0891b2] animate-spin mb-2" />
                       <p className="text-sm font-medium">Đang tải tin nhắn...</p>
                     </div>
                   ) : displayed.length === 0 ? (
@@ -2668,28 +2792,28 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                           onClick={() => markRead(m)}
                           className={`p-3 rounded-xl border transition-all cursor-pointer relative group flex gap-3 items-start ${
                             !m.isRead
-                              ? 'bg-[#0068ff]/6 border-[#0068ff]/30 shadow-xs hover:border-[#0068ff]/50 hover:bg-[#0068ff]/10'
+                              ? 'bg-[#0891b2]/6 border-[#0891b2]/30 shadow-xs hover:border-[#0891b2]/50 hover:bg-[#0891b2]/10'
                               : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
                           }`}
                         >
-                          {/* Avatar */}
+                          {/* Avatar 2 ký tự gọn gàng */}
                           <div className="relative shrink-0 mt-0.5">
                             <div
-                              className={`w-10 h-10 rounded-full text-white font-bold text-sm flex items-center justify-center shadow-xs ${
+                              className={`w-8 h-8 rounded-full text-white font-bold text-xs flex items-center justify-center shadow-xs ${
                                 isCustomerPartner
                                   ? 'bg-gradient-to-br from-emerald-500 to-teal-600'
                                   : isGroup
                                   ? 'bg-gradient-to-br from-amber-500 to-orange-600'
-                                  : 'bg-[#0068ff]'
+                                  : 'bg-[#0891b2]'
                               }`}
                             >
                               {isGroup ? (
-                                <Users className="w-5 h-5 text-white" />
+                                <Users className="w-4 h-4 text-white" />
                               ) : (
-                                partnerName.charAt(0).toUpperCase()
+                                getAvatarInitials(partnerName)
                               )}
                             </div>
-                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5" />
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white absolute -bottom-0.5 -right-0.5" />
                           </div>
 
                           {/* Nội dung tóm tắt */}
@@ -2697,7 +2821,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                             {/* Dòng 1: Tên & Thời gian & Chấm chưa đọc */}
                             <div className="flex items-center justify-between gap-1 mb-0.5">
                               <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                                <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#0068ff] transition-colors truncate">
+                                <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#0891b2] transition-colors truncate">
                                   {partnerName}
                                 </h4>
                                 {isCustomerPartner && (
@@ -2711,7 +2835,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                                   {timeAgo(m.createdAt)}
                                 </span>
                                 {!m.isRead && (
-                                  <span className="w-2 h-2 rounded-full bg-[#0068ff] ring-2 ring-[#0068ff]/20" />
+                                  <span className="w-2 h-2 rounded-full bg-[#0891b2] ring-2 ring-[#0891b2]/20" />
                                 )}
                               </div>
                             </div>
@@ -2719,7 +2843,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                             {/* Dòng 2: Chức vụ & Bộ phận */}
                             {!m.isSentByMe && (m.senderPosition || m.senderDepartment) && (
                               <div className="mb-1">
-                                <span className="inline-block text-[11px] font-semibold text-[#0068ff] bg-[#0068ff]/10 border border-[#0068ff]/20 px-1.5 py-0.5 rounded-md truncate max-w-full">
+                                <span className="inline-block text-[11px] font-semibold text-[#0891b2] bg-[#0891b2]/10 border border-[#0891b2]/20 px-1.5 py-0.5 rounded-md truncate max-w-full">
                                   {[m.senderPosition, m.senderDepartment].filter(Boolean).join(' • ')}
                                 </span>
                               </div>
@@ -2740,7 +2864,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                           </div>
 
                           {/* Mũi tên hover */}
-                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0068ff] group-hover:translate-x-0.5 transition-all shrink-0 mt-3 hidden sm:block" />
+                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0891b2] group-hover:translate-x-0.5 transition-all shrink-0 mt-3 hidden sm:block" />
                         </div>
                       );
                     })
@@ -2750,28 +2874,24 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                 {/* Footer Slide 1 */}
                 <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500 shrink-0">
                   <span>Hệ thống tin nhắn Seajong v2.0</span>
-                  <span className="font-semibold text-[#0068ff]">{displayed.length} cuộc hội thoại</span>
+                  <span className="font-semibold text-[#0891b2]">{displayed.length} cuộc hội thoại</span>
                 </div>
               </div>
 
-              {/* ══════════════ SLIDE 2: CHI TIẾT HỘI THOẠI HOẶC SOẠN TIN ══════════════ */}
+              {/* ══════════════ SLIDE 2: CHI TIẾT HỘI THOẠI HOẶC SOẠN TIN (giữ nguyên nội dung khi trượt ngược về list) ══════════════ */}
               <div className="w-full min-w-full shrink-0 h-full flex flex-col bg-white overflow-hidden">
-                {view === 'send' ? (
+                {slide2Mode === 'send' ? (
                   <SendSheet
-                    onBack={() => setView('list')}
-                    onSent={() => {
-                      setView('list');
-                      fetchMessages(false);
-                    }}
+                    onStartChat={handleStartChat}
                     chatHeaders={getChatHeaders()}
                   />
                 ) : selected ? (
                   <div className="flex flex-col h-full bg-[#eef3f7]">
                     {/* Danh sách tin nhắn trong thread - Zalo Look & Feel */}
-                    <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#eef3f7]">
+                    <div ref={threadContainerRef} className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#eef3f7]">
                       {threadLoading && thread.length === 0 ? (
                         <div className="h-64 flex flex-col items-center justify-center text-slate-400">
-                          <Loader2 className="w-8 h-8 text-[#0068ff] animate-spin mb-2" />
+                          <Loader2 className="w-8 h-8 text-[#0891b2] animate-spin mb-2" />
                           <p className="text-sm font-medium">Đang tải lịch sử hội thoại...</p>
                         </div>
                       ) : thread.length === 0 ? (
@@ -2817,43 +2937,54 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                               )}
 
                               <div
-                                className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
+                                className={`group flex items-end gap-2 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
                               >
                                 {!isMe && (
-                                  <div className="w-7 h-7 rounded-full bg-[#0068ff] text-white font-bold text-xs flex items-center justify-center shrink-0 mb-1 shadow-2xs">
-                                    {msg.senderName.charAt(0).toUpperCase()}
+                                  <div className="w-6 h-6 rounded-full bg-[#0891b2] text-white font-bold text-[10px] flex items-center justify-center shrink-0 mb-1 shadow-2xs">
+                                    {getAvatarInitials(msg.senderName)}
                                   </div>
                                 )}
 
                                 <div
-                                  className={`max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                                  className={`max-w-[80%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                                 >
                                   {!isMe && thread.some((t) => t.senderId !== msg.senderId && !t.isSentByMe) && (
-                                    <span className="text-[10px] font-bold text-[#0068ff] px-1 mb-0.5">
+                                    <span className="text-[10px] font-bold text-[#0891b2] px-1 mb-0.5">
                                       {msg.senderName}
                                     </span>
                                   )}
 
-                                  <div
-                                    className={`p-3 rounded-2xl break-words transition-all ${
-                                      isMe
-                                        ? 'bg-[#e5efff] text-[#081c36] border border-[#c7dcfc] shadow-2xs rounded-br-xs'
-                                        : 'bg-white text-[#081c36] border border-[#e2e8f0] shadow-2xs rounded-bl-xs'
-                                    }`}
-                                  >
-                                    {msg.content && (
-                                      <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap m-0">
-                                        {msg.content}
-                                      </p>
-                                    )}
-                                    {msg.attachments && msg.attachments.length > 0 && (
-                                      <div className={msg.content ? 'mt-2 pt-2 border-t border-slate-200/60' : ''}>
-                                        <AttachmentList
-                                          items={msg.attachments}
-                                          isBubbleSentByMe={isMe}
-                                        />
-                                      </div>
-                                    )}
+                                  <div className={`flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                                    <div
+                                      className={`p-3 rounded-2xl break-words transition-all ${
+                                        isMe
+                                          ? 'bg-[#ecfeff] text-[#081c36] border border-[#a5f3fc] shadow-2xs rounded-br-xs'
+                                          : 'bg-white text-[#081c36] border border-[#e2e8f0] shadow-2xs rounded-bl-xs'
+                                      }`}
+                                    >
+                                      {msg.content && (
+                                        <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap m-0">
+                                          {msg.content}
+                                        </p>
+                                      )}
+                                      {msg.attachments && msg.attachments.length > 0 && (
+                                        <div className={msg.content ? 'mt-2 pt-2 border-t border-slate-200/60' : ''}>
+                                          <AttachmentList
+                                            items={msg.attachments}
+                                            isBubbleSentByMe={isMe}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setMsgToDelete(msg)}
+                                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer shrink-0"
+                                      title="Xóa tin nhắn"
+                                      aria-label="Xóa tin nhắn"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
                                   </div>
 
                                   <span className="text-[10px] text-slate-400 mt-1 px-1 font-medium">
@@ -2913,7 +3044,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                                 key={idx}
                                 className="flex items-center gap-1.5 px-2 py-1 bg-slate-100 rounded-lg border border-slate-200 text-xs text-slate-700"
                               >
-                                <Paperclip className="w-3.5 h-3.5 text-[#0068ff] shrink-0" />
+                                <Paperclip className="w-3.5 h-3.5 text-[#0891b2] shrink-0" />
                                 <span className="max-w-[120px] truncate">{att.name}</span>
                                 <button
                                   type="button"
@@ -2936,7 +3067,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                           type="button"
                           onClick={() => replyFileInputRef.current?.click()}
                           title="Đính kèm ảnh / tệp tin"
-                          className="p-2 rounded-xl text-slate-500 hover:text-[#0068ff] hover:bg-[#0068ff]/10 border border-slate-200 transition-colors shrink-0 cursor-pointer"
+                          className="p-2 rounded-xl text-slate-500 hover:text-[#0891b2] hover:bg-[#0891b2]/10 border border-slate-200 transition-colors shrink-0 cursor-pointer"
                         >
                           <Paperclip className="w-4 h-4" />
                         </button>
@@ -2956,7 +3087,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                           className={`p-2 rounded-xl border transition-colors shrink-0 cursor-pointer ${
                             replyVoice.isActive && replyVoice.mode === 'audio'
                               ? 'bg-rose-500 text-white border-rose-500 animate-pulse'
-                              : 'bg-[#0068ff]/10 text-[#0068ff] border-[#0068ff]/30 hover:bg-[#0068ff]/20'
+                              : 'bg-[#0891b2]/10 text-[#0891b2] border-[#0891b2]/30 hover:bg-[#0891b2]/20'
                           }`}
                         >
                           <Mic className="w-4 h-4" />
@@ -2989,7 +3120,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                                 : selected.senderName
                             }...`}
                             rows={1}
-                            className="w-full pl-3 pr-8 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0068ff] focus:border-[#0068ff] focus:bg-white text-slate-800 placeholder-slate-400 resize-none min-h-[38px] max-h-[120px] transition-all"
+                            className="w-full pl-3 pr-8 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#0891b2] focus:border-[#0891b2] focus:bg-white text-slate-800 placeholder-slate-400 resize-none min-h-[38px] max-h-[120px] transition-all"
                           />
                           <button
                             type="button"
@@ -2998,7 +3129,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                             className={`absolute right-2 bottom-2 p-1 rounded-lg transition-colors cursor-pointer ${
                               replyVoice.isActive && replyVoice.mode === 'dictation'
                                 ? 'bg-rose-500 text-white animate-pulse'
-                                : 'text-slate-400 hover:text-[#0068ff]'
+                                : 'text-slate-400 hover:text-[#0891b2]'
                             }`}
                           >
                             <Mic className="w-3.5 h-3.5" />
@@ -3027,7 +3158,7 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
                               replyAttachments.length === 0 &&
                               !replyVoice.isActive)
                           }
-                          className="p-2 rounded-xl bg-[#0068ff] hover:bg-[#0058db] text-white shadow-xs transition-all shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="p-2 rounded-xl bg-[#0891b2] hover:bg-[#0e7490] text-white shadow-xs transition-all shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Send className="w-4 h-4" />
                         </button>
@@ -3045,6 +3176,17 @@ export const MessageOffcanvas: React.FC<MessageOffcanvasProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(msgToDelete)}
+        onClose={() => setMsgToDelete(null)}
+        onConfirm={handleConfirmDeleteMessage}
+        title="Xóa tin nhắn"
+        message="Bạn có chắc chắn muốn xóa tin nhắn này không?"
+        confirmText={deletingMsg ? 'Đang xóa...' : 'Xóa'}
+        cancelText="Hủy"
+        variant="danger"
+      />
     </div>
   );
 };

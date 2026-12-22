@@ -405,7 +405,7 @@ export const PromotionsPage: React.FC = () => {
                   variant="primary"
                   size="sm"
                   onClick={() => setIsApprovalOpen(true)}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-xs"
                 >
                   <FileEarmarkText size={14} className="mr-1.5" />
                   Trình giám đốc ({selectedIds.length})
@@ -1233,7 +1233,7 @@ const PromotionApprovalOffcanvas: React.FC<ApprovalProps> = ({
         size="sm"
         onClick={onSubmit}
         isLoading={loading}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white"
+        className="bg-cyan-600 hover:bg-cyan-700 text-white"
       >
         Xác nhận trình duyệt
       </Button>

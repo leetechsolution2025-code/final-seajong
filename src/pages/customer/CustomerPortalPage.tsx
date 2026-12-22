@@ -1092,7 +1092,7 @@ export const CustomerPortalPage: React.FC = () => {
                           )}
 
                           <div className="customer-product-badges absolute top-2 left-2 z-10 flex items-center gap-1.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold leading-tight bg-blue-600 text-white shadow-xs">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold leading-tight bg-cyan-600 text-white shadow-xs">
                               {p.itemType === 'linh-kien' ? 'Chính hãng' : 'BH 5 năm'}
                             </span>
                             {p.price > 0 && (
@@ -1635,7 +1635,7 @@ export const CustomerPortalPage: React.FC = () => {
               onClick={() => setIsCartItemsSlideOpen(false)}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
                 !isCartItemsSlideOpen
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                  ? 'bg-cyan-600 text-white border-cyan-600 shadow-2xs'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
               }`}
             >
@@ -1647,7 +1647,7 @@ export const CustomerPortalPage: React.FC = () => {
               onClick={() => setIsCartItemsSlideOpen(true)}
               className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
                 isCartItemsSlideOpen
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                  ? 'bg-cyan-600 text-white border-cyan-600 shadow-2xs'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
               }`}
             >
@@ -2030,7 +2030,7 @@ export const CustomerPortalPage: React.FC = () => {
                     }}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                       prepaidAmount === finalTotal
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-cyan-600 text-white border-cyan-600'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2044,7 +2044,7 @@ export const CustomerPortalPage: React.FC = () => {
                     }}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                       prepaidAmount === Math.round(finalTotal * 0.5)
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-cyan-600 text-white border-cyan-600'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2058,7 +2058,7 @@ export const CustomerPortalPage: React.FC = () => {
                     }}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                       prepaidAmount === Math.round(finalTotal * 0.3)
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-cyan-600 text-white border-cyan-600'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2072,7 +2072,7 @@ export const CustomerPortalPage: React.FC = () => {
                     }}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                       prepaidAmount === 0
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-cyan-600 text-white border-cyan-600'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                   >

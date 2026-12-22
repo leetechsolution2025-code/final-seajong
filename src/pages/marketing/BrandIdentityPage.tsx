@@ -287,7 +287,7 @@ export const BrandIdentityPage: React.FC = () => {
                   onClick={() => setActiveTab(tab.id as any)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
                     activeTab === tab.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                      ? 'bg-cyan-600 text-white border-cyan-600 shadow-2xs'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >

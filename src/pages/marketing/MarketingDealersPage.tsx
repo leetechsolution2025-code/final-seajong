@@ -957,7 +957,7 @@ export const MarketingDealersPage: React.FC = () => {
               <Button
                 variant="primary"
                 size="sm"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs py-1.5 px-3 rounded-lg"
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-1.5 px-3 rounded-lg"
                 onClick={handleOpenCreate}
               >
                 <Plus className="w-4 h-4 mr-1" /> Thêm đại lý mới
@@ -1127,7 +1127,7 @@ export const MarketingDealersPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsTicketFormOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer border-0 shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-colors cursor-pointer border-0 shadow-2xs"
             >
               <Plus size={14} />
               <span>Tạo yêu cầu hỗ trợ</span>

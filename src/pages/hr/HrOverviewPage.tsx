@@ -1602,7 +1602,7 @@ export const HrOverviewPage: React.FC = () => {
                     setSelectedContractEmp(null);
                     setCurrentStep(2);
                   }}
-                  className="rounded-xl px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white border-0"
+                  className="rounded-xl px-4 py-2 text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white border-0"
                 >
                   Mở Danh sách nhân sự
                 </Button>

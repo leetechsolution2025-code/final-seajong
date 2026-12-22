@@ -1723,7 +1723,7 @@ export const DataManagementPage: React.FC = () => {
                 {/* Thanh tiến độ trực quan */}
                 <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
                   <div
-                    className="bg-indigo-600 h-3 rounded-full transition-all duration-150 ease-out"
+                    className="bg-cyan-600 h-3 rounded-full transition-all duration-150 ease-out"
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>

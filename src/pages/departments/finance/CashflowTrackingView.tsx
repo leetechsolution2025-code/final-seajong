@@ -2873,7 +2873,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                                           <div
                                             className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                                               isActive
-                                                ? 'bg-blue-600 text-white'
+                                                ? 'bg-cyan-600 text-white'
                                                 : 'border border-slate-300'
                                             }`}
                                           >
@@ -5141,7 +5141,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   </div>
                 )}
 
-                {/* 2. MẪU PHIẾU CHI TIỀN MẶT (MẪU 02-TT THEO THÔNG TƯ 200/2014/TT-BTC) */}
+                {/* 2. MẪU PHIẾU CHI TIỀN MẶT (MẪU 02-TT THEO THÔNG TƯ 99/2025/TT-BTC) */}
                 {isCashOutflow && (
                   <div>
                     {/* Header thông tin công ty và mẫu số Thông tư */}
@@ -5168,10 +5168,10 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                       <div style={{ textAlign: 'center', minWidth: '34%' }}>
                         <div style={{ fontWeight: 'bold', fontSize: '11.5pt' }}>Mẫu số 02 - TT</div>
                         <div style={{ fontSize: '9.5pt', fontStyle: 'italic', marginTop: '2px' }}>
-                          (Ban hành theo Thông tư số 200/2014/TT-BTC
+                          (Ban hành theo Thông tư số 99/2025/TT-BTC
                         </div>
                         <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>
-                          Ngày 22/12/2014 của Bộ Tài chính)
+                          Ngày 27/10/2025 của Bộ Tài chính)
                         </div>
                       </div>
                     </div>
@@ -5290,7 +5290,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                   </div>
                 )}
 
-                {/* 3. MẪU PHIẾU THU TIỀN MẶT (MẪU 01-TT THEO THÔNG TƯ 200/2014/TT-BTC) (DÒNG TIỀN VÀO) */}
+                {/* 3. MẪU PHIẾU THU TIỀN MẶT (MẪU 01-TT THEO THÔNG TƯ 99/2025/TT-BTC) (DÒNG TIỀN VÀO) */}
                 {isCashInflow && (
                   <div>
                     {/* Header thông tin công ty và mẫu số Thông tư */}
@@ -5317,10 +5317,10 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                       <div style={{ textAlign: 'center', minWidth: '34%' }}>
                         <div style={{ fontWeight: 'bold', fontSize: '11.5pt' }}>Mẫu số 01 - TT</div>
                         <div style={{ fontSize: '9.5pt', fontStyle: 'italic', marginTop: '2px' }}>
-                          (Ban hành theo Thông tư số 200/2014/TT-BTC
+                          (Ban hành theo Thông tư số 99/2025/TT-BTC
                         </div>
                         <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>
-                          Ngày 22/12/2014 của Bộ Tài chính)
+                          Ngày 27/10/2025 của Bộ Tài chính)
                         </div>
                       </div>
                     </div>

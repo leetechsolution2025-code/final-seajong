@@ -639,9 +639,9 @@ export function QaStandardsPage() {
 
                 <div className="space-y-2.5 text-[12.5px]">
                   <div className="relative pl-4 pr-3 py-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 overflow-hidden">
-                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-blue-600" />
+                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-cyan-600" />
                     <div className="font-bold text-slate-900 text-[13px] mb-1 flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold">
+                      <span className="px-2 py-0.5 rounded-md bg-cyan-600 text-white text-[11px] font-bold">
                         Bước 1
                       </span>
                       Kiểm tra hồ sơ
@@ -833,7 +833,7 @@ export function QaStandardsPage() {
 
                 <div className="space-y-2.5 text-[12.5px]">
                   <div className="relative pl-4 pr-3 py-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 overflow-hidden">
-                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-blue-600" />
+                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-cyan-600" />
                     <div className="font-bold text-slate-900 text-[13px] mb-1 flex items-center gap-1.5">
                       <i className="bi bi-droplet-half text-blue-600" />
                       1. Bề mặt xi mạ, sơn tĩnh điện và phủ PVD (mạ chân không)
@@ -967,7 +967,7 @@ export function QaStandardsPage() {
                   </div>
 
                   <div className="relative pl-4 pr-3 py-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 overflow-hidden">
-                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-blue-600" />
+                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-cyan-600" />
                     <div className="font-bold text-slate-900 text-[13px] mb-1 flex items-center gap-1.5">
                       <i className="bi bi-qr-code-scan text-blue-600" />
                       2. CÓ Mã định danh (Device ID)

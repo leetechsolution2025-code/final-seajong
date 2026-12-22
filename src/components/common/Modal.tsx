@@ -125,7 +125,7 @@ export const Modal: React.FC<ModalProps> = ({
                   height: isFullscreen ? '34px' : '42px',
                   borderRadius: isFullscreen ? '8px' : '12px',
                   backgroundColor: 'rgba(99, 102, 241, 0.12)',
-                  color: 'var(--color-primary, #4f46e5)',
+                  color: 'var(--color-primary, #0891b2)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

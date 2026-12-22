@@ -154,7 +154,7 @@ export const ConnectAdsOffcanvas: React.FC<ConnectAdsOffcanvasProps> = ({ open, 
               <button
                 type="button"
                 onClick={() => alert('Đã kiểm tra kết nối Facebook Graph API: OK (Token hợp lệ)')}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
               >
                 <i className="bi bi-facebook" />
                 <span>Kiểm tra kết nối tài khoản Facebook</span>

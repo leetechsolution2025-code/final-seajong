@@ -2059,7 +2059,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             spender: 'Hệ thống tự động',
             status: 'approved',
             statusLabel: 'Tự động trích khấu hao',
-            notes: 'Trích khấu hao toàn bộ máy móc nhà xưởng (TK 627), phương tiện vận tải (TK 641) và thiết bị văn phòng (TK 642) theo TT 200/2014/TT-BTC',
+            notes: 'Trích khấu hao toàn bộ máy móc nhà xưởng (TK 627), phương tiện vận tải (TK 641) và thiết bị văn phòng (TK 642) theo TT 99/2025/TT-BTC & TT 45/2013/TT-BTC',
             isAutoDepreciation: true,
             debitAccount: '627 / 641 / 642',
             debitAccountName: 'Chi phí SXC, Bán hàng và QLDN',
@@ -8436,7 +8436,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
         }
         description={
           <div>
-            Định kỳ hàng tháng theo chuẩn Thông tư 200/2014/TT-BTC • <strong>Chi phí phi tiền mặt (non-cash)</strong>
+            Định kỳ hàng tháng theo chuẩn Thông tư 99/2025/TT-BTC & TT 45/2013/TT-BTC • <strong>Chi phí phi tiền mặt (non-cash)</strong>
           </div>
         }
         maxWidth="840px"

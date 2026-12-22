@@ -1788,7 +1788,7 @@ export const IntranetSetupView: React.FC<IntranetSetupViewProps> = ({ onShowToas
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '10px', borderBottom: '1px solid #f1f5f9' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ width: '28px', height: '28px', borderRadius: '6px', backgroundColor: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                  <div style={{ width: '28px', height: '28px', borderRadius: '6px', backgroundColor: '#ecfeff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0891b2' }}>
                     <Ethernet size={16} />
                   </div>
                   <div>
@@ -1841,7 +1841,7 @@ export const IntranetSetupView: React.FC<IntranetSetupViewProps> = ({ onShowToas
                     style={{
                       padding: '10px 12px',
                       borderRadius: '8px',
-                      border: (currentActiveLocation.ipMode || 'dynamic_station') === 'static' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                      border: (currentActiveLocation.ipMode || 'dynamic_station') === 'static' ? '2px solid #0891b2' : '1px solid #cbd5e1',
                       backgroundColor: (currentActiveLocation.ipMode || 'dynamic_station') === 'static' ? '#eff6ff' : '#ffffff',
                       cursor: 'pointer',
                       display: 'flex',
@@ -1873,7 +1873,7 @@ export const IntranetSetupView: React.FC<IntranetSetupViewProps> = ({ onShowToas
                     style={{
                       padding: '10px 12px',
                       borderRadius: '8px',
-                      border: (currentActiveLocation.ipMode || 'dynamic_station') === 'dynamic_station' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                      border: (currentActiveLocation.ipMode || 'dynamic_station') === 'dynamic_station' ? '2px solid #0891b2' : '1px solid #cbd5e1',
                       backgroundColor: (currentActiveLocation.ipMode || 'dynamic_station') === 'dynamic_station' ? '#eff6ff' : '#ffffff',
                       cursor: 'pointer',
                       display: 'flex',
@@ -2096,7 +2096,7 @@ export const IntranetSetupView: React.FC<IntranetSetupViewProps> = ({ onShowToas
                           variant="ghost"
                           size="sm"
                           onClick={() => handleOpenEditWifi(currentActiveLocation.id, wf)}
-                          style={{ padding: '2px 6px', color: '#2563eb' }}
+                          style={{ padding: '2px 6px', color: '#0891b2' }}
                           title="Sửa WiFi"
                         >
                           <Pencil size={12} />
@@ -2782,7 +2782,7 @@ export const IntranetSetupView: React.FC<IntranetSetupViewProps> = ({ onShowToas
                 background: 'none',
                 border: 'none',
                 padding: '4px 0',
-                color: '#6366f1',
+                color: '#0891b2',
                 fontSize: '0.75rem',
                 fontWeight: 600,
                 cursor: 'pointer',

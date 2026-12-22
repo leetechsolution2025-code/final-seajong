@@ -306,7 +306,7 @@ export const WarehousesPage: React.FC = () => {
               size="sm"
               onClick={handleOpenCreate}
               leftIcon={<PlusLg size={14} />}
-              className="!bg-blue-600 hover:!bg-blue-700 !text-white"
+              className="!bg-cyan-600 hover:!bg-cyan-700 !text-white"
             >
               Thêm mới
             </Button>
@@ -547,7 +547,7 @@ export const WarehousesPage: React.FC = () => {
                 size="sm"
                 type="submit"
                 form="warehouse-form"
-                className="!bg-blue-600 hover:!bg-blue-700"
+                className="!bg-cyan-600 hover:!bg-cyan-700"
               >
                 {editingWarehouse ? 'Lưu thay đổi' : 'Tạo kho mới'}
               </Button>
@@ -667,7 +667,7 @@ export const WarehousesPage: React.FC = () => {
                 <Button
                   variant="primary"
                   size="sm"
-                  className="!bg-blue-600 hover:!bg-blue-700 !text-white"
+                  className="!bg-cyan-600 hover:!bg-cyan-700 !text-white"
                   onClick={() => {
                     const target = detailWarehouse;
                     setDetailWarehouse(null);

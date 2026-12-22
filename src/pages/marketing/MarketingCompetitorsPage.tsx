@@ -194,7 +194,7 @@ export const MarketingCompetitorsPage: React.FC = () => {
           type="button"
           onClick={handleOpenAdd} 
           title="Thêm đối thủ mới"
-          className="h-9 w-9 p-0 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center text-sm font-bold transition-all shadow-xs cursor-pointer border-0 shrink-0"
+          className="h-9 w-9 p-0 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white flex items-center justify-center text-sm font-bold transition-all shadow-xs cursor-pointer border-0 shrink-0"
         >
           <i className="bi bi-plus-lg" />
         </button>
@@ -571,7 +571,7 @@ export const MarketingCompetitorsPage: React.FC = () => {
               type="submit"
               form="competitor-form"
               disabled={isSubmitting}
-              className="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-xs disabled:opacity-50"
+              className="px-4 py-1.5 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded-lg transition-colors shadow-xs disabled:opacity-50"
             >
               {isSubmitting ? "Đang lưu..." : isEdit ? "Cập nhật" : "Lưu đối thủ"}
             </button>

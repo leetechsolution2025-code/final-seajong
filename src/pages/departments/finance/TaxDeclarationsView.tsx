@@ -141,6 +141,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
 
   const [depOpen, setDepOpen] = useState(false);
   const [depSubmitting, setDepSubmitting] = useState(false);
+  const [annualSettlement, setAnnualSettlement] = useState<any>(null);
   const [expandedEmpIds, setExpandedEmpIds] = useState<Record<string, boolean>>({});
   const [selectedPitEmp, setSelectedPitEmp] = useState<any | null>(null);
   const [depForm, setDepForm] = useState({
@@ -161,14 +162,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
         pitBasis,
         ...(month ? { month } : {}),
       });
-      const [obRes, depRes, sumRes] = await Promise.all([
+      const [obRes, depRes, sumRes, annRes] = await Promise.all([
         fetch(`/api/finance/tax/obligations?year=${year}`).then((r) => (r.ok ? r.json() : null)),
         fetch('/api/finance/tax/pit-dependents').then((r) => (r.ok ? r.json() : null)),
         fetch(`/api/finance/tax/summary?${qs.toString()}`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`/api/finance/tax/annual-settlement?year=${year}`).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (obRes?.success) setObligations(obRes.items || []);
       if (depRes?.success) setDependents(depRes.items || []);
       if (sumRes?.success) setTaxSummary(sumRes);
+      if (annRes?.success) setAnnualSettlement(annRes);
     } catch {
       onShowToast?.('error', 'Lỗi tải dữ liệu', 'Không thể tải dữ liệu kê khai thuế');
     } finally {
@@ -337,7 +340,93 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
     const ws = XLSX.utils.json_to_sheet(summaryRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, `ToKhai_Q${quarter}_${year}`);
-    XLSX.writeFile(wb, `To_Khai_Thue_Q${quarter}_${year}.xlsx`);
+
+    // Bảng kê PL 01-2/GTGT (Hóa đơn mua vào chuẩn HTKK)
+    const inputInvs = taxSummary.htkkInvoices?.input || [];
+    const pl012Rows = inputInvs.map((inv: any, idx: number) => ({
+      STT: idx + 1,
+      'Ký hiệu HĐ': inv.invoiceSeries,
+      'Số hóa đơn': inv.invoiceNumber,
+      'Ngày lập': inv.issueDate,
+      'Tên người bán': inv.partnerName,
+      'MST người bán': inv.partnerTaxCode,
+      'Doanh số mua chưa thuế': inv.subtotal,
+      'Thuế suất (%)': inv.vatRate,
+      'Thuế GTGT': inv.vatAmount,
+      'Tổng thanh toán': inv.totalAmount,
+      'Khấu trừ (NĐ 181/2025)': inv.isVatDeductible ? 'Đủ ĐK' : 'Loại (TM ≥ 5tr)',
+      'Ghi chú': inv.note,
+    }));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(pl012Rows.length ? pl012Rows : [{ STT: '', 'Ghi chú': 'Không có hóa đơn đầu vào trong kỳ' }]),
+      'PL_01_2_MuaVao_HTKK'
+    );
+
+    // Bảng kê PL 01-1/GTGT (Hóa đơn bán ra chuẩn HTKK)
+    const outputInvs = taxSummary.htkkInvoices?.output || [];
+    const pl011Rows = outputInvs.map((inv: any, idx: number) => ({
+      STT: idx + 1,
+      'Ký hiệu HĐ': inv.invoiceSeries,
+      'Số hóa đơn': inv.invoiceNumber,
+      'Ngày lập': inv.issueDate,
+      'Tên người mua': inv.partnerName,
+      'MST người mua': inv.partnerTaxCode,
+      'Doanh thu chưa thuế': inv.subtotal,
+      'Thuế suất (%)': inv.vatRate,
+      'Thuế GTGT': inv.vatAmount,
+      'Tổng thanh toán': inv.totalAmount,
+      'Ghi chú': inv.note,
+    }));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(pl011Rows.length ? pl011Rows : [{ STT: '', 'Ghi chú': 'Không có hóa đơn đầu ra trong kỳ' }]),
+      'PL_01_1_BanRa_HTKK'
+    );
+
+    XLSX.writeFile(wb, `To_Khai_Thue_HTKK_Q${quarter}_${year}.xlsx`);
+  };
+
+  const handleExportAnnualSettlementExcel = () => {
+    if (!annualSettlement) return;
+    const wb = XLSX.utils.book_new();
+    const cit = annualSettlement.citAnnual || {};
+    const citRows = [
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Doanh thu thuần cả năm', 'Số tiền (VNĐ)': cit.netRevenue || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Tổng chi phí cả năm', 'Số tiền (VNĐ)': cit.totalExpense || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Chi phí không được trừ (NĐ 181/2025)', 'Số tiền (VNĐ)': cit.nonDeductibleAmount || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Thu nhập tính thuế TNDN', 'Số tiền (VNĐ)': cit.taxableProfit || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': `Thuế TNDN phải nộp cả năm (${cit.citRate || 17}%)`, 'Số tiền (VNĐ)': cit.annualCitPayable || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Đã tạm nộp 4 quý', 'Số tiền (VNĐ)': cit.provisionalCitPaid || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Ngưỡng tối thiểu 80% (NĐ 91/2022)', 'Số tiền (VNĐ)': cit.threshold80Pct || 0 },
+      { 'Chỉ tiêu (Mẫu 03/TNDN)': 'Số thuế TNDN còn phải nộp', 'Số tiền (VNĐ)': cit.remainingCitPayable || 0 },
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(citRows), `03_TNDN_${year}`);
+
+    const pitEmps = annualSettlement.pitAnnual?.employees || [];
+    const pitRows = pitEmps.map((e: any, idx: number) => ({
+      STT: idx + 1,
+      'Mã NV': e.employeeCode,
+      'Họ và tên': e.fullName,
+      'Phòng ban': e.departmentName,
+      'Số tháng': e.monthsCount,
+      'Số NPT': e.dependentsCount,
+      'Tổng thu nhập năm': e.totalIncome,
+      'BHXH khấu trừ': e.annualInsurance,
+      'Giảm trừ gia cảnh năm': e.personalDeduction + e.dependentDeduction,
+      'Thu nhập tính thuế năm': e.taxableIncome,
+      'Thuế TNCN phải nộp năm': e.annualPitTax,
+      'Đã khấu trừ trong năm': e.pitWithheld,
+      'Còn phải nộp thêm': e.pitPayableMore,
+      'Nộp thừa / Hoàn thuế': e.pitRefund,
+    }));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(pitRows.length ? pitRows : [{ STT: '', 'Họ và tên': 'Chưa có dữ liệu bảng lương trong năm' }]),
+      `05_QTT_TNCN_${year}`
+    );
+
+    XLSX.writeFile(wb, `Quyet_Toan_Thue_Nam_${year}.xlsx`);
   };
 
   const qLower = search.trim().toLowerCase();
@@ -377,6 +466,13 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
       badge: dependents.length,
       icon: <People className="w-4 h-4" />,
     },
+    {
+      num: 4,
+      id: '4',
+      title: 'Quyết toán năm và đối soát',
+      desc: '03/TNDN (80% NĐ 91), 05/QTT-TNCN & đối soát HĐ–Sổ cái',
+      icon: <Check2Circle className="w-4 h-4" />,
+    },
   ];
 
   const effectiveCitRate =
@@ -409,7 +505,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                 : 'Tìm nhân viên, người phụ thuộc...'
           }
           onRefresh={loadData}
-          onExportExcel={step === 1 ? handleExportTaxExcel : undefined}
+          onExportExcel={step === 1 ? handleExportTaxExcel : step === 4 ? handleExportAnnualSettlementExcel : undefined}
           actionsBeforeSearch={
             <YearStepper
               year={year}
@@ -913,6 +1009,187 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                           </React.Fragment>
                         );
                       })
+                    )}
+                  </tbody>
+                </table>
+              </FullWidthTable>
+            </div>
+          </div>
+        )}
+
+        {/* BƯỚC 4: QUYẾT TOÁN THUẾ CẢ NĂM (03/TNDN, 05/QTT-TNCN & ĐỐI SOÁT HÓA ĐƠN – SỔ CÁI) */}
+        {step === 4 && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
+            {/* 4.1. Đối soát chéo Hóa đơn GTGT <-> Sổ cái & NĐ 181/2025 */}
+            {annualSettlement?.crossCheck && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="border border-slate-200 rounded-xl p-3 bg-white">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase">Đối soát Doanh thu TK 511 ↔ HĐ đầu ra</div>
+                  <div className="mt-1 flex items-baseline justify-between text-xs">
+                    <span className="text-slate-600">Sổ cái TK 511:</span>
+                    <span className="font-mono font-bold text-slate-900">{fmtMoney(annualSettlement.crossCheck.glRevenue511)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between text-xs mt-0.5">
+                    <span className="text-slate-600">HĐ GTGT đầu ra ({annualSettlement.crossCheck.outputInvoicesCount} HĐ):</span>
+                    <span className="font-mono font-semibold text-teal-700">{fmtMoney(annualSettlement.crossCheck.outputInvoicesSubtotal)}</span>
+                  </div>
+                  <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Chưa xuất hóa đơn:</span>
+                    <Badge variant={annualSettlement.crossCheck.unbilledRevenueGap > 0 ? 'warning' : 'success'}>
+                      {fmtMoney(annualSettlement.crossCheck.unbilledRevenueGap)}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl p-3 bg-white">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase">Tình trạng hạch toán Hóa đơn GTGT</div>
+                  <div className="mt-1 flex items-baseline justify-between text-xs">
+                    <span className="text-slate-600">Tổng hóa đơn năm {year}:</span>
+                    <span className="font-bold text-slate-900">{annualSettlement.crossCheck.totalInvoicesCount} hóa đơn</span>
+                  </div>
+                  <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Chưa ghi sổ cái:</span>
+                    <Badge variant={annualSettlement.crossCheck.unpostedInvoicesCount > 0 ? 'warning' : 'success'}>
+                      {annualSettlement.crossCheck.unpostedInvoicesCount} hóa đơn
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl p-3 bg-white">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase">Kiểm soát NĐ 181/2025 (TM ≥ 5 triệu)</div>
+                  <div className="mt-1 flex items-baseline justify-between text-xs">
+                    <span className="text-slate-600">HĐ đầu vào tiền mặt ≥ 5tr:</span>
+                    <span className="font-bold text-rose-600">{annualSettlement.crossCheck.cashOver5mInputCount} hóa đơn</span>
+                  </div>
+                  <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Giá trị có nguy cơ bị loại:</span>
+                    <Badge variant={annualSettlement.crossCheck.cashOver5mInputCount > 0 ? 'danger' : 'success'}>
+                      {fmtMoney(annualSettlement.crossCheck.cashOver5mInputTotal)}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4.2. Quyết toán TNDN cả năm (03/TNDN) + Kiểm tra tạm nộp >= 80% NĐ 91/2022 */}
+            {annualSettlement?.citAnnual && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                  <div className="font-bold text-xs uppercase text-slate-800">
+                    I. Quyết toán Thuế TNDN cả năm {year} (Mẫu 03/TNDN — Hạn nộp 31/03/{year + 1})
+                  </div>
+                  <Badge variant={annualSettlement.citAnnual.isCompliant80Pct ? 'success' : 'warning'}>
+                    {annualSettlement.citAnnual.isCompliant80Pct
+                      ? 'Đạt quy tắc tạm nộp ≥ 80% (NĐ 91/2022)'
+                      : `Cần tạm nộp thêm tối thiểu ${fmtMoney(annualSettlement.citAnnual.shortfall80Pct)} trước 30/01/${year + 1}`}
+                  </Badge>
+                </div>
+                <table className="w-full text-xs border-collapse">
+                  <tbody>
+                    <tr className="border-b border-slate-100">
+                      <td className="py-2 px-3.5 text-slate-700">Doanh thu thuần tính thuế TNDN cả năm {year}</td>
+                      <td className="py-2 px-3.5 text-right font-mono font-semibold">{fmtMoney(annualSettlement.citAnnual.netRevenue)}</td>
+                    </tr>
+                    <tr className="border-b border-slate-100">
+                      <td className="py-2 px-3.5 text-slate-700">Tổng chi phí phát sinh cả năm</td>
+                      <td className="py-2 px-3.5 text-right font-mono">{fmtMoney(annualSettlement.citAnnual.totalExpense)}</td>
+                    </tr>
+                    <tr className="border-b border-slate-100">
+                      <td className="py-2 px-3.5 text-slate-700">Chi phí không được trừ (hóa đơn TM ≥ 5tr theo NĐ 181/2025)</td>
+                      <td className="py-2 px-3.5 text-right font-mono text-rose-600">{fmtMoney(annualSettlement.citAnnual.nonDeductibleAmount)}</td>
+                    </tr>
+                    <tr className="border-b border-slate-100">
+                      <td className="py-2 px-3.5 font-semibold text-slate-800">Thu nhập tính thuế TNDN cả năm</td>
+                      <td className="py-2 px-3.5 text-right font-mono font-bold">{fmtMoney(annualSettlement.citAnnual.taxableProfit)}</td>
+                    </tr>
+                    <tr className="border-b border-slate-100 bg-amber-50/40">
+                      <td className="py-2 px-3.5 font-bold text-slate-900">
+                        Thuế TNDN phải nộp cả năm (Thuế suất {annualSettlement.citAnnual.citRate}% — NĐ 320/2025)
+                      </td>
+                      <td className="py-2 px-3.5 text-right font-mono font-bold text-amber-800">{fmtMoney(annualSettlement.citAnnual.annualCitPayable)}</td>
+                    </tr>
+                    <tr className="border-b border-slate-100">
+                      <td className="py-2 px-3.5 text-slate-700">Đã tạm nộp 4 quý (từ Lịch nộp NSNN) / Ngưỡng tối thiểu 80%</td>
+                      <td className="py-2 px-3.5 text-right font-mono">
+                        <span className="font-semibold text-emerald-700">{fmtMoney(annualSettlement.citAnnual.provisionalCitPaid)}</span>
+                        <span className="text-slate-400"> / {fmtMoney(annualSettlement.citAnnual.threshold80Pct)}</span>
+                      </td>
+                    </tr>
+                    <tr className="bg-slate-50 font-bold">
+                      <td className="py-2 px-3.5 text-slate-900">Số thuế TNDN còn phải nộp khi quyết toán (Tiểu mục 1052)</td>
+                      <td className="py-2 px-3.5 text-right font-mono text-teal-700">{fmtMoney(annualSettlement.citAnnual.remainingCitPayable)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* 4.3. Quyết toán TNCN cả năm (05/QTT-TNCN) */}
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+              <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                <div className="font-bold text-xs uppercase text-slate-800">
+                  II. Quyết toán Thuế TNCN cả năm {year} (Mẫu 05/QTT-TNCN — Giảm trừ 186tr bản thân + 74,4tr/NPT)
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <Badge variant="info">{annualSettlement?.pitAnnual?.employeesCount || 0} nhân sự</Badge>
+                  <Badge variant="warning">
+                    Tổng thuế năm: {fmtMoney(annualSettlement?.pitAnnual?.totalAnnualPitTax)}
+                  </Badge>
+                </div>
+              </div>
+              <FullWidthTable loading={loading}>
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-left text-[11px] uppercase text-slate-500">
+                      <th className="py-2 px-3">Nhân sự</th>
+                      <th className="py-2 px-3 text-center">Số tháng</th>
+                      <th className="py-2 px-3 text-center">NPT</th>
+                      <th className="py-2 px-3 text-right">Tổng TN năm</th>
+                      <th className="py-2 px-3 text-right">Giảm trừ năm</th>
+                      <th className="py-2 px-3 text-right">TN tính thuế</th>
+                      <th className="py-2 px-3 text-right">Thuế năm</th>
+                      <th className="py-2 px-3 text-right">Đã khấu trừ</th>
+                      <th className="py-2 px-3 text-right">Nộp thêm / Hoàn</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {((annualSettlement?.pitAnnual?.employees || []) as any[])
+                      .filter(
+                        (e) =>
+                          !qLower ||
+                          String(e.fullName || '').toLowerCase().includes(qLower) ||
+                          String(e.employeeCode || '').toLowerCase().includes(qLower)
+                      )
+                      .map((e: any) => (
+                        <tr key={e.employeeId} className="border-b border-slate-100 hover:bg-slate-50/70">
+                          <td className="py-2 px-3">
+                            <div className="font-semibold text-slate-800">{e.fullName}</div>
+                            <div className="text-[11px] text-slate-400">{e.employeeCode} • {e.departmentName}</div>
+                          </td>
+                          <td className="py-2 px-3 text-center">{e.monthsCount}</td>
+                          <td className="py-2 px-3 text-center">{e.dependentsCount}</td>
+                          <td className="py-2 px-3 text-right font-mono">{fmtMoney(e.totalIncome)}</td>
+                          <td className="py-2 px-3 text-right font-mono text-slate-500">{fmtMoney(e.personalDeduction + e.dependentDeduction)}</td>
+                          <td className="py-2 px-3 text-right font-mono">{fmtMoney(e.taxableIncome)}</td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-amber-700">{fmtMoney(e.annualPitTax)}</td>
+                          <td className="py-2 px-3 text-right font-mono text-slate-600">{fmtMoney(e.pitWithheld)}</td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold">
+                            {e.pitPayableMore > 0 ? (
+                              <span className="text-rose-600">+{fmtMoney(e.pitPayableMore)}</span>
+                            ) : e.pitRefund > 0 ? (
+                              <span className="text-emerald-700">Hoàn {fmtMoney(e.pitRefund)}</span>
+                            ) : (
+                              <span className="text-slate-400">0 đ</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    {(!annualSettlement?.pitAnnual?.employees || annualSettlement.pitAnnual.employees.length === 0) && (
+                      <tr>
+                        <td colSpan={9} className="py-8 text-center text-slate-400">
+                          Chưa có dữ liệu bảng lương năm {year} để tổng hợp quyết toán 05/QTT-TNCN.
+                        </td>
+                      </tr>
                     )}
                   </tbody>
                 </table>
