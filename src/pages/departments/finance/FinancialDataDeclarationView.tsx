@@ -14,17 +14,26 @@ import {
   Plus,
   Trash,
   ArrowCounterclockwise,
+  LockFill,
+  Table as TableIcon,
 } from 'react-bootstrap-icons';
 import { Button } from '../../../components/common/Button';
 import { NumberInput } from '../../../components/common/NumberInput';
 import { notifyFinanceUpdated } from '../../../services/financeSyncService';
-import { getDefaultPeriod, getReportingPeriods } from '../../../utils/periodUtils';
 
 export interface FinancialDataDeclarationViewProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
-type DeclarationTab = 'cash-investments' | 'debts' | 'inventory' | 'fixed-assets' | 'capital-liabilities';
+type DeclarationTab = 'cash-investments' | 'debts' | 'inventory' | 'fixed-assets' | 'capital-liabilities' | 'account-summary';
+
+interface OpeningAccountBalanceRow {
+  accountCode: string;
+  accountName: string;
+  openingDebit: number;
+  openingCredit: number;
+  period?: string;
+}
 
 interface BankAccountItem {
   id: string;
@@ -56,9 +65,21 @@ const formatVND = (val: number): string => {
 
 export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationViewProps> = ({ onShowToast }) => {
   const [activeTab, setActiveTab] = useState<DeclarationTab>('cash-investments');
-  const [period, setPeriod] = useState<string>(() => getDefaultPeriod());
+  const [fiscalYear, setFiscalYear] = useState<number>(() => new Date().getFullYear());
+  const period = `${fiscalYear}-01`;
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [accountBalances, setAccountBalances] = useState<OpeningAccountBalanceRow[]>([]);
+  const [lockInfo, setLockInfo] = useState<{ isLocked: boolean; lockedBy: string | null; lockedAt: string | null }>({
+    isLocked: false,
+    lockedBy: null,
+    lockedAt: null,
+  });
+  const [rolloverInfo, setRolloverInfo] = useState<{ fromYear: number; toYear: number; netProfit: number } | null>(null);
+  const availableYears = useMemo(() => {
+    const cur = new Date().getFullYear();
+    return [cur - 1, cur, cur + 1, cur + 2];
+  }, []);
 
   // 1. Tiền và Đầu tư tài chính
   const [cashInHand, setCashInHand] = useState<number>(0);
@@ -218,8 +239,11 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
   const loadDeclaration = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/finance/initial-declaration?period=${period}`);
+      const res = await fetch(`/api/finance/initial-declaration?year=${fiscalYear}`);
       const result = await res.json();
+      setAccountBalances(Array.isArray(result.accountBalances) ? result.accountBalances : []);
+      setLockInfo(result.lockInfo || { isLocked: false, lockedBy: null, lockedAt: null });
+      setRolloverInfo(result.rolloverInfo || null);
       if (result.success && result.data) {
         const d = result.data;
         if (d.cashAndInvestments) {
@@ -309,13 +333,18 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
 
   useEffect(() => {
     loadDeclaration();
-  }, [period]);
+  }, [fiscalYear]);
 
   // Lưu dữ liệu khai báo
   const handleSave = async (overrideData?: any) => {
+    if (lockInfo.isLocked) {
+      onShowToast?.('warning', 'Đã khóa số dư đầu kỳ', `Số dư đầu kỳ năm ${fiscalYear} đã được khóa sổ, không thể chỉnh sửa.`);
+      return;
+    }
     setIsSaving(true);
     try {
       const payload = overrideData || {
+        year: fiscalYear,
         period,
         data: {
           cashAndInvestments: {
@@ -376,7 +405,8 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
       const data = await res.json();
       if (data.success) {
         notifyFinanceUpdated('initial_declaration', 'update');
-        onShowToast?.('success', 'Lưu dữ liệu thành công', 'Hệ thống đã cập nhật số dư đầu kỳ cho các biểu mẫu Báo cáo tài chính.');
+        await loadDeclaration();
+        onShowToast?.('success', 'Lưu & đồng bộ thành công', data.message || `Đã cập nhật số dư đầu kỳ năm ${fiscalYear} sang Sổ cái & BCTC.`);
       } else {
         onShowToast?.('error', 'Lưu thất bại', data.message || 'Có lỗi xảy ra khi lưu dữ liệu.');
       }
@@ -548,7 +578,48 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
           gap: '10px',
         }}
       >
-        <div className="finance-declaration-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', justifyContent: 'flex-end' }}>
+        <div className="finance-declaration-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {lockInfo.isLocked && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                  color: '#b45309',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                }}
+              >
+                <LockFill size={12} />
+                Đã khóa số dư đầu kỳ {fiscalYear}
+              </span>
+            )}
+            {rolloverInfo && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  color: '#047857',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                }}
+              >
+                <CheckCircleFill size={12} />
+                Kết chuyển từ Chốt năm {rolloverInfo.fromYear}
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginLeft: 'auto' }}>
           <div
             className="finance-declaration-period-box"
             style={{
@@ -563,10 +634,10 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
             }}
           >
             <Calendar3 size={13} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-            <span className="hidden sm:inline" style={{ color: 'var(--text-secondary)' }}>Kỳ áp dụng:</span>
+            <span className="hidden sm:inline" style={{ color: 'var(--text-secondary)' }}>Năm tài chính:</span>
             <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
+              value={fiscalYear}
+              onChange={(e) => setFiscalYear(Number(e.target.value))}
               style={{
                 border: 'none',
                 backgroundColor: 'transparent',
@@ -577,9 +648,9 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
                 outline: 'none',
               }}
             >
-              {getReportingPeriods().map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  Năm {yr} (01/01/{yr})
                 </option>
               ))}
             </select>
@@ -602,7 +673,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
             size="sm"
             className="!hidden sm:!inline-flex"
             onClick={handleClearMockData}
-            disabled={isLoading || isSaving}
+            disabled={isLoading || isSaving || lockInfo.isLocked}
             style={{ color: '#ef4444', borderColor: '#fca5a5' }}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -615,7 +686,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
             variant="primary"
             size="sm"
             onClick={() => handleSave()}
-            disabled={isLoading || isSaving}
+            disabled={isLoading || isSaving || lockInfo.isLocked}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Save size={14} />
@@ -623,6 +694,7 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
               <span className="sm:hidden">{isSaving ? '...' : 'Lưu'}</span>
             </span>
           </Button>
+          </div>
         </div>
       </div>
 
@@ -821,6 +893,28 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
           <PiggyBank size={14} />
           <span className="hidden sm:inline">5. Nguồn vốn và Nợ vay</span>
           <span className="sm:hidden">5. Nguồn vốn</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('account-summary')}
+          style={{
+            padding: '10px 14px',
+            border: 'none',
+            borderBottom: activeTab === 'account-summary' ? '2px solid var(--color-primary)' : '2px solid transparent',
+            backgroundColor: 'transparent',
+            color: activeTab === 'account-summary' ? 'var(--color-primary)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'account-summary' ? 600 : 500,
+            fontSize: '0.8125rem',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <TableIcon size={14} />
+          <span className="hidden sm:inline">6. Bảng tổng hợp TK ({accountBalances.length})</span>
+          <span className="sm:hidden">6. Tổng hợp TK</span>
         </button>
       </div>
 
@@ -1442,6 +1536,86 @@ export const FinancialDataDeclarationView: React.FC<FinancialDataDeclarationView
                   helperText="Lương và phụ cấp cán bộ nhân viên tháng trước chưa thanh toán"
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: BẢNG TỔNG HỢP SỐ DƯ ĐẦU KỲ THEO TÀI KHOẢN (ĐỒNG BỘ SỔ CÁI) */}
+        {activeTab === 'account-summary' && (
+          <div style={{ backgroundColor: 'var(--bg-surface-1)', borderRadius: '8px', border: '1px solid var(--border-default)', overflow: 'hidden' }}>
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-default)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div>
+                <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Bảng tổng hợp số dư đầu kỳ năm {fiscalYear} đang đồng bộ với Sổ cái (TT 99/2025/TT-BTC)
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Số liệu từ bảng <code>accounting_opening_balances</code> — dùng chung cho Sổ cái, Cân đối tài khoản và Chốt năm.
+                </div>
+              </div>
+              {(() => {
+                const sumDr = accountBalances.reduce((s, r) => s + (r.openingDebit || 0), 0);
+                const sumCr = accountBalances.reduce((s, r) => s + (r.openingCredit || 0), 0);
+                const balanced = Math.abs(sumDr - sumCr) < 1000 && accountBalances.length > 0;
+                return (
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      backgroundColor: balanced ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.1)',
+                      color: balanced ? '#047857' : '#b91c1c',
+                    }}
+                  >
+                    {balanced ? 'Cân đối Nợ = Có' : accountBalances.length === 0 ? 'Chưa có số dư đầu kỳ' : `Lệch ${formatVND(Math.abs(sumDr - sumCr))}`}
+                  </span>
+                );
+              })()}
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                <thead>
+                  <tr style={{ backgroundColor: 'var(--bg-surface-2)', borderBottom: '1px solid var(--border-default)', textAlign: 'left' }}>
+                    <th style={{ padding: '10px 14px', width: '110px' }}>Mã TK</th>
+                    <th style={{ padding: '10px 14px' }}>Tên tài khoản</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', width: '200px' }}>Dư Nợ đầu kỳ (VNĐ)</th>
+                    <th style={{ padding: '10px 14px', textAlign: 'right', width: '200px' }}>Dư Có đầu kỳ (VNĐ)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accountBalances.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                        Chưa có dữ liệu số dư đầu kỳ cho năm {fiscalYear}. Hãy nhập số liệu ở các tab 1–5 và bấm "Lưu dữ liệu khởi tạo" hoặc thực hiện Chốt năm {fiscalYear - 1}.
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {accountBalances.map((row) => (
+                        <tr key={row.accountCode} style={{ borderBottom: '1px solid var(--border-default)' }}>
+                          <td style={{ padding: '9px 14px', fontWeight: 700, color: 'var(--color-primary)' }}>{row.accountCode}</td>
+                          <td style={{ padding: '9px 14px', color: 'var(--text-primary)' }}>{row.accountName}</td>
+                          <td style={{ padding: '9px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: row.openingDebit > 0 ? 600 : 400 }}>
+                            {row.openingDebit > 0 ? formatVND(row.openingDebit) : '—'}
+                          </td>
+                          <td style={{ padding: '9px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: row.openingCredit > 0 ? 600 : 400 }}>
+                            {row.openingCredit > 0 ? formatVND(row.openingCredit) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                      <tr style={{ backgroundColor: 'var(--bg-surface-2)', fontWeight: 700 }}>
+                        <td colSpan={2} style={{ padding: '10px 14px' }}>TỔNG CỘNG ({accountBalances.length} tài khoản)</td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-primary)' }}>
+                          {formatVND(accountBalances.reduce((s, r) => s + (r.openingDebit || 0), 0))}
+                        </td>
+                        <td style={{ padding: '10px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--color-primary)' }}>
+                          {formatVND(accountBalances.reduce((s, r) => s + (r.openingCredit || 0), 0))}
+                        </td>
+                      </tr>
+                    </>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

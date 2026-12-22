@@ -419,48 +419,347 @@ router.post('/api/finance/reports/close-period', async (req, res) => {
   }
 });
 
-// 3. Lấy dữ liệu khai báo số dư đầu kỳ (Opening Balances Declaration)
-router.get('/api/finance/initial-declaration', (req, res) => {
-  const period = req.query.period || getCurrentDefaultPeriod();
-  db.get('SELECT data_json, updated_at FROM financial_initial_declarations WHERE period = ?', [period], (err, row) => {
-    if (err) {
-      console.error('Error fetching initial declaration:', err);
-      return res.status(500).json({ error: err.message });
+// Helper: chuyển đổi danh sách tài khoản `accounting_opening_balances` sang cấu trúc form khai báo đầu kỳ
+function buildDeclarationFromOpeningBalances(rows = []) {
+  const byCode = new Map();
+  for (const r of rows) {
+    const code = String(r.account_code || '').trim();
+    if (!code) continue;
+    byCode.set(code, {
+      debit: Math.round(Number(r.opening_debit) || 0),
+      credit: Math.round(Number(r.opening_credit) || 0),
+    });
+  }
+  const dr = (prefix) => {
+    let s = 0;
+    for (const [k, v] of byCode.entries()) {
+      if (k === prefix || k.startsWith(prefix)) s += v.debit;
     }
-    if (row && row.data_json) {
+    return s;
+  };
+  const cr = (prefix) => {
+    let s = 0;
+    for (const [k, v] of byCode.entries()) {
+      if (k === prefix || k.startsWith(prefix)) s += v.credit;
+    }
+    return s;
+  };
+  const cashInHand = dr('111');
+  const bankDeposits = dr('112');
+  const shortTermInvestments = dr('128');
+  const custRec = dr('131');
+  const vatDed = dr('133');
+  const otherRec = dr('138') + dr('141');
+  const rawMaterials = dr('152');
+  const workInProgress = dr('154');
+  const finishedGoods = dr('155') + dr('156');
+  const tangibleOriginal = dr('211');
+  const tangibleDepreciation = -cr('214');
+  const intangibleOriginal = dr('213');
+  const constructionInProgress = dr('241');
+  const longTermPrepayments = dr('242');
+  const suppPay = cr('331');
+  const taxPay = cr('333');
+  const empPay = cr('334');
+  const otherPay = cr('338');
+  const loans = cr('341');
+  const ownerEquity = cr('411');
+  const developmentFund = cr('414');
+  const retained = cr('421') - dr('421');
+
+  const bankAccounts =
+    bankDeposits > 0
+      ? [{ id: 'BA-1121', bankName: 'Tài khoản ngân hàng (TK 1121)', accountNumber: 'TK-1121', balance: bankDeposits }]
+      : [];
+  const customerDebts =
+    custRec > 0
+      ? [{ id: 'OB-131', customerName: 'Tổng dư Nợ phải thu khách hàng (TK 131)', projectName: 'Số dư chuyển sang từ năm trước', contractValue: custRec, paidAmount: 0, remainingAmount: custRec }]
+      : [];
+  const supplierDebts =
+    suppPay > 0
+      ? [{ id: 'OB-331', supplierName: 'Tổng dư Có phải trả người bán (TK 331)', totalAmount: suppPay, paidAmount: 0, remainingAmount: suppPay }]
+      : [];
+
+  return {
+    source: 'year_end_rollover',
+    cashAndInvestments: { cashInHand, bankDeposits, bankAccounts, shortTermInvestments },
+    debts: {
+      customerDebts,
+      customerReceivablesTotal: custRec,
+      prepaymentsToSuppliers: 0,
+      otherShortTermReceivables: otherRec,
+      supplierDebts,
+      supplierPayablesTotal: suppPay,
+      customerPrepayments: otherPay,
+    },
+    inventory: {
+      rawMaterials,
+      workInProgress,
+      finishedGoods,
+      inventoryProvision: 0,
+    },
+    fixedAssets: {
+      tangibleOriginal,
+      tangibleDepreciation,
+      intangibleOriginal,
+      intangibleDepreciation: 0,
+      constructionInProgress,
+      longTermPrepayments,
+      longTermReceivables: 0,
+    },
+    capitalAndLiabilities: {
+      ownerEquity,
+      developmentFund,
+      retainedEarningsAccumulated: retained,
+      shortTermLoans: 0,
+      longTermLoans: loans,
+      taxPayables: taxPay,
+      vatDeductible: vatDed,
+      otherTaxReceivables: 0,
+      employeePayables: empPay,
+    },
+  };
+}
+
+// Helper: chuyển đổi form khai báo đầu kỳ sang các dòng TK chuẩn TT 99/2025/TT-BTC
+function buildOpeningBalanceLinesFromDeclaration(data = {}) {
+  const cash = data.cashAndInvestments || {};
+  const debts = data.debts || {};
+  const inv = data.inventory || {};
+  const fa = data.fixedAssets || {};
+  const cap = data.capitalAndLiabilities || {};
+
+  const bankTotal = Array.isArray(cash.bankAccounts)
+    ? cash.bankAccounts.reduce((s, a) => s + (Number(a.balance) || 0), 0)
+    : Number(cash.bankDeposits) || 0;
+  const custTotal = Array.isArray(debts.customerDebts)
+    ? debts.customerDebts.reduce((s, a) => s + (Number(a.remainingAmount) || 0), 0)
+    : Number(debts.customerReceivablesTotal) || 0;
+  const suppTotal = Array.isArray(debts.supplierDebts)
+    ? debts.supplierDebts.reduce((s, a) => s + (Number(a.remainingAmount) || 0), 0)
+    : Number(debts.supplierPayablesTotal) || 0;
+
+  const lines = [];
+  const pushLine = (code, debit, credit) => {
+    const dr = Math.round(Number(debit) || 0);
+    const cr = Math.round(Number(credit) || 0);
+    if (dr > 0 || cr > 0) lines.push({ code, debit: dr, credit: cr });
+  };
+
+  pushLine('1111', Math.max(0, Number(cash.cashInHand) || 0), 0);
+  pushLine('1121', Math.max(0, bankTotal), 0);
+  pushLine('128', Math.max(0, Number(cash.shortTermInvestments) || 0), 0);
+  pushLine('131', Math.max(0, custTotal), Math.max(0, Number(debts.customerPrepayments) || 0));
+  pushLine('133', Math.max(0, Number(cap.vatDeductible) || 0), 0);
+  pushLine(
+    '138',
+    Math.max(0, (Number(debts.otherShortTermReceivables) || 0) + (Number(cap.otherTaxReceivables) || 0) + (Number(fa.longTermReceivables) || 0)),
+    0
+  );
+  pushLine('1521', Math.max(0, Number(inv.rawMaterials) || 0), 0);
+  pushLine('154', Math.max(0, Number(inv.workInProgress) || 0), 0);
+  pushLine('156', Math.max(0, Number(inv.finishedGoods) || 0), 0);
+  if ((Number(inv.inventoryProvision) || 0) < 0) {
+    pushLine('2294', 0, Math.abs(Number(inv.inventoryProvision) || 0));
+  }
+  pushLine('211', Math.max(0, Number(fa.tangibleOriginal) || 0), 0);
+  if ((Number(fa.tangibleDepreciation) || 0) !== 0) {
+    pushLine('2141', 0, Math.abs(Number(fa.tangibleDepreciation) || 0));
+  }
+  pushLine('213', Math.max(0, Number(fa.intangibleOriginal) || 0), 0);
+  if ((Number(fa.intangibleDepreciation) || 0) !== 0) {
+    pushLine('2143', 0, Math.abs(Number(fa.intangibleDepreciation) || 0));
+  }
+  pushLine('241', Math.max(0, Number(fa.constructionInProgress) || 0), 0);
+  pushLine('242', Math.max(0, Number(fa.longTermPrepayments) || 0), 0);
+  pushLine('331', Math.max(0, Number(debts.prepaymentsToSuppliers) || 0), Math.max(0, suppTotal));
+  pushLine('333', 0, Math.max(0, Number(cap.taxPayables) || 0));
+  pushLine('334', 0, Math.max(0, Number(cap.employeePayables) || 0));
+  pushLine('341', 0, Math.max(0, (Number(cap.shortTermLoans) || 0) + (Number(cap.longTermLoans) || 0)));
+  pushLine('411', 0, Math.max(0, Number(cap.ownerEquity) || 0));
+  pushLine('414', 0, Math.max(0, Number(cap.developmentFund) || 0));
+  const ret = Number(cap.retainedEarningsAccumulated) || 0;
+  if (ret >= 0) pushLine('4211', 0, ret);
+  else pushLine('4211', Math.abs(ret), 0);
+
+  return lines;
+}
+
+const OB_ACCOUNT_NAMES = {
+  '1111': 'Tiền Việt Nam (Quỹ tiền mặt)',
+  '1121': 'Tiền Việt Nam (Ngân hàng)',
+  '128': 'Đầu tư nắm giữ đến ngày đáo hạn',
+  '131': 'Phải thu của khách hàng',
+  '133': 'Thuế GTGT được khấu trừ',
+  '138': 'Phải thu khác',
+  '141': 'Tạm ứng',
+  '1521': 'Nguyên liệu, vật liệu chính',
+  '154': 'Chi phí SXKD dở dang',
+  '155': 'Thành phẩm',
+  '156': 'Hàng hóa',
+  '211': 'Tài sản cố định hữu hình',
+  '213': 'Tài sản cố định vô hình',
+  '214': 'Hao mòn tài sản cố định',
+  '2141': 'Hao mòn TSCĐ hữu hình',
+  '2143': 'Hao mòn TSCĐ vô hình',
+  '2294': 'Dự phòng giảm giá hàng tồn kho',
+  '241': 'Xây dựng cơ bản dở dang',
+  '242': 'Chi phí trả trước',
+  '331': 'Phải trả cho người bán',
+  '333': 'Thuế và các khoản phải nộp Nhà nước',
+  '3331': 'Thuế GTGT phải nộp',
+  '3334': 'Thuế thu nhập doanh nghiệp',
+  '334': 'Phải trả người lao động',
+  '338': 'Phải trả, phải nộp khác',
+  '3387': 'Doanh thu chưa thực hiện',
+  '341': 'Vay và nợ thuê tài chính',
+  '411': 'Vốn đầu tư của chủ sở hữu',
+  '414': 'Quỹ đầu tư phát triển',
+  '421': 'Lợi nhuận sau thuế chưa phân phối',
+  '4211': 'LNST chưa phân phối năm trước',
+};
+
+// 3. Lấy dữ liệu khai báo số dư đầu kỳ (theo Năm tài chính — đồng bộ 2 chiều với accounting_opening_balances & opening_balance_locks)
+router.get('/api/finance/initial-declaration', async (req, res) => {
+  try {
+    const rawPeriod = String(req.query.year || req.query.period || getCurrentDefaultPeriod()).trim();
+    const yearMatch = rawPeriod.match(/^(\d{4})/);
+    const year = yearMatch ? parseInt(yearMatch[1], 10) : new Date().getFullYear();
+    const canonicalPeriod = `${year}-01`;
+
+    const qGet = (sql, params = []) =>
+      new Promise((resolve) => db.get(sql, params, (e, r) => resolve(e ? null : r || null)));
+    const qAll = (sql, params = []) =>
+      new Promise((resolve) => db.all(sql, params, (e, r) => resolve(e ? [] : r || [])));
+
+    const [declRow, obRows, lockRow, rolloverRow] = await Promise.all([
+      qGet(
+        `SELECT period, data_json, updated_at
+         FROM financial_initial_declarations
+         WHERE period = ? OR period = ? OR period LIKE ?
+         ORDER BY CASE WHEN period = ? THEN 0 WHEN period = ? THEN 1 ELSE 2 END, updated_at DESC
+         LIMIT 1`,
+        [canonicalPeriod, String(year), `${year}-%`, canonicalPeriod, String(year)]
+      ),
+      qAll(
+        `SELECT account_code, opening_debit, opening_credit, period
+         FROM accounting_opening_balances
+         WHERE period LIKE ?
+         ORDER BY account_code ASC`,
+        [`${year}-%`]
+      ),
+      qGet(`SELECT is_locked, locked_by, locked_at, note FROM opening_balance_locks WHERE year = ? LIMIT 1`, [year]),
+      qGet(`SELECT from_year, to_year, net_profit, executed_by, executed_at FROM fiscal_year_rollovers WHERE to_year = ? LIMIT 1`, [year]),
+    ]);
+
+    let parsedData = null;
+    if (declRow?.data_json) {
       try {
-        const parsed = JSON.parse(row.data_json);
-        return res.json({ success: true, period, data: parsed, updatedAt: row.updated_at });
-      } catch (parseErr) {
-        console.error('JSON parse error:', parseErr);
+        parsedData = JSON.parse(declRow.data_json);
+      } catch {
+        parsedData = null;
       }
     }
-    // Trả về mặc định nếu chưa lưu
-    res.json({ success: true, period, data: null });
-  });
+    // Nếu chưa có bản khai báo form nhưng đã có số dư kết chuyển từ Chốt năm (vd: 2027-01), tự tổng hợp lên giao diện
+    if (!parsedData && obRows.length > 0) {
+      parsedData = buildDeclarationFromOpeningBalances(obRows);
+    }
+
+    const accountBalances = obRows.map((r) => ({
+      accountCode: String(r.account_code),
+      accountName: OB_ACCOUNT_NAMES[String(r.account_code)] || `Tài khoản ${r.account_code}`,
+      openingDebit: Math.round(Number(r.opening_debit) || 0),
+      openingCredit: Math.round(Number(r.opening_credit) || 0),
+      period: r.period,
+    }));
+
+    return res.json({
+      success: true,
+      year,
+      period: canonicalPeriod,
+      data: parsedData,
+      updatedAt: declRow?.updated_at || rolloverRow?.executed_at || null,
+      accountBalances,
+      lockInfo: {
+        isLocked: Boolean(lockRow?.is_locked),
+        lockedBy: lockRow?.locked_by || null,
+        lockedAt: lockRow?.locked_at || null,
+        note: lockRow?.note || '',
+      },
+      rolloverInfo: rolloverRow
+        ? {
+            fromYear: rolloverRow.from_year,
+            toYear: rolloverRow.to_year,
+            netProfit: Number(rolloverRow.net_profit) || 0,
+            executedBy: rolloverRow.executed_by || null,
+            executedAt: rolloverRow.executed_at || null,
+          }
+        : null,
+    });
+  } catch (err) {
+    console.error('Error fetching initial declaration:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
 });
 
-// 4. Lưu / cập nhật dữ liệu khai báo số dư đầu kỳ
-router.post('/api/finance/initial-declaration', (req, res) => {
-  const { period = getCurrentDefaultPeriod(), data } = req.body;
-  if (!data) {
-    return res.status(400).json({ success: false, message: 'Dữ liệu khai báo không hợp lệ' });
-  }
-  const dataJson = JSON.stringify(data);
-  db.run(`
-    INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at)
-    VALUES (?, ?, CURRENT_TIMESTAMP)
-  `, [period, dataJson], function (err) {
-    if (err) {
-      console.error('Error saving initial declaration:', err);
-      return res.status(500).json({ success: false, error: err.message });
+// 4. Lưu / cập nhật dữ liệu khai báo số dư đầu kỳ (có kiểm tra khóa sổ & đồng bộ 2 chiều sang accounting_opening_balances)
+router.post('/api/finance/initial-declaration', async (req, res) => {
+  try {
+    const rawPeriod = String(req.body?.year || req.body?.period || getCurrentDefaultPeriod()).trim();
+    const yearMatch = rawPeriod.match(/^(\d{4})/);
+    const year = yearMatch ? parseInt(yearMatch[1], 10) : new Date().getFullYear();
+    const canonicalPeriod = `${year}-01`;
+    const data = req.body?.data;
+    if (!data) {
+      return res.status(400).json({ success: false, message: 'Dữ liệu khai báo không hợp lệ' });
     }
-    res.json({
+
+    const qGet = (sql, params = []) =>
+      new Promise((resolve) => db.get(sql, params, (e, r) => resolve(e ? null : r || null)));
+    const qRun = (sql, params = []) =>
+      new Promise((resolve, reject) => db.run(sql, params, function (e) { e ? reject(e) : resolve(this); }));
+
+    const lockRow = await qGet(`SELECT is_locked, locked_by FROM opening_balance_locks WHERE year = ? LIMIT 1`, [year]);
+    if (lockRow?.is_locked) {
+      return res.status(403).json({
+        success: false,
+        message: `Số dư đầu kỳ năm ${year} đã được khóa sổ${lockRow.locked_by ? ` bởi ${lockRow.locked_by}` : ''}. Vui lòng mở khóa tại trang Khóa kỳ & Kiểm soát nội bộ trước khi chỉnh sửa.`,
+      });
+    }
+
+    const payloadToSave = { ...data, source: 'manual' };
+    await qRun(
+      `INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at)
+       VALUES (?, ?, CURRENT_TIMESTAMP)`,
+      [canonicalPeriod, JSON.stringify(payloadToSave)]
+    );
+
+    // Đồng bộ 2 chiều sang bảng accounting_opening_balances cho đúng năm tài chính
+    const openingLines = buildOpeningBalanceLinesFromDeclaration(payloadToSave);
+    await qRun(`DELETE FROM accounting_opening_balances WHERE period LIKE ?`, [`${year}-%`]);
+    let idx = 1;
+    for (const ol of openingLines) {
+      await qRun(
+        `INSERT OR REPLACE INTO accounting_opening_balances (id, period, account_code, opening_debit, opening_credit)
+         VALUES (?, ?, ?, ?, ?)`,
+        [`OB-${year}-${idx++}`, canonicalPeriod, ol.code, ol.debit, ol.credit]
+      );
+    }
+
+    // Đánh dấu đồng bộ sổ cái chạy nền
+    scheduleBackgroundPrismaSync(db);
+
+    return res.json({
       success: true,
-      message: `Đã lưu thành công dữ liệu khai báo số dư đầu kỳ ${period}`,
-      period,
+      message: `Đã lưu và đồng bộ số dư đầu kỳ năm ${year} sang Sổ cái kế toán (${openingLines.length} tài khoản).`,
+      year,
+      period: canonicalPeriod,
+      syncedAccountsCount: openingLines.length,
     });
-  });
+  } catch (err) {
+    console.error('Error saving initial declaration:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // ==========================================

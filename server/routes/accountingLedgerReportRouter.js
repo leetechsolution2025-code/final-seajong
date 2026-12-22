@@ -1301,7 +1301,8 @@ router.post('/api/finance/compliance/year-end-rollover', async (req, res) => {
 
     // 2. Ghi số dư đầu kỳ năm mới (period = '${toYear}-01') cho các TK Loại 1, 2, 3, 4
     const targetPeriod = `${toYear}-01`;
-    await dbRun(`DELETE FROM accounting_opening_balances WHERE period = ?`, [targetPeriod]);
+    await dbRun(`DELETE FROM accounting_opening_balances WHERE period LIKE ?`, [`${toYear}-%`]);
+    await dbRun(`DELETE FROM financial_initial_declarations WHERE period LIKE ?`, [`${toYear}-%`]);
     for (let i = 0; i < preview.carriedBalances.length; i++) {
       const b = preview.carriedBalances[i];
       await dbRun(

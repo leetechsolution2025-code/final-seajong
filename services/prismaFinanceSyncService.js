@@ -177,6 +177,14 @@ function dbAll(db, sql, params = []) {
   });
 }
 
+function dbGet(db, sql, params = []) {
+  return new Promise((resolve) => {
+    db.get(sql, params, (err, row) => {
+      resolve(err ? null : row || null);
+    });
+  });
+}
+
 function dbRun(db, sql, params = []) {
   return new Promise((resolve) => {
     db.run(sql, params, function (err) {
@@ -2964,40 +2972,62 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         isBalanced: true,
       };
 
-      await dbRun(
+      // Bảo vệ số dư đầu kỳ: KHÔNG ghi đè nếu năm 2026 đã khóa sổ hoặc kế toán đã tự lưu thủ công,
+      // và TUYỆT ĐỐI KHÔNG xóa số dư đầu kỳ các năm khác (ví dụ 2027 đã chốt năm)
+      const lock2026 = await dbGet(
         db,
-        `INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at) VALUES ('2026-10', ?, CURRENT_TIMESTAMP)`,
-        [JSON.stringify(declarationPayload)]
-      );
-      await dbRun(
+        `SELECT is_locked FROM opening_balance_locks WHERE year = 2026 LIMIT 1`
+      ).catch(() => null);
+      const existing2026Decl = await dbGet(
         db,
-        `INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at) VALUES ('2026-07', ?, CURRENT_TIMESTAMP)`,
-        [JSON.stringify(declarationPayload)]
-      );
+        `SELECT data_json FROM financial_initial_declarations WHERE period = '2026-01' LIMIT 1`
+      ).catch(() => null);
+      let isManual2026 = false;
+      try {
+        if (existing2026Decl?.data_json) {
+          const parsed = JSON.parse(existing2026Decl.data_json);
+          isManual2026 = parsed?.source === 'manual';
+        }
+      } catch {
+        isManual2026 = false;
+      }
 
-      await dbRun(db, 'DELETE FROM accounting_opening_balances');
-      const openingLines = [
-        { code: '1111', debit: cashOpen, credit: 0 },
-        { code: '1121', debit: bankOpen, credit: 0 },
-        { code: '131', debit: openCustTotal, credit: 0 },
-        { code: '1521', debit: Math.round(totalRawMaterialsValue), credit: 0 },
-        { code: '156', debit: Math.round(totalFinishedGoodsValue), credit: 0 },
-        { code: '211', debit: faOrigTotal, credit: 0 },
-        { code: '2141', debit: 0, credit: faDepTotal },
-        { code: '331', debit: 0, credit: openSuppTotal },
-        { code: '341', debit: 0, credit: shortLoanOpen + longLoanOpen },
-        { code: '411', debit: 0, credit: ownerEq },
-        { code: '414', debit: 0, credit: devFund },
-        { code: '421', debit: 0, credit: retainedOpen },
-      ];
-      let obIdx = 1;
-      for (const ol of openingLines) {
-        if (ol.debit === 0 && ol.credit === 0) continue;
+      if (!lock2026?.is_locked && !isManual2026) {
         await dbRun(
           db,
-          `INSERT OR REPLACE INTO accounting_opening_balances (id, period, account_code, opening_debit, opening_credit) VALUES (?, '2026-10', ?, ?, ?)`,
-          [`OB-2026-${obIdx++}`, ol.code, ol.debit, ol.credit]
+          `INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at) VALUES ('2026-01', ?, CURRENT_TIMESTAMP)`,
+          [JSON.stringify({ ...declarationPayload, source: 'auto_sync' })]
         );
+        await dbRun(
+          db,
+          `INSERT OR REPLACE INTO financial_initial_declarations (period, data_json, updated_at) VALUES ('2026-10', ?, CURRENT_TIMESTAMP)`,
+          [JSON.stringify({ ...declarationPayload, source: 'auto_sync' })]
+        );
+
+        await dbRun(db, `DELETE FROM accounting_opening_balances WHERE period LIKE '2026-%'`);
+        const openingLines = [
+          { code: '1111', debit: cashOpen, credit: 0 },
+          { code: '1121', debit: bankOpen, credit: 0 },
+          { code: '131', debit: openCustTotal, credit: 0 },
+          { code: '1521', debit: Math.round(totalRawMaterialsValue), credit: 0 },
+          { code: '156', debit: Math.round(totalFinishedGoodsValue), credit: 0 },
+          { code: '211', debit: faOrigTotal, credit: 0 },
+          { code: '2141', debit: 0, credit: faDepTotal },
+          { code: '331', debit: 0, credit: openSuppTotal },
+          { code: '341', debit: 0, credit: shortLoanOpen + longLoanOpen },
+          { code: '411', debit: 0, credit: ownerEq },
+          { code: '414', debit: 0, credit: devFund },
+          { code: '421', debit: 0, credit: retainedOpen },
+        ];
+        let obIdx = 1;
+        for (const ol of openingLines) {
+          if (ol.debit === 0 && ol.credit === 0) continue;
+          await dbRun(
+            db,
+            `INSERT OR REPLACE INTO accounting_opening_balances (id, period, account_code, opening_debit, opening_credit) VALUES (?, '2026-01', ?, ?, ?)`,
+            [`OB-2026-${obIdx++}`, ol.code, ol.debit, ol.credit]
+          );
+        }
       }
     }
 
