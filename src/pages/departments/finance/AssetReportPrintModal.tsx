@@ -4,6 +4,7 @@ import {
   Sliders,
 } from 'react-bootstrap-icons';
 import { PrintPreview } from '../../../components/common/PrintPreview';
+import { PrintSignatureBlock } from '../../../components/common/PrintSignatureBlock';
 import { Toggle } from '../../../components/common/Toggle';
 import { Input } from '../../../components/common/Input';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
@@ -810,46 +811,17 @@ export const AssetReportPrintModal: React.FC<AssetReportPrintModalProps> = ({
           )}
 
           {/* PHẦN 4: KÝ XÁC NHẬN CÁC BÊN */}
-          <div
+          <PrintSignatureBlock
             className="print-signatures"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '24px',
-              marginTop: '28px',
-              textAlign: 'center',
-            }}
-          >
-            <div className="signature-col">
-              <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.8rem', color: '#0f172a' }}>
-                NGƯỜI LẬP BÁO CÁO
-              </div>
-              <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
-                (Ký, ghi rõ họ tên)
-              </div>
-              <div style={{ height: '90px' }} />
-            </div>
-
-            <div className="signature-col">
-              <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.8rem', color: '#0f172a' }}>
-                KẾ TOÁN TRƯỞNG
-              </div>
-              <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
-                (Ký, ghi rõ họ tên)
-              </div>
-              <div style={{ height: '90px' }} />
-            </div>
-
-            <div className="signature-col">
-              <div style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '0.8rem', color: '#003087' }}>
-                TỔNG GIÁM ĐỐC
-              </div>
-              <div style={{ fontSize: '0.72rem', fontStyle: 'italic', color: '#64748b', marginTop: '2px' }}>
-                (Ký, ghi rõ họ tên và đóng dấu)
-              </div>
-              <div style={{ height: '90px' }} />
-            </div>
-          </div>
+            gapPx={24}
+            signatureSpacePx={90}
+            style={{ marginTop: 28 }}
+            roles={[
+              { title: 'NGƯỜI LẬP BÁO CÁO', subtitle: '(Ký, ghi rõ họ tên)' },
+              { title: 'KẾ TOÁN TRƯỞNG', subtitle: '(Ký, ghi rõ họ tên)' },
+              { title: 'TỔNG GIÁM ĐỐC', subtitle: '(Ký, ghi rõ họ tên và đóng dấu)' },
+            ]}
+          />
         </>
       )}
     </PrintPreview>

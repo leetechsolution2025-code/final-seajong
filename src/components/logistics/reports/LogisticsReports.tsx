@@ -8,6 +8,7 @@ import { Select } from "@/components/common/Select";
 import { ItemSuggestionSelect } from "@/components/common/ItemSuggestionSelect";
 import { WarehouseCategoryFilter } from "@/components/common/WarehouseCategoryFilter";
 import { PrintPreview } from "@/components/common/PrintPreview";
+import { PrintSignatureBlock } from "@/components/common/PrintSignatureBlock";
 import { useCompanyInfo } from "@/hooks/useCompanyInfo";
 import { exportStandardReportExcel } from "@/utils/excelExport";
 import { toast } from "react-toastify";
@@ -1761,26 +1762,15 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
                 </table>
 
                 {/* 5. Chữ ký chuẩn Mẫu S12-DN */}
-                <div style={{ marginTop: "20px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", textAlign: "center", fontSize: "0.75rem" }}>
-                  <div>
-                    <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Người lập thẻ</div>
-                    <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                    <div style={{ height: "45px" }} />
-                    <div style={{ fontWeight: 600 }}>Lưu Xuân Trung</div>
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Thủ kho</div>
-                    <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                    <div style={{ height: "45px" }} />
-                    <div style={{ fontWeight: 600 }}>Nguyễn Văn Hùng</div>
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Kế toán trưởng</div>
-                    <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                    <div style={{ height: "45px" }} />
-                    <div style={{ fontWeight: 600 }}>Đặng Thị Lan</div>
-                  </div>
-                </div>
+                <PrintSignatureBlock
+                  signatureSpacePx={45}
+                  style={{ marginTop: 20 }}
+                  roles={[
+                    { title: "NGƯỜI LẬP THẺ", subtitle: "(Ký, ghi rõ họ tên)", name: "Lưu Xuân Trung" },
+                    { title: "THỦ KHO", subtitle: "(Ký, ghi rõ họ tên)", name: "Nguyễn Văn Hùng" },
+                    { title: "KẾ TOÁN TRƯỞNG", subtitle: "(Ký, ghi rõ họ tên)", name: "Đặng Thị Lan" },
+                  ]}
+                />
               </div>
             );
           }}
@@ -2263,32 +2253,16 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
               </div>
 
               {/* 6. Chữ ký 4 bên chuẩn Mẫu số 05 - VT */}
-              <div style={{ marginTop: "24px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", textAlign: "center", fontSize: "0.75rem" }}>
-                <div>
-                  <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Trưởng ban kiểm kê</div>
-                  <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                  <div style={{ height: "45px" }} />
-                  <div style={{ fontWeight: 600 }}>{doc.nguoiKiem || "Lê Công Vụ"}</div>
-                </div>
-                <div>
-                  <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Thủ kho</div>
-                  <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                  <div style={{ height: "45px" }} />
-                  <div style={{ fontWeight: 600 }}>Nguyễn Văn Hùng</div>
-                </div>
-                <div>
-                  <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Kế toán trưởng</div>
-                  <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, ghi rõ họ tên)</div>
-                  <div style={{ height: "45px" }} />
-                  <div style={{ fontWeight: 600 }}>Đặng Thị Lan</div>
-                </div>
-                <div>
-                  <div style={{ fontWeight: 800, textTransform: "uppercase" }}>Giám đốc</div>
-                  <div style={{ fontStyle: "italic", fontSize: "0.68rem", color: "#64748b" }}>(Ký, họ tên, đóng dấu)</div>
-                  <div style={{ height: "45px" }} />
-                  <div style={{ fontWeight: 600 }}>Lê Công Vụ</div>
-                </div>
-              </div>
+              <PrintSignatureBlock
+                signatureSpacePx={45}
+                style={{ marginTop: 24 }}
+                roles={[
+                  { title: "TRƯỞNG BAN KIỂM KÊ", subtitle: "(Ký, ghi rõ họ tên)", name: doc.nguoiKiem || "Lê Công Vụ" },
+                  { title: "THỦ KHO", subtitle: "(Ký, ghi rõ họ tên)", name: "Nguyễn Văn Hùng" },
+                  { title: "KẾ TOÁN TRƯỞNG", subtitle: "(Ký, ghi rõ họ tên)", name: "Đặng Thị Lan" },
+                  { title: "GIÁM ĐỐC", subtitle: "(Ký, họ tên, đóng dấu)", name: "Lê Công Vụ" },
+                ]}
+              />
             </div>
           );
         }}

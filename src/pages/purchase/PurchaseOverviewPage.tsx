@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fmtVndOrDash as fmtVnd } from '@/utils/formatters';
+import { TableEmptyState } from '@/components/common/TableEmptyState';
 import {
   Plus,
   Trash,
@@ -606,11 +607,7 @@ export const PurchaseOverviewPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {paginatedRequests.length === 0 && !reqLoading ? (
-                    <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400 text-[13px]">
-                        Không có phiếu yêu cầu mua hàng nào phù hợp.
-                      </td>
-                    </tr>
+                    <TableEmptyState colSpan={6} message="Không có phiếu yêu cầu mua hàng nào phù hợp." />
                   ) : null}
                   {paginatedRequests.map((req) => {
                     const st = REQ_STATUS[req.trangThai] || {
@@ -835,11 +832,7 @@ export const PurchaseOverviewPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {paginatedOrders.length === 0 && !ordLoading ? (
-                    <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-400 text-[13px]">
-                        Chưa có đơn mua hàng nào phù hợp.
-                      </td>
-                    </tr>
+                    <TableEmptyState colSpan={7} message="Chưa có đơn mua hàng nào phù hợp." />
                   ) : null}
                   {paginatedOrders.map((ord) => {
                     const st = ORD_STATUS[ord.trangThai] || {
@@ -1071,11 +1064,7 @@ export const PurchaseOverviewPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {paginatedCancelled.length === 0 && !reqLoading && !ordLoading ? (
-                    <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400 text-[13px]">
-                        Không có đơn hàng hoàn thành hoặc chứng từ đã huỷ nào.
-                      </td>
-                    </tr>
+                    <TableEmptyState colSpan={6} message="Không có đơn hàng hoàn thành hoặc chứng từ đã huỷ nào." />
                   ) : null}
                   {paginatedCancelled.map((it) => {
                     const isCompletedOrder = it.itemType === 'completed_order';

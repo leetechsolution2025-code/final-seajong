@@ -23,6 +23,7 @@ import {
   YearStepper,
 } from '../../../components/common';
 import { StepPage } from '../../../components/common/StepPage';
+import { TableEmptyState } from '../../../components/common/TableEmptyState';
 import { NumberInput } from '../../../components/common/NumberInput';
 import { PrintPreview } from '../../../components/common/PrintPreview';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
@@ -755,11 +756,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredObligations.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
-                          Chưa có tờ khai nghĩa vụ thuế nào
-                        </td>
-                      </tr>
+                      <TableEmptyState colSpan={9} message="Chưa có tờ khai nghĩa vụ thuế nào" />
                     ) : (
                       filteredObligations.map((r: any) => {
                         const remaining = Math.max(0, Number(r.payable_amount || 0) - Number(r.paid_amount || 0));
@@ -911,15 +908,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {(taxSummary?.pitSummary?.employees || []).length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-10 text-center text-slate-400 text-xs">
-                          {month
+                      <TableEmptyState
+                        colSpan={6}
+                        message={
+                          month
                             ? pitBasis === 'paid'
                               ? `Chưa phát sinh chi trả lương Tháng ${String(month).padStart(2, '0')}/${year} (chưa phát sinh nghĩa vụ nộp TNCN)`
                               : `Chưa có dữ liệu bảng lương Tháng ${String(month).padStart(2, '0')}/${year}`
-                            : 'Chưa có dữ liệu bảng lương'}
-                        </td>
-                      </tr>
+                            : 'Chưa có dữ liệu bảng lương'
+                        }
+                      />
                     ) : (
                       (taxSummary?.pitSummary?.employees || [])
                       .filter((r: any) => {
@@ -1206,11 +1204,10 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                         </tr>
                       ))}
                     {(!annualSettlement?.pitAnnual?.employees || annualSettlement.pitAnnual.employees.length === 0) && (
-                      <tr>
-                        <td colSpan={9} className="py-8 text-center text-slate-400">
-                          Chưa có dữ liệu bảng lương năm {year} để tổng hợp quyết toán 05/QTT-TNCN.
-                        </td>
-                      </tr>
+                      <TableEmptyState
+                        colSpan={9}
+                        message={`Chưa có dữ liệu bảng lương năm ${year} để tổng hợp quyết toán 05/QTT-TNCN.`}
+                      />
                     )}
                   </tbody>
                 </table>

@@ -23,6 +23,7 @@ import {
 import { StepPage } from '@/components/common/StepPage';
 import { TableToolbar } from '@/components/common/TableToolbar';
 import { FullWidthTable, SwipeableTableRow } from '@/components/common/FullWidthTable';
+import { TableEmptyState } from '@/components/common/TableEmptyState';
 import { Pagination } from '@/components/common/Pagination';
 import { Offcanvas } from '@/components/common/Offcanvas';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
@@ -765,11 +766,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {suppliers.length === 0 && !loadingSuppliers ? (
-                    <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-400 text-[13px]">
-                        Chưa có nhà cung cấp nào phù hợp với bộ lọc.
-                      </td>
-                    </tr>
+                    <TableEmptyState colSpan={7} message="Chưa có nhà cung cấp nào phù hợp với bộ lọc." />
                   ) : null}
                   {suppliers.map((sup) => {
                     const isChecked = selectedSupplierIds.includes(sup.id);
@@ -1022,11 +1019,7 @@ export const PurchaseSuppliersPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {carriers.length === 0 && !loadingCarriers ? (
-                    <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-400 text-[13px]">
-                        Chưa có đơn vị vận chuyển nào phù hợp với bộ lọc.
-                      </td>
-                    </tr>
+                    <TableEmptyState colSpan={7} message="Chưa có đơn vị vận chuyển nào phù hợp với bộ lọc." />
                   ) : null}
                   {carriers.map((car) => {
                     const isChecked = selectedCarrierIds.includes(car.id);

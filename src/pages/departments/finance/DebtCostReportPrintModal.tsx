@@ -5,6 +5,7 @@ import {
   Building,
 } from 'react-bootstrap-icons';
 import { PrintPreview } from '../../../components/common/PrintPreview';
+import { PrintSignatureBlock } from '../../../components/common/PrintSignatureBlock';
 import { Toggle } from '../../../components/common/Toggle';
 import { Select } from '../../../components/common/Select';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
@@ -843,44 +844,16 @@ export const DebtCostReportPrintModal: React.FC<DebtCostReportPrintModalProps> =
           </div>
 
           {/* CHỮ KÝ PHÊ DUYỆT (3 CỘT CHUẨN KẾ TOÁN) */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              textAlign: 'center',
-              marginTop: '28px',
-              paddingTop: '8px',
-              pageBreakInside: 'avoid',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '9.5pt', textTransform: 'uppercase' }}>NGƯỜI LẬP BIỂU</div>
-              <div style={{ fontSize: '8.5pt', fontStyle: 'italic', color: '#475569' }}>(Ký, ghi rõ họ tên)</div>
-              <div style={{ height: '70px' }} />
-              <div style={{ fontWeight: 800, fontSize: '10pt', color: '#0f172a' }}>{preparedBy}</div>
-              <div style={{ fontSize: '8.5pt', color: '#64748b' }}>{preparedRole}</div>
-            </div>
-
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '9.5pt', textTransform: 'uppercase' }}>KẾ TOÁN TRƯỞNG</div>
-              <div style={{ fontSize: '8.5pt', fontStyle: 'italic', color: '#475569' }}>(Ký, ghi rõ họ tên)</div>
-              <div style={{ height: '70px' }} />
-              <div style={{ fontWeight: 800, fontSize: '10pt', color: '#0f172a' }}>{chiefAccountant}</div>
-              <div style={{ fontSize: '8.5pt', color: '#64748b' }}>{chiefRole}</div>
-            </div>
-
-            <div style={{ position: 'relative' }}>
-              <div style={{ fontStyle: 'italic', fontSize: '9pt', color: '#334155', marginBottom: '2px' }}>
-                Hà Nội, ngày {reportInfo.dateFormatted}
-              </div>
-              <div style={{ fontWeight: 800, fontSize: '9.5pt', textTransform: 'uppercase' }}>TỔNG GIÁM ĐỐC</div>
-              <div style={{ fontSize: '8.5pt', fontStyle: 'italic', color: '#475569' }}>(Ký, đóng dấu, ghi rõ họ tên)</div>
-              
-              <div style={{ height: '70px' }} />
-              <div style={{ fontWeight: 800, fontSize: '10pt', color: '#0f172a' }}>{directorName}</div>
-              <div style={{ fontSize: '8.5pt', color: '#64748b' }}>{directorRole}</div>
-            </div>
-          </div>
+          <PrintSignatureBlock
+            dateText={`Hà Nội, ngày ${reportInfo.dateFormatted}`}
+            signatureSpacePx={70}
+            style={{ marginTop: 28, paddingTop: 8 }}
+            roles={[
+              { title: 'NGƯỜI LẬP BIỂU', subtitle: '(Ký, ghi rõ họ tên)', name: preparedBy, note: preparedRole },
+              { title: 'KẾ TOÁN TRƯỞNG', subtitle: '(Ký, ghi rõ họ tên)', name: chiefAccountant, note: chiefRole },
+              { title: 'TỔNG GIÁM ĐỐC', subtitle: '(Ký, đóng dấu, ghi rõ họ tên)', name: directorName, note: directorRole },
+            ]}
+          />
         </div>
       )}
     </PrintPreview>

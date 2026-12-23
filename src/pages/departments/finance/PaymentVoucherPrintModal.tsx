@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PrintPreview } from '../../../components/common/PrintPreview';
+import { PrintSignatureBlock } from '../../../components/common/PrintSignatureBlock';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
 import type { ExpenseItem } from './DebtCostManagementView';
 
@@ -366,56 +367,18 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
           </div>
 
           {/* 5. Khối 5 chữ ký chuẩn mực kế toán */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(5, 1fr)',
-              textAlign: 'center',
-              fontSize: '11pt',
-              gap: '6px',
-              marginTop: '4px',
-            }}
-          >
-            {/* Cột 1: Giám đốc */}
-            <div>
-              <div style={{ fontWeight: 'bold' }}>Giám đốc</div>
-              <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>(Ký, họ tên, đóng dấu)</div>
-              <div style={{ height: '70px' }}></div>
-              <div style={{ fontWeight: 'bold' }}>{vDirector}</div>
-            </div>
-
-            {/* Cột 2: Kế toán trưởng */}
-            <div>
-              <div style={{ fontWeight: 'bold' }}>Kế toán trưởng</div>
-              <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>(Ký, họ tên)</div>
-              <div style={{ height: '70px' }}></div>
-              <div style={{ fontWeight: 'bold' }}>{vAccountant}</div>
-            </div>
-
-            {/* Cột 3: Thủ quỹ */}
-            <div>
-              <div style={{ fontWeight: 'bold' }}>Thủ quỹ</div>
-              <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>(Ký, họ tên)</div>
-              <div style={{ height: '70px' }}></div>
-              <div style={{ fontWeight: 'bold' }}>{vCashier}</div>
-            </div>
-
-            {/* Cột 4: Người lập phiếu */}
-            <div>
-              <div style={{ fontWeight: 'bold' }}>Người lập phiếu</div>
-              <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>(Ký, họ tên)</div>
-              <div style={{ height: '70px' }}></div>
-              <div style={{ fontWeight: 'bold' }}>{vSpender}</div>
-            </div>
-
-            {/* Cột 5: Người nhận tiền */}
-            <div>
-              <div style={{ fontWeight: 'bold' }}>Người nhận tiền</div>
-              <div style={{ fontSize: '9.5pt', fontStyle: 'italic' }}>(Ký, họ tên)</div>
-              <div style={{ height: '70px' }}></div>
-              <div style={{ fontWeight: 'bold' }}>{vReceiver}</div>
-            </div>
-          </div>
+          <PrintSignatureBlock
+            gapPx={6}
+            signatureSpacePx={70}
+            style={{ marginTop: 4 }}
+            roles={[
+              { title: 'Giám đốc', subtitle: '(Ký, họ tên, đóng dấu)', name: vDirector },
+              { title: 'Kế toán trưởng', subtitle: '(Ký, họ tên)', name: vAccountant },
+              { title: 'Thủ quỹ', subtitle: '(Ký, họ tên)', name: vCashier },
+              { title: 'Người lập phiếu', subtitle: '(Ký, họ tên)', name: vSpender },
+              { title: 'Người nhận tiền', subtitle: '(Ký, họ tên)', name: vReceiver },
+            ]}
+          />
 
           {/* 6. Phần xác nhận nhận đủ tiền từ thủ quỹ */}
           <div
