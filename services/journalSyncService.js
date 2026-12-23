@@ -783,17 +783,37 @@ function _runSyncAllSubledgersToJournal(db) {
 
                     syncedCount++;
                   } else {
+                    const explicitDebit = String(p.debitAccount || '').trim();
+                    const isNonCashRec =
+                      Boolean(p.isNonCash) ||
+                      p.txType === 'adjustment' ||
+                      (explicitDebit !== '' && !explicitDebit.startsWith('111') && !explicitDebit.startsWith('112'));
                     const isCashRec =
-                      p.debitAccount === '1111' ||
-                      String(p.method || '').toLowerCase().includes('tiền mặt');
-                    const recAccCode = isCashRec ? '1111' : '1121';
-                    const recAccName =
-                      recAccCode === '1111'
-                        ? 'Tiền Việt Nam (Tiền mặt quỹ)'
-                        : 'Tiền gửi ngân hàng (VND)';
-                    const entryDesc = isCustomerAdvance
-                      ? p.title || `Thu tiền khách hàng trả trước (Ứng trước) - ${rec.customer_name}`
-                      : p.title || `Thu tiền khách hàng - ${rec.customer_name}`;
+                      !isNonCashRec &&
+                      (explicitDebit === '1111' ||
+                        String(p.method || '').toLowerCase().includes('tiền mặt'));
+                    const recAccCode = isNonCashRec
+                      ? explicitDebit || '811'
+                      : isCashRec
+                        ? '1111'
+                        : '1121';
+                    const recAccNameMap = {
+                      '1111': 'Tiền Việt Nam (Tiền mặt quỹ)',
+                      '1121': 'Tiền gửi ngân hàng (VND)',
+                      '331': 'Phải trả cho người bán (Bù trừ công nợ)',
+                      '521': 'Các khoản giảm trừ doanh thu',
+                      '5211': 'Chiết khấu thương mại',
+                      '5212': 'Hàng bán bị trả lại',
+                      '635': 'Chi phí tài chính (Chênh lệch lỗ tỷ giá)',
+                      '811': 'Chi phí khác (Điều chỉnh/Cân đối công nợ)',
+                      '1388': 'Phải thu khác',
+                    };
+                    const recAccName = recAccNameMap[recAccCode] || `Tài khoản đối ứng (${recAccCode})`;
+                    const entryDesc = isNonCashRec
+                      ? p.title || `Đối trừ / Điều chỉnh công nợ KH - ${rec.customer_name}`
+                      : isCustomerAdvance
+                        ? p.title || `Thu tiền khách hàng trả trước (Ứng trước) - ${rec.customer_name}`
+                        : p.title || `Thu tiền khách hàng - ${rec.customer_name}`;
 
                     insertEntryStmt.run(
                       payEntryId,
@@ -801,8 +821,8 @@ function _runSyncAllSubledgersToJournal(db) {
                       pDate,
                       pDate,
                       entCode || rec.code,
-                      'SALES',
-                      'Bán hàng',
+                      isNonCashRec ? 'ADJUSTMENT' : 'SALES',
+                      isNonCashRec ? 'Đối trừ / Điều chỉnh công nợ' : 'Bán hàng',
                       entryDesc,
                       absAmt,
                       rec.manager_name || 'Kế toán thanh toán',
@@ -1270,17 +1290,38 @@ function _runSyncAllSubledgersToJournal(db) {
                   existingCodes.add(peCode);
 
                   const disbEntryId = `JE-PAY-DISB-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
+                  const explicitCredit = String(pe.creditAccount || '').trim();
+                  const isNonCashPay =
+                    Boolean(pe.isNonCash) ||
+                    pe.txType === 'adjustment' ||
+                    (explicitCredit !== '' && !explicitCredit.startsWith('111') && !explicitCredit.startsWith('112'));
                   const isCashPay =
-                    pe.creditAccount === '1111' ||
-                    String(pe.paymentMethod || '').toLowerCase().includes('tiền mặt');
-                  const payAccCode = isCashPay ? '1111' : '1121';
-                  const payAccName =
-                    payAccCode === '1111'
-                      ? 'Tiền Việt Nam (Tiền mặt quỹ)'
-                      : 'Tiền gửi ngân hàng (VND)';
-                  const payTitle = isSupplierAdvance
-                    ? pe.title || `Ứng trước / Đặt cọc cho nhà cung cấp - ${pay.supplier_name}`
-                    : pe.title || `Thanh toán NCC - ${pay.supplier_name}`;
+                    !isNonCashPay &&
+                    (explicitCredit === '1111' ||
+                      String(pe.paymentMethod || '').toLowerCase().includes('tiền mặt'));
+                  const payAccCode = isNonCashPay
+                    ? explicitCredit || '711'
+                    : isCashPay
+                      ? '1111'
+                      : '1121';
+                  const payAccNameMap = {
+                    '1111': 'Tiền Việt Nam (Tiền mặt quỹ)',
+                    '1121': 'Tiền gửi ngân hàng (VND)',
+                    '131': 'Phải thu của khách hàng (Bù trừ công nợ)',
+                    '711': 'Thu nhập khác (Đối trừ TS / Giảm trừ NCC)',
+                    '1521': 'Nguyên liệu, vật liệu (Điều chỉnh giá nhập)',
+                    '156': 'Hàng hóa (Điều chỉnh giá nhập)',
+                    '515': 'Doanh thu hoạt động tài chính (Lãi tỷ giá)',
+                    '635': 'Chi phí tài chính (Lỗ tỷ giá)',
+                    '3388': 'Phải trả, phải nộp khác',
+                    '3411': 'Các khoản đi vay (Thẻ tín dụng DN)',
+                  };
+                  const payAccName = payAccNameMap[payAccCode] || `Tài khoản đối ứng (${payAccCode})`;
+                  const payTitle = isNonCashPay
+                    ? pe.title || `Đối trừ / Điều chỉnh công nợ NCC - ${pay.supplier_name}`
+                    : isSupplierAdvance
+                      ? pe.title || `Ứng trước / Đặt cọc cho nhà cung cấp - ${pay.supplier_name}`
+                      : pe.title || `Thanh toán NCC - ${pay.supplier_name}`;
 
                   insertEntryStmt.run(
                     disbEntryId,
@@ -1288,8 +1329,8 @@ function _runSyncAllSubledgersToJournal(db) {
                     pDate,
                     pDate,
                     pe.refVoucherCode || peCode,
-                    'CASH',
-                    'Quỹ và Ngân hàng',
+                    isNonCashPay ? 'ADJUSTMENT' : 'CASH',
+                    isNonCashPay ? 'Đối trừ / Điều chỉnh công nợ' : 'Quỹ và Ngân hàng',
                     payTitle,
                     pAmount,
                     pay.accountant || 'Kế toán thanh toán',

@@ -2563,6 +2563,10 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
       director: 'Lê Công Vụ',
     };
 
+    const isNonCashReceivable =
+      /đối trừ|bù trừ|điều chỉnh/i.test(paymentMethod) ||
+      (!String(paymentDebitAccount).startsWith('111') && !String(paymentDebitAccount).startsWith('112'));
+
     try {
       const res = await fetch(`/api/debts/receivables/${currentItem.id}/payments`, {
         method: 'POST',
@@ -2573,14 +2577,16 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           paymentDate,
           paymentMethod,
           paymentNote,
-          isAdvance: isAdvancePayment,
+          isAdvance: !isNonCashReceivable && isAdvancePayment,
+          isNonCash: isNonCashReceivable,
+          txType: isNonCashReceivable ? 'adjustment' : (isAdvancePayment ? 'advance' : 'payment'),
           stageId: targetStage?.id,
           stageCode: targetStage?.code,
           debitAccount: paymentDebitAccount,
           creditAccount: paymentCreditAccount,
-          bankAccountId: isBankTransfer ? paymentBankAccountId : '',
-          bankAccount: isBankTransfer ? paymentBankAccount : '',
-          bankRef: paymentBankRef,
+          bankAccountId: !isNonCashReceivable && isBankTransfer ? paymentBankAccountId : '',
+          bankAccount: !isNonCashReceivable && isBankTransfer ? paymentBankAccount : '',
+          bankRef: isNonCashReceivable ? '' : paymentBankRef,
           payerName: paymentPayerName,
           payerAddress: paymentPayerAddress,
           accountant: paymentAccountantName,
@@ -2759,6 +2765,55 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
     const paidNum = Number(paymentAmountInput.replace(/\D/g, '')) || 0;
     if (paidNum <= 0) {
       if (onShowToast) onShowToast('warning', 'Số tiền không hợp lệ', 'Vui lòng nhập số tiền lớn hơn 0');
+      return;
+    }
+
+    const isNonCashPayable =
+      /đối trừ|bù trừ|điều chỉnh/i.test(paymentMethod) ||
+      (!String(payableCreditAccount).startsWith('111') && !String(payableCreditAccount).startsWith('112'));
+
+    // Nếu là Đối trừ / Bù trừ / Điều chỉnh công nợ phi tiền mặt: ghi nhận thẳng vào công nợ & Sổ cái (không qua Lệnh chi, không kiểm tra quỹ tiền)
+    if (isNonCashPayable) {
+      const currentItem = selectedPayableForPayment;
+      try {
+        const res = await fetch(`/api/debts/payables/${currentItem.id}/payments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: paidNum,
+            paymentCode: payableVoucherCode,
+            date: payablePaymentDate,
+            method: paymentMethod,
+            note: paymentNote || `Đối trừ / Điều chỉnh công nợ NCC ${currentItem.supplierName}`,
+            debitAccount: payableDebitAccount || '331',
+            creditAccount: payableCreditAccount || '711',
+            isNonCash: true,
+            txType: 'adjustment',
+            entryId: selectedPayableEntryId || undefined,
+            receiverName: currentItem.supplierName,
+            receiverAddress: currentItem.supplierAddress || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          onShowToast?.('error', 'Không thể ghi nhận đối trừ công nợ', data?.error || `HTTP ${res.status}`);
+          return;
+        }
+        if (data?.updated) {
+          setPayables((prev) => prev.map((p) => (p.id === data.updated.id ? { ...p, ...data.updated } : p)));
+        }
+        setPaymentModalOpen(false);
+        setSelectedPayableForPayment(null);
+        setIsSupplierAdvancePayment(false);
+        onShowToast?.(
+          'success',
+          'Đã ghi nhận đối trừ / điều chỉnh công nợ',
+          data?.message || `Nợ TK ${payableDebitAccount || '331'} / Có TK ${payableCreditAccount || '711'}: ${formatMoneyInput(paidNum)} đ (không ảnh hưởng quỹ tiền).`
+        );
+      } catch (err) {
+        console.error('Error submitting non-cash payable adjustment:', err);
+        onShowToast?.('error', 'Lỗi kết nối', 'Không thể lưu bút toán đối trừ công nợ.');
+      }
       return;
     }
 
@@ -7418,6 +7473,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                     } else if (method === 'Bù trừ công nợ') {
                       setPaymentDebitAccount('331');
                       setPaymentOriginalDocsCount('01 Biên bản đối trừ công nợ 2 bên');
+                    } else if (method === 'Đối trừ / Điều chỉnh công nợ') {
+                      setPaymentDebitAccount('811');
+                      setPaymentOriginalDocsCount('01 Biên bản đối chiếu & điều chỉnh công nợ');
                     } else if (method === 'Thẻ tín dụng doanh nghiệp') {
                       setPaymentDebitAccount('1121');
                       setPaymentOriginalDocsCount('01 Hóa đơn POS / Cà thẻ');
@@ -7428,7 +7486,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                   <option value="Chuyển khoản">Chuyển khoản ngân hàng (TK 1121)</option>
                   <option value="Tiền mặt">Tiền mặt tại quỹ (TK 1111)</option>
                   <option value="Thẻ tín dụng doanh nghiệp">Thẻ tín dụng doanh nghiệp</option>
-                  <option value="Bù trừ công nợ">Bù trừ công nợ đối ứng (TK 331)</option>
+                  <option value="Bù trừ công nợ">Bù trừ công nợ 2 chiều (TK 331 - Không qua tiền)</option>
+                  <option value="Đối trừ / Điều chỉnh công nợ">Đối trừ / Điều chỉnh sổ sách (Không qua tiền)</option>
                 </select>
               </div>
 
@@ -7496,7 +7555,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Receipt size={14} style={{ color: '#0284c7' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                2. ĐỊNH KHOẢN KẾ TOÁN (VAS / TT200)
+                2. ĐỊNH KHOẢN KẾ TOÁN (TT 99/2025/TT-BTC)
               </span>
             </div>
 
@@ -7525,6 +7584,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                   <option value="1121">1121 - Tiền gửi ngân hàng (VND)</option>
                   <option value="1111">1111 - Tiền mặt tại quỹ (VND)</option>
                   <option value="331">331 - Bù trừ phải trả người bán</option>
+                  <option value="521">521 - Giảm trừ doanh thu (CKTM / Giảm giá)</option>
+                  <option value="811">811 - Chi phí khác (Điều chỉnh / Cân đối sổ)</option>
+                  <option value="635">635 - Chi phí tài chính (Lỗ tỷ giá)</option>
                   <option value="1388">1388 - Phải thu khác</option>
                 </select>
               </div>
@@ -8135,6 +8197,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                     } else if (method === 'Bù trừ công nợ') {
                       setPayableCreditAccount('131');
                       setPayableOriginalDocsCount('01 Biên bản đối trừ công nợ 2 bên');
+                    } else if (method === 'Đối trừ / Điều chỉnh công nợ') {
+                      setPayableCreditAccount('711');
+                      setPayableOriginalDocsCount('01 Biên bản đối chiếu & điều chỉnh công nợ');
                     } else if (method === 'Thẻ tín dụng doanh nghiệp') {
                       setPayableCreditAccount('3411');
                       setPayableOriginalDocsCount('01 Hóa đơn POS và sao kê thẻ');
@@ -8145,7 +8210,8 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                   <option value="Chuyển khoản">Chuyển khoản ngân hàng (TK 1121)</option>
                   <option value="Tiền mặt">Tiền mặt tại quỹ (TK 1111)</option>
                   <option value="Thẻ tín dụng doanh nghiệp">Thẻ tín dụng doanh nghiệp</option>
-                  <option value="Bù trừ công nợ">Bù trừ công nợ đối ứng (TK 131)</option>
+                  <option value="Bù trừ công nợ">Bù trừ công nợ 2 chiều (TK 131 - Không qua tiền)</option>
+                  <option value="Đối trừ / Điều chỉnh công nợ">Đối trừ / Điều chỉnh sổ sách (Không qua tiền)</option>
                 </select>
               </div>
 
@@ -8213,7 +8279,7 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Receipt size={14} style={{ color: '#0284c7' }} />
               <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0369a1', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                2. ĐỊNH KHOẢN KẾ TOÁN (VAS / TT200)
+                2. ĐỊNH KHOẢN KẾ TOÁN (TT 99/2025/TT-BTC)
               </span>
             </div>
 
@@ -8269,7 +8335,12 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                 >
                   <option value="1121">1121 - Tiền gửi ngân hàng (VND)</option>
                   <option value="1111">1111 - Tiền mặt tại quỹ (VND)</option>
+                  <option value="711">711 - Thu nhập khác (Đối trừ TS / Giảm trừ NCC)</option>
                   <option value="131">131 - Bù trừ phải thu khách hàng</option>
+                  <option value="1521">1521 - Điều chỉnh giảm giá trị NVL / kho</option>
+                  <option value="156">156 - Điều chỉnh giảm giá trị hàng hóa</option>
+                  <option value="515">515 - Chênh lệch lãi tỷ giá</option>
+                  <option value="3388">3388 - Phải trả khác</option>
                   <option value="3411">3411 - Vay ngắn hạn (Thẻ tín dụng DN)</option>
                 </select>
               </div>

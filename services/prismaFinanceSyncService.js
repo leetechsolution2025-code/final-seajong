@@ -1121,6 +1121,14 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               Boolean(p.isAdvance) ||
               ref.startsWith('UT-') ||
               String(p.id || '').startsWith('ENT-ADV-'));
+          const logDebitAcc = String(logInfo?.debitAccount || '').trim();
+          const isAdjustment =
+            !isReconciliation &&
+            !isReturn &&
+            (p.txType === 'adjustment' ||
+              Boolean(logInfo?.isNonCash) ||
+              (logDebitAcc !== '' && !logDebitAcc.startsWith('111') && !logDebitAcc.startsWith('112')) ||
+              /đối trừ|bù trừ|điều chỉnh/i.test(String(logInfo?.method || '')));
           const rawCleanTitle =
             logInfo?.note ||
             descClean ||
@@ -1170,30 +1178,45 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               ? 'Đối soát công nợ'
               : isReturn
                 ? 'Cấn trừ hàng trả lại'
-                : 'Chuyển khoản',
+                : isAdjustment
+                  ? logInfo?.method || 'Đối trừ / Điều chỉnh công nợ'
+                  : logInfo?.method || 'Chuyển khoản',
             type: isReconciliation
               ? 'reconciliation'
               : isReturn
                 ? 'return_deduction'
-                : 'receipt',
+                : isAdjustment
+                  ? 'adjustment'
+                  : 'receipt',
             txType: isReconciliation
               ? 'reconciliation'
               : isReturn
                 ? 'return_deduction'
-                : isAdvance
-                  ? 'advance'
-                  : 'payment',
+                : isAdjustment
+                  ? 'adjustment'
+                  : isAdvance
+                    ? 'advance'
+                    : 'payment',
             typeLabel: isReconciliation
               ? 'Đối soát'
               : isReturn
                 ? 'Giảm trừ công nợ'
-                : isAdvance
-                  ? 'Khách trả trước'
-                  : 'Phiếu thu',
+                : isAdjustment
+                  ? 'Đối trừ / Điều chỉnh'
+                  : isAdvance
+                    ? 'Khách trả trước'
+                    : 'Phiếu thu',
             isReconciliation,
             isReturn,
             isAdvance,
-            debitAccount: isReconciliation ? (pPaid >= 0 ? '1121' : '131') : isReturn ? '5212' : '1121',
+            isNonCash: isAdjustment,
+            debitAccount: isReconciliation
+              ? (pPaid >= 0 ? '1121' : '131')
+              : isReturn
+                ? '5212'
+                : isAdjustment
+                  ? logDebitAcc || '811'
+                  : logDebitAcc || (String(logInfo?.method || '').toLowerCase().includes('tiền mặt') ? '1111' : '1121'),
             creditAccount: isReconciliation ? (pPaid >= 0 ? '131' : '1121') : '131',
             payerName: g.customerName,
             payerAddress: g.customerAddress,
@@ -1616,11 +1639,21 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               if (Array.isArray(logs) && logs.length > 0) logInfo = logs[0];
             } catch { }
           }
+          const logCreditAcc = String(logInfo?.creditAccount || '').trim();
+          const isAdjustment =
+            !isReconciliation &&
+            !isDeduction &&
+            (p.txType === 'adjustment' ||
+              Boolean(logInfo?.isNonCash) ||
+              (logCreditAcc !== '' && !logCreditAcc.startsWith('111') && !logCreditAcc.startsWith('112')) ||
+              /đối trừ|bù trừ|điều chỉnh/i.test(String(logInfo?.method || '')));
           const payMethod = isReconciliation
             ? 'Đối soát công nợ'
             : isDeduction
               ? 'Cấn trừ hàng lỗi'
-              : logInfo?.method || 'Chuyển khoản';
+              : isAdjustment
+                ? logInfo?.method || 'Đối trừ / Điều chỉnh công nợ'
+                : logInfo?.method || 'Chuyển khoản';
           let payDate = reconMeta?.date || formatEpochToVNDate(p.createdAt || p.dueDate);
           let payTime = reconMeta?.time || formatEpochToVNTime(p.createdAt || p.dueDate, '09:00');
           if (logInfo?.date && String(logInfo.date).includes('-')) {
@@ -1652,25 +1685,32 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             deltaAmount: isReconciliation ? pVal : undefined,
             remainingAmount: 0,
             status: 'completed',
-            statusLabel: isReconciliation ? 'Đã đối soát' : isDeduction ? 'Đã khấu trừ' : 'Đã chi tiền',
-            debitAccount: isReconciliation ? (pVal >= 0 ? '331' : '1121') : '331',
+            statusLabel: isReconciliation
+              ? 'Đã đối soát'
+              : isDeduction
+                ? 'Đã khấu trừ'
+                : isAdjustment
+                  ? 'Đã đối trừ / điều chỉnh'
+                  : 'Đã chi tiền',
+            debitAccount: isReconciliation ? (pVal >= 0 ? '331' : '1121') : (logInfo?.debitAccount || '331'),
             creditAccount: isReconciliation
               ? pVal >= 0
                 ? '1121'
                 : '331'
               : isDeduction
                 ? '1521'
-                : payMethod === 'Tiền mặt'
-                  ? '1111'
-                  : '1121',
+                : isAdjustment
+                  ? logCreditAcc || '711'
+                  : logCreditAcc || (payMethod === 'Tiền mặt' ? '1111' : '1121'),
             paymentMethod: payMethod,
             receiverName: g.partnerName,
-            type: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : 'payment',
-            entryKind: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : 'payment',
-            txType: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : 'payment',
-            voucherType: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : 'payment',
+            type: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : isAdjustment ? 'adjustment' : 'payment',
+            entryKind: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : isAdjustment ? 'adjustment' : 'payment',
+            txType: isReconciliation ? 'reconciliation' : isDeduction ? 'return_deduction' : isAdjustment ? 'adjustment' : 'payment',
+            voucherType: isReconciliation ? 'reconciliation' : isDeduction ? 'deduction' : isAdjustment ? 'adjustment' : 'payment',
             isReconciliation,
             isDeduction,
+            isNonCash: isAdjustment,
           });
         });
 

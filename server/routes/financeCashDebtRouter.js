@@ -3319,16 +3319,22 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
   const paymentNote = b.note || b.paymentNote || 'Thanh toán tiền hàng cho nhà cung cấp';
   const debitAccount = b.debitAccount || '331';
   const creditAccount = b.creditAccount || (paymentMethod === 'Tiền mặt' ? '1111' : '1121');
+  const explicitTxType = String(b.txType || '').trim().toLowerCase();
+  const isNonCashAdjustment =
+    Boolean(b.isNonCash) ||
+    explicitTxType === 'adjustment' ||
+    /đối trừ|bù trừ|điều chỉnh/i.test(String(paymentMethod)) ||
+    (!String(creditAccount).startsWith('111') && !String(creditAccount).startsWith('112'));
   const receiverName = b.receiverName || b.payer_receiver_name || '';
   const receiverAddress = b.receiverAddress || b.address || '';
-  const sourceBank = b.sourceBankAccount || '';
-  const destBank = b.destBankAccount || '';
+  const sourceBank = isNonCashAdjustment ? '' : (b.sourceBankAccount || '');
+  const destBank = isNonCashAdjustment ? '' : (b.destBankAccount || '');
   const creator = b.creator || 'Phòng Tài chính - Kế toán';
   const accountant = b.accountant || 'Phòng Tài chính - Kế toán';
   const director = b.director || 'Lê Công Vụ';
   const targetEntryId = b.entryId || null;
-  const requestedBankAccountId = String(b.bankAccountId || b.cashAssetId || '').trim();
-  const isCashPay = creditAccount === '1111' || String(paymentMethod).toLowerCase().includes('tiền mặt');
+  const requestedBankAccountId = isNonCashAdjustment ? '' : String(b.bankAccountId || b.cashAssetId || '').trim();
+  const isCashPay = !isNonCashAdjustment && (creditAccount === '1111' || String(paymentMethod).toLowerCase().includes('tiền mặt'));
 
   const proceedPayment = (resolvedAssetId) => {
   db.get('SELECT * FROM debt_payables WHERE id = ?', [id], (err, row) => {
@@ -3373,31 +3379,49 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
       code: paymentCode,
       title:
         paymentNote ||
-        (isSupplierAdvance
-          ? `Ứng trước / Đặt cọc cho nhà cung cấp - ${row.supplier_name}`
-          : `Thanh toán tiền hàng cho nhà cung cấp - ${row.supplier_name}`),
+        (isNonCashAdjustment
+          ? `Đối trừ / Điều chỉnh công nợ NCC - ${row.supplier_name}`
+          : isSupplierAdvance
+            ? `Ứng trước / Đặt cọc cho nhà cung cấp - ${row.supplier_name}`
+            : `Thanh toán tiền hàng cho nhà cung cấp - ${row.supplier_name}`),
       date: paymentDate,
       totalAmount: payAmt,
       paidAmount: payAmt,
       remainingAmount: 0,
       status: 'completed',
-      statusLabel: 'Đã chi tiền',
+      statusLabel: isNonCashAdjustment ? 'Đã đối trừ / điều chỉnh' : 'Đã chi tiền',
       debitAccount,
       creditAccount,
-      paymentMethod,
+      paymentMethod: isNonCashAdjustment ? (paymentMethod || 'Đối trừ / Điều chỉnh công nợ') : paymentMethod,
       sourceBank,
       destBank,
-      bankAccountId: resolvedAssetId || '',
+      bankAccountId: isNonCashAdjustment ? '' : (resolvedAssetId || ''),
       receiverName: receiverName || row.supplier_name,
-      type: 'payment',
-      voucherType: 'payment',
-      isAdvance: isSupplierAdvance,
+      type: isNonCashAdjustment ? 'adjustment' : 'payment',
+      txType: isNonCashAdjustment ? 'adjustment' : 'payment',
+      voucherType: isNonCashAdjustment ? 'adjustment' : 'payment',
+      isAdvance: !isNonCashAdjustment && isSupplierAdvance,
+      isNonCash: isNonCashAdjustment,
     };
     entries.push(newPaymentLog);
 
     // Lưu đồng thời vào bảng Prisma Debt để đồng bộ bền vững
     const nowEpoch = Date.now();
     const isTransporter = row.partner_type === 'transporter' || row.code?.startsWith('CNVC');
+    const debtPaymentLogMeta = JSON.stringify([
+      {
+        id: `PT-${nowEpoch}`,
+        amount: payAmt,
+        date: new Date(nowEpoch).toISOString().slice(0, 16),
+        ref: paymentCode,
+        method: newPaymentLog.paymentMethod,
+        debitAccount,
+        creditAccount,
+        isNonCash: isNonCashAdjustment,
+        note: newPaymentLog.title,
+      },
+    ]);
+    const debtDescWithLog = `${newPaymentLog.title}\n\n[PAYMENT_LOGS]: ${debtPaymentLogMeta}`;
     db.get(
       isTransporter
         ? 'SELECT id FROM Carrier WHERE name = ? COLLATE NOCASE'
@@ -3409,8 +3433,8 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
         db.run(
           `INSERT OR REPLACE INTO "Debt" (
             "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
-            "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
-          ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
+            "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt", "txType"
+          ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?, ?)`,
           [
             `debt-pay-${paymentCode}`,
             resolvedCarrierId,
@@ -3418,10 +3442,11 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
             row.supplier_name || receiverName || 'Nhà cung cấp',
             payAmt,
             nowEpoch,
-            newPaymentLog.title,
+            debtDescWithLog,
             paymentCode,
             nowEpoch,
             nowEpoch,
+            isNonCashAdjustment ? 'adjustment' : 'payment',
           ],
           () => {}
         );
@@ -3434,8 +3459,9 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
       function(updateErr) {
         if (updateErr) return res.status(500).json({ error: updateErr.message });
         
-        // Tự động ghi / cập nhật vào bảng financial_vouchers
+        // Tự động ghi / cập nhật vào bảng financial_vouchers (CHỈ khi chi tiền thật 1111/1121, không ghi cho đối trừ/điều chỉnh phi tiền mặt)
         const vCode = paymentCode;
+        if (!isNonCashAdjustment) {
         const vSql = `
           INSERT INTO financial_vouchers (
             id, voucher_code, voucher_type, date, partner_type, partner_name,
@@ -3522,6 +3548,7 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
             );
           }
         );
+        }
 
         const updatedRow = {
           id: row.id,
@@ -3541,7 +3568,7 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
           entries,
         };
 
-        if (payAmt > 0) {
+        if (payAmt > 0 && !isNonCashAdjustment) {
           updateCashOrBankBalance(db, {
             accountId: resolvedAssetId || null,
             isCash: isCashPay,
@@ -3549,14 +3576,22 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
           });
         }
 
-        res.json({ success: true, updated: updatedRow, newPaid, newRemaining, message: 'Đã lập phiếu chi thanh toán nhà cung cấp thành công' });
+        res.json({
+          success: true,
+          updated: updatedRow,
+          newPaid,
+          newRemaining,
+          message: isNonCashAdjustment
+            ? `Đã ghi nhận đối trừ / điều chỉnh công nợ NCC (Nợ ${debitAccount} / Có ${creditAccount}, không ảnh hưởng quỹ tiền)`
+            : 'Đã lập phiếu chi thanh toán nhà cung cấp thành công',
+        });
         syncAllSubledgersToJournal(db).catch((e) => console.warn('Lỗi auto-sync journal sau khi chi trả NCC:', e.message));
       }
     );
   });
   };
 
-  if (payAmt <= 0) {
+  if (payAmt <= 0 || isNonCashAdjustment) {
     return proceedPayment('');
   }
 
@@ -3579,6 +3614,159 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
     }
     proceedPayment(assetRow.id);
   });
+});
+
+// Chuyển phân loại chứng từ thanh toán công nợ cũ sang Đối trừ / Điều chỉnh phi tiền mặt (sửa TK đối ứng 1111/1121 -> 711/811/521/515/635/131/331/1521/156)
+router.patch('/api/finance/debts/entries/:id/reclassify', async (req, res) => {
+  const { id } = req.params;
+  const b = req.body || {};
+  const contraAccount = String(b.contraAccount || '').trim();
+  const paymentMethod = String(b.paymentMethod || 'Đối trừ / Điều chỉnh công nợ').trim();
+  const newNote = b.note !== undefined ? String(b.note).trim() : null;
+
+  if (!contraAccount) {
+    return res.status(400).json({ error: 'Vui lòng chọn Tài khoản đối ứng hợp lệ (VD: 711, 811, 521, 515, 635, 131, 331, 1521, 156)' });
+  }
+
+  const isNonCash = !contraAccount.startsWith('111') && !contraAccount.startsWith('112');
+  const ACC_NAMES = {
+    '1111': 'Tiền mặt tại quỹ (VND)',
+    '1121': 'Tiền gửi ngân hàng (VND)',
+    '131': 'Phải thu của khách hàng (Bù trừ công nợ)',
+    '331': 'Phải trả cho người bán (Bù trừ công nợ)',
+    '515': 'Doanh thu hoạt động tài chính (Lãi tỷ giá)',
+    '521': 'Các khoản giảm trừ doanh thu',
+    '5211': 'Chiết khấu thương mại',
+    '5212': 'Hàng bán bị trả lại',
+    '635': 'Chi phí tài chính (Lỗ tỷ giá)',
+    '711': 'Thu nhập khác (Đối trừ TS / Giảm trừ NCC)',
+    '811': 'Chi phí khác (Điều chỉnh/Cân đối công nợ)',
+    '1521': 'Nguyên liệu, vật liệu (Điều chỉnh giá nhập)',
+    '156': 'Hàng hóa (Điều chỉnh giá nhập)',
+    '1388': 'Phải thu khác',
+    '3388': 'Phải trả, phải nộp khác',
+  };
+
+  const dbGet = (sql, params = []) =>
+    new Promise((resolve, reject) => db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row))));
+  const dbAll = (sql, params = []) =>
+    new Promise((resolve, reject) => db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || []))));
+  const dbRun = (sql, params = []) =>
+    new Promise((resolve, reject) => db.run(sql, params, function (err) {
+      if (err) reject(err);
+      else resolve(this);
+    }));
+
+  try {
+    const debtRow = await dbGet(
+      'SELECT * FROM "Debt" WHERE id = ? OR referenceId = ? LIMIT 1',
+      [id, id]
+    );
+    if (!debtRow) {
+      return res.status(404).json({ error: `Không tìm thấy chứng từ công nợ (${id})` });
+    }
+
+    const isPayable = ['PAYABLE', 'phai-tra'].includes(String(debtRow.type || ''));
+    const debitAccount = isPayable ? '331' : contraAccount;
+    const creditAccount = isPayable ? contraAccount : '131';
+    const rawDesc = String(debtRow.description || '');
+    const parts = rawDesc.split('[PAYMENT_LOGS]:');
+    const cleanNote = newNote !== null && newNote !== '' ? newNote : parts[0].trim();
+    let logs = [];
+    if (parts[1]) {
+      try {
+        const parsed = JSON.parse(parts[1].trim());
+        if (Array.isArray(parsed)) logs = parsed;
+      } catch {}
+    }
+    if (logs.length === 0) {
+      logs.push({
+        id: `PT-${Date.now()}`,
+        amount: Number(debtRow.paidAmount || debtRow.amount || 0),
+        date: new Date(Number(debtRow.createdAt) || Date.now()).toISOString().slice(0, 16),
+        ref: debtRow.referenceId || debtRow.id,
+      });
+    }
+    logs = logs.map((lg) => ({
+      ...lg,
+      method: paymentMethod,
+      debitAccount,
+      creditAccount,
+      isNonCash,
+      note: cleanNote || lg.note || '',
+    }));
+    const updatedDesc = `${cleanNote}\n\n[PAYMENT_LOGS]: ${JSON.stringify(logs)}`;
+
+    // 1. Cập nhật bảng Prisma Debt (giữ nguyên số tiền & công nợ đối tác)
+    await dbRun(
+      'UPDATE "Debt" SET description = ?, txType = ?, updatedAt = ? WHERE id = ?',
+      [updatedDesc, isNonCash ? 'adjustment' : 'payment', Date.now(), debtRow.id]
+    );
+
+    // 2. Cập nhật bút toán trong Prisma JournalEntry / JournalEntryLine (nếu đã tồn tại)
+    const refCode = debtRow.referenceId || '';
+    if (refCode) {
+      const targetAcc = await dbGet('SELECT id, code, name FROM "Account" WHERE code = ? LIMIT 1', [contraAccount]);
+      const prismaEntries = await dbAll('SELECT id FROM "JournalEntry" WHERE referenceCode = ?', [refCode]);
+      for (const je of prismaEntries) {
+        await dbRun(
+          'UPDATE "JournalEntry" SET sourceModule = ? WHERE id = ?',
+          [isNonCash ? 'ADJUSTMENT' : 'CASH', je.id]
+        );
+        // Đổi dòng tiền mặt/ngân hàng (1111/1121 hoặc dòng đối ứng cũ) sang TK đối ứng mới
+        const targetLineType = isPayable ? 'CREDIT' : 'DEBIT';
+        if (targetAcc?.id) {
+          await dbRun(
+            'UPDATE "JournalEntryLine" SET accountId = ? WHERE entryId = ? AND type = ?',
+            [targetAcc.id, je.id, targetLineType]
+          );
+        }
+      }
+
+      // 3. Cập nhật trực tiếp bảng SQLite accounting_journal_entries & accounting_journal_lines
+      const sqlEntries = await dbAll(
+        'SELECT id FROM accounting_journal_entries WHERE reference_code = ? OR entry_number = ? OR entry_number LIKE ?',
+        [refCode, refCode, `%-${refCode}`]
+      );
+      for (const se of sqlEntries) {
+        await dbRun(
+          'UPDATE accounting_journal_entries SET source_module = ?, source_label = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [
+            isNonCash ? 'ADJUSTMENT' : 'CASH',
+            isNonCash ? 'Đối trừ / Điều chỉnh công nợ' : 'Quỹ và Ngân hàng',
+            se.id,
+          ]
+        );
+        const targetLineType = isPayable ? 'CREDIT' : 'DEBIT';
+        await dbRun(
+          'UPDATE accounting_journal_lines SET account_id = ?, account_code = ?, account_name = ? WHERE entry_id = ? AND type = ?',
+          [contraAccount, contraAccount, ACC_NAMES[contraAccount] || `Tài khoản ${contraAccount}`, se.id, targetLineType]
+        );
+      }
+
+      // 4. Nếu chuyển sang đối trừ phi tiền mặt, xóa phiếu thu/chi ảo trong financial_vouchers (nếu có)
+      if (isNonCash) {
+        await dbRun('DELETE FROM financial_vouchers WHERE voucher_code = ?', [refCode]);
+      }
+    }
+
+    // 5. Đồng bộ lại subledger + Sổ cái để số dư TK 1111/1121 cập nhật ngay lập tức
+    await syncPrismaToFinance(db);
+    await syncAllSubledgersToJournal(db);
+
+    res.json({
+      success: true,
+      id: debtRow.id,
+      referenceCode: refCode,
+      debitAccount,
+      creditAccount,
+      isNonCash,
+      message: `Đã chuyển phân loại chứng từ ${refCode || debtRow.id} sang Nợ TK ${debitAccount} / Có TK ${creditAccount} (giữ nguyên dư nợ đối tác).`,
+    });
+  } catch (err) {
+    console.error('Lỗi PATCH /api/finance/debts/entries/:id/reclassify:', err);
+    res.status(500).json({ error: err.message || 'Lỗi chuyển phân loại chứng từ công nợ' });
+  }
 });
 
 // Ghi nhận chiết khấu, thưởng, giảm trừ công nợ phải trả NCC (phi tiền mặt - không qua Quỹ/Ngân hàng)
