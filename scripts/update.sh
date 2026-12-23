@@ -161,6 +161,9 @@ if [ -f "prisma/dev.db" ]; then
         echo "-> Dọn bảng rác lost_and_found và thu gọn dung lượng prisma/dev.db (VACUUM)..."
         sqlite3 prisma/dev.db "PRAGMA busy_timeout=30000; DROP TABLE IF EXISTS lost_and_found; VACUUM;" || echo "⚠️ Bỏ qua dọn lost_and_found."
     fi
+    if [ -f "scripts/extract_base64_images.mjs" ]; then
+        node scripts/extract_base64_images.mjs || echo "⚠️ Bỏ qua trích xuất ảnh base64."
+    fi
 fi
 npx prisma generate
 

@@ -933,30 +933,6 @@ export function TaoDonMuaHangTrucTiepModal({
                 </div>
               </div>
             )}
-            {!isReplacementPo && (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}>
-                <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 600 }}>Thuế VAT</span>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <div style={{ width: "96px" }}>
-                    <Input
-                      type="number"
-                      hideZero={false}
-                      suffix="%"
-                      min={0}
-                      max={100}
-                      value={vat}
-                      onNumericChange={(num) => setVat(Math.min(100, Math.max(0, num)))}
-                      style={{ textAlign: "right", height: 32, fontSize: "0.75rem", fontWeight: 700 }}
-                    />
-                  </div>
-                  {vatAmount > 0 && (
-                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369a1" }}>
-                      +{vatAmount.toLocaleString("vi-VN")} ₫
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 600 }}>Tổng giá trị đơn hàng</span>
               <Badge variant="neutral">{validLines.length} mặt hàng</Badge>

@@ -21068,6 +21068,30 @@ app.get('/api/logistics/inventory/generate-code', async (req, res) => {
   }
 });
 
+// Helper lưu ảnh Base64 (data:image/...) thành file tĩnh trong uploads/inventory/ thay vì nhồi vào SQLite
+function persistBase64ImageToUploads(rawUrl, hint = 'inv') {
+  if (!rawUrl) return null;
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed) return null;
+  const m = trimmed.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,([\s\S]+)$/);
+  if (!m) return trimmed;
+  try {
+    let ext = m[1].toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    if (!['png', 'jpg', 'webp', 'gif', 'svg'].includes(ext)) ext = 'png';
+    const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+    if (!buf.length) return null;
+    const outDir = path.join(__dirname, 'uploads', 'inventory');
+    fs.mkdirSync(outDir, { recursive: true });
+    const safeHint = String(hint || 'inv').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'inv';
+    const fileName = `inv-${safeHint}-${Date.now().toString(36)}.${ext}`;
+    fs.writeFileSync(path.join(outDir, fileName), buf);
+    return `/uploads/inventory/${fileName}`;
+  } catch (e) {
+    console.warn('[persistBase64ImageToUploads] fallback:', e.message);
+    return trimmed;
+  }
+}
+
 app.post('/api/logistics/inventory', async (req, res) => {
   try {
     const body = req.body || {};
@@ -21108,7 +21132,7 @@ app.post('/api/logistics/inventory', async (req, res) => {
         giaVon: Number(body.giaVon) || Number(body.giaNhap) || 0,
         giaBan: Number(body.giaBan) || 0,
         ghiChu: body.ghiChu ?? body.notes ?? '',
-        imageUrl: body.imageUrl ? String(body.imageUrl).trim() : null,
+        imageUrl: persistBase64ImageToUploads(body.imageUrl, body.code || 'inv'),
         nhaCungCap: body.nhaCungCap ? String(body.nhaCungCap).trim() : null,
         thongSoKyThuat: body.thongSoKyThuat ? String(body.thongSoKyThuat).trim() : null,
         loai: body.source === 'material' ? 'vat-tu' : 'thanh-pham',
@@ -21180,7 +21204,7 @@ const updateInventoryItemHandler = async (req, res) => {
     if (body.giaVon !== undefined) updateData.giaVon = Number(body.giaVon) || 0;
     if (body.giaBan !== undefined) updateData.giaBan = Number(body.giaBan) || 0;
     if (body.ghiChu !== undefined || body.notes !== undefined) updateData.ghiChu = body.ghiChu ?? body.notes ?? '';
-    if (body.imageUrl !== undefined) updateData.imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
+    if (body.imageUrl !== undefined) updateData.imageUrl = persistBase64ImageToUploads(body.imageUrl, body.code || id || 'inv');
     if (body.nhaCungCap !== undefined) updateData.nhaCungCap = body.nhaCungCap ? String(body.nhaCungCap).trim() : null;
     if (body.brand !== undefined) updateData.brand = body.brand ? String(body.brand).trim() : 'Seajong';
     if (body.thongSoKyThuat !== undefined) updateData.thongSoKyThuat = body.thongSoKyThuat ? String(body.thongSoKyThuat).trim() : null;

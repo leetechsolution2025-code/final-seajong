@@ -254,6 +254,22 @@ export default function XemTruocDonMuaHangModal({
         if (sup?.contactName) setNccLienHe(sup.contactName);
         if (sup?.phone) setNccSdt(sup.phone);
       }).catch(() => { });
+
+    // Đồng bộ thuế VAT và ghi chú đã lưu từ đơn mua hàng (PO) khi mở Xem trước / In đơn
+    if (editOrderId) {
+      fetch(`/api/plan-finance/purchasing/${editOrderId}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(po => {
+          if (!po) return;
+          if (po.vat !== undefined && po.vat !== null && Number(po.vat) > 0) {
+            setThueVAT(Math.min(100, Math.max(0, Number(po.vat))));
+          }
+          if (po.ghiChu && !ghiChu) {
+            setGhiChu(String(po.ghiChu));
+          }
+        })
+        .catch(() => { });
+    }
       
     // Lấy tỷ giá thực tế
     fetch("https://open.er-api.com/v6/latest/CNY")
