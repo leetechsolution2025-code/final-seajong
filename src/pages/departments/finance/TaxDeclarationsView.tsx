@@ -1568,46 +1568,6 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                       Trình duyệt
                     </Button>
                   )}
-                  {!isPaid && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      leftIcon={<Check2Circle size={13} />}
-                      onClick={() =>
-                        setConfirmState({
-                          open: true,
-                          title: 'Xác nhận nộp thuế NSNN',
-                          message: `Ghi nhận đã nộp đủ ${fmtMoney(selectedObligation.payable_amount)} cho ${selectedObligation.form_code} (${selectedObligation.period_key}) và tự động hạch toán Sổ cái TK 333?`,
-                          onConfirm: async () => {
-                            await fetch('/api/finance/tax/obligations', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                id: selectedObligation.id,
-                                taxType: selectedObligation.tax_type,
-                                formCode: selectedObligation.form_code,
-                                subItemCode: selectedObligation.sub_item_code,
-                                periodKey: selectedObligation.period_key,
-                                year: selectedObligation.year,
-                                dueDate: selectedObligation.due_date,
-                                taxableAmount: selectedObligation.taxable_amount,
-                                taxAmount: selectedObligation.tax_amount,
-                                deductibleAmount: selectedObligation.deductible_amount,
-                                payableAmount: selectedObligation.payable_amount,
-                                paidAmount: selectedObligation.payable_amount,
-                                status: 'paid',
-                              }),
-                            });
-                            notify('success', 'Đã nộp NSNN', `${selectedObligation.form_code} kỳ ${selectedObligation.period_key}`);
-                            setSelectedObligation(null);
-                            await loadData();
-                          },
-                        })
-                      }
-                    >
-                      Đã nộp thuế
-                    </Button>
-                  )}
                   <Button size="sm" variant="secondary" onClick={() => setSelectedObligation(null)}>
                     Đóng
                   </Button>
