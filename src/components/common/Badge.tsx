@@ -27,7 +27,10 @@ export const Badge: React.FC<BadgeProps> = ({
   };
 
   return (
-    <span className={`badge badge-${variant} ${className}`} style={style}>
+    <span
+      className={`badge badge-${variant} whitespace-nowrap shrink-0 ${className}`}
+      style={{ whiteSpace: 'nowrap', ...style }}
+    >
       {hasDot && (
         <span
           className={`badge-dot ${pulseDot ? 'pulse' : ''}`}

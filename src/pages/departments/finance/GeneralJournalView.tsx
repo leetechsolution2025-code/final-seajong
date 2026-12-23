@@ -495,53 +495,69 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
   };
 
   const getSourceBadge = (source: JournalEntry['sourceModule']) => {
+    const baseStyle: React.CSSProperties = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      whiteSpace: 'nowrap',
+      flexShrink: 0,
+      fontSize: '0.6875rem',
+      fontWeight: 600,
+      padding: '2px 7px',
+      borderRadius: '4px',
+    };
     switch (source) {
       case 'PROCUREMENT':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(99, 102, 241, 0.12)', color: '#4f46e5', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(99, 102, 241, 0.12)', color: '#4f46e5', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
             Mua hàng
           </span>
         );
       case 'SALES':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(16, 185, 129, 0.12)', color: '#059669', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(16, 185, 129, 0.12)', color: '#059669', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
             Bán hàng
           </span>
         );
       case 'CASH':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(14, 165, 233, 0.12)', color: '#0284c7', border: '1px solid rgba(14, 165, 233, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(14, 165, 233, 0.12)', color: '#0284c7', border: '1px solid rgba(14, 165, 233, 0.25)' }}>
             Quỹ / NH
           </span>
         );
       case 'LOGISTICS':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(245, 158, 11, 0.12)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(245, 158, 11, 0.12)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
             Kho vận
           </span>
         );
       case 'ADVANCE':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(168, 85, 247, 0.12)', color: '#9333ea', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(168, 85, 247, 0.12)', color: '#9333ea', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
             Tạm ứng
           </span>
         );
       case 'HR':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(236, 72, 153, 0.12)', color: '#db2777', border: '1px solid rgba(236, 72, 153, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(236, 72, 153, 0.12)', color: '#db2777', border: '1px solid rgba(236, 72, 153, 0.25)' }}>
             Lương và BHXH
           </span>
         );
       case 'ASSETS':
       case 'PRODUCTION':
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(20, 184, 166, 0.12)', color: '#0d9488', border: '1px solid rgba(20, 184, 166, 0.25)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(20, 184, 166, 0.12)', color: '#0d9488', border: '1px solid rgba(20, 184, 166, 0.25)' }}>
             TSCĐ / Khấu hao
+          </span>
+        );
+      case 'ADJUSTMENT':
+        return (
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(249, 115, 22, 0.12)', color: '#ea580c', border: '1px solid rgba(249, 115, 22, 0.25)' }}>
+            Đối trừ / ĐC
           </span>
         );
       default:
         return (
-          <span style={{ fontSize: '0.6875rem', fontWeight: 600, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'var(--bg-surface-3)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
+          <span style={{ ...baseStyle, backgroundColor: 'var(--bg-surface-3)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
             Thủ công
           </span>
         );
