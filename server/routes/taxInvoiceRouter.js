@@ -493,15 +493,285 @@ router.post('/api/finance/invoices/:id/match', async (req, res) => {
   }
 });
 
+/**
+ * Tự động sinh & cập nhật khung Lịch kê khai thuế 4 quý (Live Draft) cho năm đang xem:
+ * - 01/GTGT (TM 1701), 03/TNDN tạm tính (TM 1052), 05/KK-TNCN (TM 1001)
+ * - Chỉ cập nhật các dòng AUTO chưa nộp (status != 'paid'); không ghi đè dòng đã nộp hoặc nhập tay.
+ */
+async function syncAutoQuarterlyTaxObligations(year) {
+  const y = Number(year);
+  if (!Number.isFinite(y) || y < 2020 || y > 2100) return;
+
+  const [allYearInvs, jeRows, jeLines, payrolls, dependents] = await Promise.all([
+    dbAll(`SELECT invoice_type, issue_date, subtotal, vat_amount, is_vat_deductible, is_cit_deductible FROM invoices WHERE issue_date >= ? AND issue_date <= ?`, [`${y}-01-01`, `${y}-12-31`]),
+    dbAll(`SELECT id, entry_date FROM accounting_journal_entries WHERE entry_date >= ? AND entry_date <= ?`, [`${y}-01-01`, `${y}-12-31`]),
+    dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
+    dbAll(`SELECT "employeeId", "thang", "nam", "tongThuNhap", "bhxhNv", "bhytNv", "bhtnNv", "thueTncn", "trangThai" FROM "Payroll" WHERE "nam" = ?`, [y]).catch(() => []),
+    dbAll(`SELECT employee_id, employee_name FROM tax_pit_dependents`).catch(() => []),
+  ]);
+
+  const entryDateById = new Map(jeRows.map((e) => [e.id, String(e.entry_date || '')]));
+
+  // Tổng doanh thu năm để xác định thuế suất TNDN bậc 15% / 17% / 20% (Luật 67/2025 & NĐ 320/2025)
+  let annualRevenue = 0;
+  for (const l of jeLines) {
+    if (!entryDateById.has(l.entry_id)) continue;
+    const ac = String(l.account_code || '');
+    const amt = Number(l.amount) || 0;
+    const d = l.type === 'DEBIT' ? amt : 0;
+    const c = l.type === 'CREDIT' ? amt : 0;
+    if (ac.startsWith('511') || ac.startsWith('515') || ac.startsWith('711')) annualRevenue += c - d;
+    else if (ac.startsWith('521')) annualRevenue -= d - c;
+  }
+  const citRate = annualRevenue <= 3_000_000_000 ? 15 : annualRevenue <= 50_000_000_000 ? 17 : 20;
+
+  const depCountByEmp = new Map();
+  for (const d of dependents) {
+    const k = d.employee_id || String(d.employee_name || '').toLowerCase().trim();
+    depCountByEmp.set(k, (depCountByEmp.get(k) || 0) + 1);
+  }
+
+  const quarters = [
+    { q: 1, start: `${y}-01-01`, end: `${y}-03-31`, months: [1, 2, 3], dueVat: `${y}-04-30`, dueCit: `${y}-04-30` },
+    { q: 2, start: `${y}-04-01`, end: `${y}-06-30`, months: [4, 5, 6], dueVat: `${y}-07-31`, dueCit: `${y}-07-30` },
+    { q: 3, start: `${y}-07-01`, end: `${y}-09-30`, months: [7, 8, 9], dueVat: `${y}-10-31`, dueCit: `${y}-10-30` },
+    { q: 4, start: `${y}-10-01`, end: `${y}-12-31`, months: [10, 11, 12], dueVat: `${y + 1}-01-31`, dueCit: `${y + 1}-01-30` },
+  ];
+
+  let carryForwardVat = 0;
+  for (const qInfo of quarters) {
+    const periodKey = `Q${qInfo.q}/${y}`;
+
+    // 1. 01/GTGT (TM 1701)
+    const qInvs = allYearInvs.filter((i) => i.issue_date >= qInfo.start && i.issue_date <= qInfo.end);
+    let qVatInDed = 0;
+    let qVatOut = 0;
+    let qSalesSub = 0;
+    let qNonDedCit = 0;
+    for (const inv of qInvs) {
+      if (inv.invoice_type === 'input') {
+        if (Number(inv.is_vat_deductible) === 1) qVatInDed += Number(inv.vat_amount) || 0;
+        if (Number(inv.is_cit_deductible) === 0) qNonDedCit += Number(inv.subtotal) || 0;
+      } else {
+        qSalesSub += Number(inv.subtotal) || 0;
+        qVatOut += Number(inv.vat_amount) || 0;
+      }
+    }
+    const vatDedTotal = Math.round(carryForwardVat + qVatInDed);
+    const vatPayable = Math.max(0, Math.round(qVatOut - vatDedTotal));
+    carryForwardVat = Math.max(0, vatDedTotal - Math.round(qVatOut));
+
+    // 2. 03/TNDN tạm tính (TM 1052)
+    let qRev = 0;
+    let qExp = 0;
+    for (const l of jeLines) {
+      const dt = entryDateById.get(l.entry_id);
+      if (!dt || dt < qInfo.start || dt > qInfo.end) continue;
+      const ac = String(l.account_code || '');
+      const amt = Number(l.amount) || 0;
+      const d = l.type === 'DEBIT' ? amt : 0;
+      const c = l.type === 'CREDIT' ? amt : 0;
+      if (ac.startsWith('511') || ac.startsWith('515') || ac.startsWith('711')) qRev += c - d;
+      else if (ac.startsWith('521')) qRev -= d - c;
+      else if (ac.startsWith('62') || ac.startsWith('63') || ac.startsWith('64') || ac.startsWith('811')) qExp += d - c;
+    }
+    const qTaxableProfit = Math.max(0, Math.round(qRev - qExp + qNonDedCit));
+    const qCitPayable = Math.round((qTaxableProfit * citRate) / 100);
+
+    // 3. 05/KK-TNCN (TM 1001) — từ bảng lương thực chi trong quý
+    let qPitIncome = 0;
+    let qPitPayable = 0;
+    for (const pr of payrolls) {
+      if (!qInfo.months.includes(Number(pr.thang))) continue;
+      const st = String(pr.trangThai || '').toLowerCase();
+      if (!st.includes('chi trả') && !st.includes('paid') && !st.includes('đã trả')) continue;
+      const gross = Math.max(0, Number(pr.tongThuNhap) || 0);
+      const ins = Math.max(0, (Number(pr.bhxhNv) || 0) + (Number(pr.bhytNv) || 0) + (Number(pr.bhtnNv) || 0));
+      qPitIncome += gross;
+      const recordedTax = Math.max(0, Math.round(Number(pr.thueTncn) || 0));
+      if (recordedTax > 0) {
+        qPitPayable += recordedTax;
+      } else {
+        const deps = depCountByEmp.get(pr.employeeId) || 0;
+        qPitPayable += calculatePit2026(gross, ins, deps).pitTax;
+      }
+    }
+
+    const drafts = [
+      {
+        id: `AUTO-VAT-${y}-Q${qInfo.q}`,
+        taxType: 'VAT',
+        formCode: '01/GTGT',
+        subItemCode: '1701',
+        dueDate: qInfo.dueVat,
+        taxableAmount: Math.round(qSalesSub),
+        taxAmount: Math.round(qVatOut),
+        deductibleAmount: vatDedTotal,
+        payableAmount: vatPayable,
+        note: `Tự động tổng hợp 01/GTGT ${periodKey} (NĐ 181/2025)`,
+      },
+      {
+        id: `AUTO-CIT-${y}-Q${qInfo.q}`,
+        taxType: 'CIT',
+        formCode: '03/TNDN',
+        subItemCode: '1052',
+        dueDate: qInfo.dueCit,
+        taxableAmount: qTaxableProfit,
+        taxAmount: qCitPayable,
+        deductibleAmount: 0,
+        payableAmount: qCitPayable,
+        note: `Tự động tạm tính 03/TNDN ${periodKey} (thuế suất ${citRate}% — Luật 67/2025)`,
+      },
+      {
+        id: `AUTO-PIT-${y}-Q${qInfo.q}`,
+        taxType: 'PIT',
+        formCode: '05/KK-TNCN',
+        subItemCode: '1001',
+        dueDate: qInfo.dueVat,
+        taxableAmount: Math.round(qPitIncome),
+        taxAmount: qPitPayable,
+        deductibleAmount: 0,
+        payableAmount: qPitPayable,
+        note: `Tự động tổng hợp 05/KK-TNCN ${periodKey} (Biểu 5 bậc 2026 — NQ 110/2025)`,
+      },
+    ];
+
+    for (const d of drafts) {
+      const existing = await dbGet(
+        `SELECT id, status FROM tax_obligations WHERE (id = ? OR (year = ? AND period_key = ? AND tax_type = ?)) LIMIT 1`,
+        [d.id, y, periodKey, d.taxType]
+      );
+      if (!existing) {
+        await dbRun(
+          `INSERT INTO tax_obligations (
+            id, tax_type, form_code, sub_item_code, period_type, period_key, year, quarter,
+            due_date, taxable_amount, tax_amount, deductible_amount, payable_amount, paid_amount, status, note, updated_at
+          ) VALUES (?, ?, ?, ?, 'quarter', ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, CURRENT_TIMESTAMP)`,
+          [
+            d.id, d.taxType, d.formCode, d.subItemCode, periodKey, y, qInfo.q,
+            d.dueDate, d.taxableAmount, d.taxAmount, d.deductibleAmount, d.payableAmount, d.note,
+          ]
+        );
+      } else if (String(existing.id).startsWith('AUTO-') && existing.status !== 'paid') {
+        await dbRun(
+          `UPDATE tax_obligations
+           SET due_date = ?, taxable_amount = ?, tax_amount = ?, deductible_amount = ?, payable_amount = ?, note = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [d.dueDate, d.taxableAmount, d.taxAmount, d.deductibleAmount, d.payableAmount, d.note, existing.id]
+        );
+      }
+    }
+  }
+}
+
 router.get('/api/finance/tax/obligations', async (req, res) => {
   try {
     const year = parseInt(String(req.query.year || new Date().getFullYear()), 10);
+    await syncAutoQuarterlyTaxObligations(year);
     const rows = await dbAll(
-      `SELECT * FROM tax_obligations WHERE year = ? ORDER BY period_key DESC, tax_type ASC`,
+      `SELECT * FROM tax_obligations WHERE year = ? ORDER BY quarter DESC, period_key DESC, tax_type ASC`,
       [year]
     );
-    res.json({ success: true, year, items: rows });
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime();
+
+    // Tra cứu các Lệnh chi nộp NSNN đang gắn với từng kỳ thuế
+    const taxPos = await dbAll(
+      `SELECT id, order_code, ref_id, status, status_label FROM payment_orders WHERE ref_type = 'tax_payment' AND status != 'cancelled' AND status != 'rejected'`
+    ).catch(() => []);
+    const poByRef = new Map(taxPos.map((p) => [p.ref_id, p]));
+
+    const enriched = rows.map((r) => {
+      const remaining = Math.max(0, Math.round(Number(r.payable_amount || 0) - Number(r.paid_amount || 0)));
+      let daysUntilDue = null;
+      let dueStatus = r.status === 'paid' || remaining === 0 ? 'paid' : 'upcoming';
+      if (r.due_date && /^\d{4}-\d{2}-\d{2}$/.test(r.due_date) && r.status !== 'paid' && remaining > 0) {
+        const dueMs = new Date(`${r.due_date}T00:00:00Z`).getTime();
+        daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+        if (daysUntilDue < 0) dueStatus = 'overdue';
+        else if (daysUntilDue <= 5) dueStatus = 'due_soon';
+      }
+      const linkedPo = poByRef.get(r.id) || null;
+      return {
+        ...r,
+        isAutoDraft: String(r.id || '').startsWith('AUTO-'),
+        daysUntilDue,
+        dueStatus,
+        paymentOrderCode: linkedPo?.order_code || null,
+        paymentOrderStatus: linkedPo?.status || null,
+        paymentOrderStatusLabel: linkedPo?.status_label || null,
+      };
+    });
+
+    res.json({ success: true, year, items: enriched });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Tự tạo Lệnh chi nộp Ngân sách Nhà nước (PaymentOrder ref_type = 'tax_payment') trình Giám đốc duyệt
+router.post('/api/finance/tax/obligations/:id/create-payment-order', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const ob = await dbGet(`SELECT * FROM tax_obligations WHERE id = ? LIMIT 1`, [id]);
+    if (!ob) return res.status(404).json({ error: 'Không tìm thấy nghĩa vụ thuế' });
+
+    const remaining = Math.max(0, Math.round(Number(ob.payable_amount || 0) - Number(ob.paid_amount || 0)));
+    if (remaining <= 0 || ob.status === 'paid') {
+      return res.status(400).json({ error: 'Nghĩa vụ thuế này đã nộp đủ hoặc không phát sinh số phải nộp' });
+    }
+
+    const existingPo = await dbGet(
+      `SELECT id, order_code, status FROM payment_orders WHERE ref_type = 'tax_payment' AND ref_id = ? AND status NOT IN ('cancelled', 'rejected') LIMIT 1`,
+      [id]
+    );
+    if (existingPo) {
+      return res.json({
+        success: true,
+        alreadyExists: true,
+        orderCode: existingPo.order_code,
+        message: `Đã có lệnh chi nộp thuế ${existingPo.order_code} đang xử lý cho kỳ này`,
+      });
+    }
+
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const orderCode = `LC-NSNN-${ymd}-${String(Date.now()).slice(-3)}`;
+    const poId = `PO-TAX-${Date.now()}`;
+    const title = `Nộp thuế NSNN ${ob.form_code} (TM ${ob.sub_item_code}) kỳ ${ob.period_key}`;
+    const purpose = `Nộp Ngân sách Nhà nước theo tờ khai ${ob.form_code} — Tiểu mục ${ob.sub_item_code} — Kỳ ${ob.period_key} (Hạn nộp: ${ob.due_date || 'theo luật định'})`;
+
+    await dbRun(
+      `INSERT INTO payment_orders (
+        id, order_code, ref_type, ref_id, ref_code, title,
+        beneficiary_name, beneficiary_code, department,
+        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+        purpose, due_date, proposer, approved_by, approved_at,
+        status, status_label, created_at, updated_at
+      ) VALUES (?, ?, 'tax_payment', ?, ?, ?, 'Kho bạc Nhà nước', ?, 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', 'Kho bạc Nhà nước', ?, '', ?, ?, 'Kế toán thuế', '', '', 'submitted_director', 'Chờ Giám đốc duyệt', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [
+        poId,
+        orderCode,
+        ob.id,
+        `${ob.form_code}-${ob.period_key}`,
+        title,
+        `TM-${ob.sub_item_code}`,
+        remaining,
+        `TM ${ob.sub_item_code}`,
+        purpose,
+        ob.due_date || new Date().toISOString().slice(0, 10),
+      ]
+    );
+
+    res.json({
+      success: true,
+      id: poId,
+      orderCode,
+      amount: remaining,
+      message: `Đã tạo lệnh chi nộp thuế ${orderCode} (${remaining.toLocaleString('vi-VN')} đ) trình Giám đốc duyệt`,
+    });
+  } catch (err) {
+    console.error('Lỗi tạo lệnh chi nộp NSNN:', err);
     res.status(500).json({ error: err.message });
   }
 });

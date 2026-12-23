@@ -751,7 +751,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                       <th className="py-2 px-3 text-right">Đã nộp</th>
                       <th className="py-2 px-3 text-right">Còn lại</th>
                       <th className="py-2 px-3">Trạng thái</th>
-                      <th className="py-2 px-3 text-right w-36">Thao tác</th>
+                      <th className="py-2 px-3 text-right w-56">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -762,23 +762,86 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                         const remaining = Math.max(0, Number(r.payable_amount || 0) - Number(r.paid_amount || 0));
                         return (
                           <tr key={r.id} className="hover:bg-slate-50/80">
-                            <td className="py-2 px-3 font-bold text-[#003087]">{r.form_code}</td>
+                            <td className="py-2 px-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-[#003087]">{r.form_code}</span>
+                                {r.isAutoDraft && r.status !== 'paid' && (
+                                  <Badge variant="neutral">Tự động</Badge>
+                                )}
+                              </div>
+                            </td>
                             <td className="py-2 px-3">
                               <Badge variant="brand">{r.sub_item_code}</Badge>
                             </td>
                             <td className="py-2 px-3 font-semibold">{r.period_key}</td>
-                            <td className="py-2 px-3 font-mono text-xs text-slate-500">{r.due_date || '—'}</td>
+                            <td className="py-2 px-3 font-mono text-xs text-slate-600">
+                              <div className="flex flex-col gap-0.5">
+                                <span>{r.due_date || '—'}</span>
+                                {r.dueStatus === 'overdue' && remaining > 0 && (
+                                  <span className="text-[10px] font-bold text-rose-600">
+                                    Quá hạn {Math.abs(Number(r.daysUntilDue || 0))} ngày
+                                  </span>
+                                )}
+                                {r.dueStatus === 'due_soon' && remaining > 0 && (
+                                  <span className="text-[10px] font-bold text-amber-600">
+                                    Còn {Number(r.daysUntilDue || 0)} ngày
+                                  </span>
+                                )}
+                              </div>
+                            </td>
                             <td className="py-2 px-3 text-right font-bold text-slate-800">{fmtMoney(r.payable_amount)}</td>
                             <td className="py-2 px-3 text-right font-bold text-emerald-700">{fmtMoney(r.paid_amount)}</td>
                             <td className="py-2 px-3 text-right font-bold text-rose-600">{fmtMoney(remaining)}</td>
                             <td className="py-2 px-3">
-                              <Badge variant={r.status === 'paid' ? 'success' : 'warning'}>
-                                {r.status === 'paid' ? 'Đã nộp đủ' : 'Chờ nộp'}
-                              </Badge>
+                              <div className="flex flex-col items-start gap-1">
+                                <Badge
+                                  variant={
+                                    r.status === 'paid' || remaining === 0
+                                      ? 'success'
+                                      : r.dueStatus === 'overdue'
+                                        ? 'danger'
+                                        : 'warning'
+                                  }
+                                >
+                                  {r.status === 'paid'
+                                    ? 'Đã nộp đủ'
+                                    : remaining === 0
+                                      ? 'Không phát sinh'
+                                      : r.dueStatus === 'overdue'
+                                        ? 'Quá hạn nộp'
+                                        : 'Chờ nộp'}
+                                </Badge>
+                                {r.paymentOrderCode && r.status !== 'paid' && (
+                                  <span className="text-[10px] font-semibold text-blue-700">
+                                    {r.paymentOrderCode}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="py-2 px-3 text-right">
                               <div className="inline-flex items-center gap-1">
-                                {r.status !== 'paid' && (
+                                {r.status !== 'paid' && remaining > 0 && !r.paymentOrderCode && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={async () => {
+                                      const res = await fetch(`/api/finance/tax/obligations/${r.id}/create-payment-order`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                      });
+                                      const data = await res.json().catch(() => ({}));
+                                      if (!res.ok) {
+                                        notify('error', 'Không tạo được lệnh chi', data?.error || `HTTP ${res.status}`);
+                                        return;
+                                      }
+                                      notify('success', 'Đã trình chi NSNN', data?.message || data?.orderCode);
+                                      await loadData();
+                                    }}
+                                  >
+                                    Trình chi
+                                  </Button>
+                                )}
+                                {r.status !== 'paid' && remaining > 0 && (
                                   <Button
                                     size="sm"
                                     variant="outline"
@@ -787,7 +850,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                       setConfirmState({
                                         open: true,
                                         title: 'Xác nhận nộp thuế NSNN',
-                                        message: `Ghi nhận đã nộp đủ ${fmtMoney(r.payable_amount)} cho ${r.form_code} (${r.period_key})?`,
+                                        message: `Ghi nhận đã nộp đủ ${fmtMoney(r.payable_amount)} cho ${r.form_code} (${r.period_key}) và tự động hạch toán Sổ cái TK 333?`,
                                         onConfirm: async () => {
                                           await fetch('/api/finance/tax/obligations', {
                                             method: 'POST',
@@ -808,7 +871,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                               status: 'paid',
                                             }),
                                           });
-                                          notify('success', 'Đã nộp NSNN', `${r.form_code} kỳ ${r.period_key}`);
+                                          notify('success', 'Đã nộp NSNN', `${r.form_code} kỳ ${r.period_key} (đã ghi Sổ cái TK 333)`);
                                           await loadData();
                                         },
                                       })
@@ -817,23 +880,25 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                     Nộp thuế
                                   </Button>
                                 )}
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() =>
-                                    setConfirmState({
-                                      open: true,
-                                      title: 'Xóa nghĩa vụ thuế',
-                                      message: `Xóa tờ khai ${r.form_code} kỳ ${r.period_key}?`,
-                                      onConfirm: async () => {
-                                        await fetch(`/api/finance/tax/obligations/${r.id}`, { method: 'DELETE' });
-                                        await loadData();
-                                      },
-                                    })
-                                  }
-                                >
-                                  <Trash size={13} className="text-rose-500" />
-                                </Button>
+                                {!r.isAutoDraft && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        title: 'Xóa nghĩa vụ thuế',
+                                        message: `Xóa tờ khai ${r.form_code} kỳ ${r.period_key}?`,
+                                        onConfirm: async () => {
+                                          await fetch(`/api/finance/tax/obligations/${r.id}`, { method: 'DELETE' });
+                                          await loadData();
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <Trash size={13} className="text-rose-500" />
+                                  </Button>
+                                )}
                               </div>
                             </td>
                           </tr>

@@ -1510,6 +1510,55 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
       }
     }
 
+    // 4.5. Tự động cập nhật nghĩa vụ thuế NSNN (tax_obligations) & hạch toán Sổ cái TK 3331/3334/3335 khi hoàn tất lệnh chi nộp thuế
+    if (order.ref_type === 'tax_payment' && order.ref_id) {
+      const payAmt = Math.round(Number(order.amount) || 0);
+      await new Promise((resolve) => {
+        db.get(`SELECT * FROM tax_obligations WHERE id = ? LIMIT 1`, [order.ref_id], (_e, ob) => {
+          if (!ob) return resolve();
+          const newPaid = Math.min(Number(ob.payable_amount || payAmt), Number(ob.paid_amount || 0) + payAmt);
+          const newStatus = newPaid >= Number(ob.payable_amount || 0) && Number(ob.payable_amount || 0) > 0 ? 'paid' : 'pending';
+          db.run(
+            `UPDATE tax_obligations SET paid_amount = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+            [newPaid, newStatus, ob.id],
+            () => {
+              const entryNumber = `NSNN-${ob.id}`;
+              db.get(`SELECT id FROM accounting_journal_entries WHERE entry_number = ? LIMIT 1`, [entryNumber], (_jeErr, exJe) => {
+                if (exJe || payAmt <= 0) return resolve();
+                const taxAcc = ob.tax_type === 'VAT' ? '3331' : ob.tax_type === 'CIT' ? '3334' : '3335';
+                const taxAccName = ob.tax_type === 'VAT' ? 'Thuế GTGT phải nộp' : ob.tax_type === 'CIT' ? 'Thuế TNDN phải nộp' : 'Thuế TNCN phải nộp';
+                const cashAcc = order.payment_method === 'cash' ? '1111' : '1121';
+                const cashAccName = cashAcc === '1111' ? 'Tiền mặt tại quỹ (VND)' : 'Tiền gửi ngân hàng (VND)';
+                const jeId = `JE-NSNN-${Date.now()}`;
+                const desc = `Nộp thuế NSNN ${ob.form_code} (Tiểu mục ${ob.sub_item_code}) kỳ ${ob.period_key} theo lệnh chi ${order.order_code}`;
+                const paidIso = new Date().toISOString().slice(0, 10);
+                db.run(
+                  `INSERT INTO accounting_journal_entries (id, entry_number, entry_date, source_module, source_label, description, total_amount, created_by)
+                   VALUES (?, ?, ?, 'MANUAL', 'Nộp thuế NSNN', ?, ?, 'Kế toán thuế')`,
+                  [jeId, entryNumber, paidIso, desc, payAmt],
+                  () => {
+                    db.run(
+                      `INSERT INTO accounting_journal_lines (id, entry_id, line_number, account_id, account_code, account_name, type, amount, description)
+                       VALUES (?, ?, 1, ?, ?, ?, 'DEBIT', ?, ?)`,
+                      [`JL-NSNN-${Date.now()}-1`, jeId, taxAcc, taxAcc, taxAccName, payAmt, desc],
+                      () => {
+                        db.run(
+                          `INSERT INTO accounting_journal_lines (id, entry_id, line_number, account_id, account_code, account_name, type, amount, description)
+                           VALUES (?, ?, 2, ?, ?, ?, 'CREDIT', ?, ?)`,
+                          [`JL-NSNN-${Date.now()}-2`, jeId, cashAcc, cashAcc, cashAccName, payAmt, desc],
+                          () => resolve()
+                        );
+                      }
+                    );
+                  }
+                );
+              });
+            }
+          );
+        });
+      });
+    }
+
     // 5. Tự động cập nhật công nợ phải trả nhà cung cấp (debt_payables & Debt) nếu là ứng trước / đặt cọc / thanh toán NCC
     if (isSupplierOrder) {
       const payAmt = Number(order.amount) || 0;
