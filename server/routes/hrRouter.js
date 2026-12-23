@@ -13,6 +13,14 @@ export function createHrRouter({
   __dirname,
   sendCrossDeptNotification,
   scheduleAccountingSync,
+  DEFAULT_HOLIDAY_RULES_DATA_SERVER,
+  getResolvedHolidayRules,
+  extractPaidHolidaysMap,
+  ensureValidChatUserId,
+  resolveCurrentAuthUserId,
+  parseFlexibleDate,
+  formatDateYmd,
+  buildEmployeeLeaveSchedule,
 }) {
   const router = express.Router();
 
