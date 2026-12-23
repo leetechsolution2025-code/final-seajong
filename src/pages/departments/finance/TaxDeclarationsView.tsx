@@ -1423,7 +1423,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                     <Button
                       size="sm"
                       variant="primary"
-                      loading={obActionLoading}
+                      isLoading={obActionLoading}
                       onClick={async () => {
                         setObActionLoading(true);
                         try {
