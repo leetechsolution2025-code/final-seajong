@@ -29,8 +29,18 @@ import { NumberInput } from '../../../components/common/NumberInput';
 import { PrintPreview } from '../../../components/common/PrintPreview';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
 import { useToast } from '../../../components/ui/Toast';
+import { fmtDateVN } from '@/utils/formatters';
 
 const fmtMoney = (n?: number | null) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} đ`;
+
+const getTaxTypeName = (taxType?: string, formCode?: string): string => {
+  const t = String(taxType || '').toUpperCase();
+  const f = String(formCode || '').toUpperCase();
+  if (t === 'VAT' || f.includes('GTGT')) return 'Thuế giá trị gia tăng';
+  if (t === 'CIT' || f.includes('TNDN')) return 'Thuế thu nhập doanh nghiệp';
+  if (t === 'PIT' || f.includes('TNCN')) return 'Thuế thu nhập cá nhân';
+  return 'Nghĩa vụ thuế NSNN';
+};
 
 /** Hạn nộp 01/GTGT theo Luật Quản lý thuế 38/2019/QH14 (Điều 44 & Điều 55) */
 function computeVatDueDate(year: number, quarter: number, monthStr: string): string {
@@ -120,6 +130,8 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
   const [loading, setLoading] = useState(false);
 
   const [obligations, setObligations] = useState<any[]>([]);
+  const [selectedObligation, setSelectedObligation] = useState<any | null>(null);
+  const [obActionLoading, setObActionLoading] = useState(false);
   const [dependents, setDependents] = useState<any[]>([]);
   const [taxSummary, setTaxSummary] = useState<any>(null);
   const [showTaxPrint, setShowTaxPrint] = useState(false);
@@ -801,56 +813,55 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                 <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
                   <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
                     <tr className="text-slate-500 text-[11px] uppercase tracking-[0.06em] font-bold">
-                      <th className="py-2 px-3">Tờ khai</th>
-                      <th className="py-2 px-3">Tiểu mục</th>
-                      <th className="py-2 px-3">Kỳ tính thuế</th>
-                      <th className="py-2 px-3">Hạn nộp</th>
+                      <th className="py-2 px-3">Tờ khai &amp; Loại thuế</th>
+                      <th className="py-2 px-3">Kỳ tính thuế &amp; Hạn nộp</th>
                       <th className="py-2 px-3 text-right">Phải nộp</th>
                       <th className="py-2 px-3 text-right">Đã nộp</th>
                       <th className="py-2 px-3 text-right">Còn lại</th>
                       <th className="py-2 px-3">Trạng thái</th>
-                      <th className="py-2 px-3 text-right w-56">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredObligations.length === 0 ? (
-                      <TableEmptyState colSpan={9} message="Chưa có tờ khai nghĩa vụ thuế nào" />
+                      <TableEmptyState colSpan={6} message="Chưa có tờ khai nghĩa vụ thuế nào" />
                     ) : (
                       paginatedObligations.map((r: any) => {
                         const remaining = Math.max(0, Number(r.payable_amount || 0) - Number(r.paid_amount || 0));
                         return (
-                          <tr key={r.id} className="hover:bg-slate-50/80">
-                            <td className="py-2 px-3">
+                          <tr
+                            key={r.id}
+                            onClick={() => setSelectedObligation(r)}
+                            className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                          >
+                            <td className="py-2.5 px-3">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold text-[#003087]">{r.form_code}</span>
-                                {r.isAutoDraft && r.status !== 'paid' && (
-                                  <Badge variant="neutral">Tự động</Badge>
-                                )}
+                                <Badge variant="brand">TM {r.sub_item_code}</Badge>
+                              </div>
+                              <div className="text-[11.5px] text-slate-500 mt-0.5">
+                                {getTaxTypeName(r.tax_type, r.form_code)}
                               </div>
                             </td>
-                            <td className="py-2 px-3">
-                              <Badge variant="brand">{r.sub_item_code}</Badge>
-                            </td>
-                            <td className="py-2 px-3 font-semibold">{r.period_key}</td>
-                            <td className="py-2 px-3 font-mono text-xs text-slate-600">
-                              <div className="flex flex-col gap-0.5">
-                                <span>{r.due_date || '—'}</span>
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-slate-800">{r.period_key}</div>
+                              <div className="text-[11.5px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                <span>Hạn nộp: {r.due_date ? fmtDateVN(r.due_date) : '—'}</span>
                                 {r.dueStatus === 'overdue' && remaining > 0 && (
-                                  <span className="text-[10px] font-bold text-rose-600">
-                                    Quá hạn {Math.abs(Number(r.daysUntilDue || 0))} ngày
+                                  <span className="text-[10.5px] font-bold text-rose-600">
+                                    (Quá hạn {Math.abs(Number(r.daysUntilDue || 0))} ngày)
                                   </span>
                                 )}
                                 {r.dueStatus === 'due_soon' && remaining > 0 && (
-                                  <span className="text-[10px] font-bold text-amber-600">
-                                    Còn {Number(r.daysUntilDue || 0)} ngày
+                                  <span className="text-[10.5px] font-bold text-amber-600">
+                                    (Còn {Number(r.daysUntilDue || 0)} ngày)
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="py-2 px-3 text-right font-bold text-slate-800">{fmtMoney(r.payable_amount)}</td>
-                            <td className="py-2 px-3 text-right font-bold text-emerald-700">{fmtMoney(r.paid_amount)}</td>
-                            <td className="py-2 px-3 text-right font-bold text-rose-600">{fmtMoney(remaining)}</td>
-                            <td className="py-2 px-3">
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-800">{fmtMoney(r.payable_amount)}</td>
+                            <td className="py-2.5 px-3 text-right font-bold text-emerald-700">{fmtMoney(r.paid_amount)}</td>
+                            <td className="py-2.5 px-3 text-right font-bold text-rose-600">{fmtMoney(remaining)}</td>
+                            <td className="py-2.5 px-3">
                               <div className="flex flex-col items-start gap-1">
                                 <Badge
                                   variant={
@@ -865,97 +876,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                     ? 'Đã nộp đủ'
                                     : remaining === 0
                                       ? 'Không phát sinh'
-                                      : r.dueStatus === 'overdue'
-                                        ? 'Quá hạn nộp'
-                                        : 'Chờ nộp'}
+                                      : r.paymentOrderCode
+                                        ? r.paymentOrderStatusLabel || 'Đã trình duyệt'
+                                        : r.dueStatus === 'overdue'
+                                          ? 'Quá hạn nộp'
+                                          : 'Chờ nộp'}
                                 </Badge>
                                 {r.paymentOrderCode && r.status !== 'paid' && (
-                                  <span className="text-[10px] font-semibold text-blue-700">
+                                  <span className="text-[10.5px] font-semibold text-blue-700">
                                     {r.paymentOrderCode}
                                   </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                {r.status !== 'paid' && remaining > 0 && !r.paymentOrderCode && (
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={async () => {
-                                      const res = await fetch(`/api/finance/tax/obligations/${r.id}/create-payment-order`, {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                      });
-                                      const data = await res.json().catch(() => ({}));
-                                      if (!res.ok) {
-                                        notify('error', 'Không tạo được lệnh chi', data?.error || `HTTP ${res.status}`);
-                                        return;
-                                      }
-                                      notify('success', 'Đã trình chi NSNN', data?.message || data?.orderCode);
-                                      await loadData();
-                                    }}
-                                  >
-                                    Trình chi
-                                  </Button>
-                                )}
-                                {r.status !== 'paid' && remaining > 0 && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    leftIcon={<Check2Circle size={12} />}
-                                    onClick={() =>
-                                      setConfirmState({
-                                        open: true,
-                                        title: 'Xác nhận nộp thuế NSNN',
-                                        message: `Ghi nhận đã nộp đủ ${fmtMoney(r.payable_amount)} cho ${r.form_code} (${r.period_key}) và tự động hạch toán Sổ cái TK 333?`,
-                                        onConfirm: async () => {
-                                          await fetch('/api/finance/tax/obligations', {
-                                            method: 'POST',
-                                            headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify({
-                                              id: r.id,
-                                              taxType: r.tax_type,
-                                              formCode: r.form_code,
-                                              subItemCode: r.sub_item_code,
-                                              periodKey: r.period_key,
-                                              year: r.year,
-                                              dueDate: r.due_date,
-                                              taxableAmount: r.taxable_amount,
-                                              taxAmount: r.tax_amount,
-                                              deductibleAmount: r.deductible_amount,
-                                              payableAmount: r.payable_amount,
-                                              paidAmount: r.payable_amount,
-                                              status: 'paid',
-                                            }),
-                                          });
-                                          notify('success', 'Đã nộp NSNN', `${r.form_code} kỳ ${r.period_key} (đã ghi Sổ cái TK 333)`);
-                                          await loadData();
-                                        },
-                                      })
-                                    }
-                                  >
-                                    Nộp thuế
-                                  </Button>
-                                )}
-                                {!r.isAutoDraft && (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() =>
-                                      setConfirmState({
-                                        open: true,
-                                        title: 'Xóa nghĩa vụ thuế',
-                                        message: `Xóa tờ khai ${r.form_code} kỳ ${r.period_key}?`,
-                                        onConfirm: async () => {
-                                          await fetch(`/api/finance/tax/obligations/${r.id}`, { method: 'DELETE' });
-                                          await loadData();
-                                        },
-                                      })
-                                    }
-                                  >
-                                    <Trash size={13} className="text-rose-500" />
-                                  </Button>
                                 )}
                               </div>
                             </td>
@@ -1443,6 +1373,233 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
             placeholder="01/2026"
           />
         </div>
+      </Offcanvas>
+
+      {/* OFFCANVAS CHI TIẾT NGHĨA VỤ THUẾ & TRÌNH DUYỆT NSNN (width="400px") */}
+      <Offcanvas
+        isOpen={Boolean(selectedObligation)}
+        onClose={() => setSelectedObligation(null)}
+        title={
+          selectedObligation
+            ? `${selectedObligation.form_code} — ${selectedObligation.period_key}`
+            : 'Chi tiết nghĩa vụ thuế'
+        }
+        width="400px"
+        footer={
+          selectedObligation ? (() => {
+            const rem = Math.max(
+              0,
+              Number(selectedObligation.payable_amount || 0) - Number(selectedObligation.paid_amount || 0)
+            );
+            const isPaid = selectedObligation.status === 'paid' || rem === 0;
+            return (
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div>
+                  {!selectedObligation.isAutoDraft && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          title: 'Xóa nghĩa vụ thuế',
+                          message: `Xóa tờ khai ${selectedObligation.form_code} kỳ ${selectedObligation.period_key}?`,
+                          onConfirm: async () => {
+                            await fetch(`/api/finance/tax/obligations/${selectedObligation.id}`, { method: 'DELETE' });
+                            setSelectedObligation(null);
+                            await loadData();
+                          },
+                        })
+                      }
+                    >
+                      <Trash size={14} className="text-rose-500" />
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {!isPaid && !selectedObligation.paymentOrderCode && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={obActionLoading}
+                      onClick={async () => {
+                        setObActionLoading(true);
+                        try {
+                          const res = await fetch(
+                            `/api/finance/tax/obligations/${selectedObligation.id}/create-payment-order`,
+                            { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+                          );
+                          const data = await res.json().catch(() => ({}));
+                          if (!res.ok) {
+                            notify('error', 'Không tạo được lệnh chi', data?.error || `HTTP ${res.status}`);
+                            return;
+                          }
+                          const orderCode = data.orderCode || `LC-NSNN-${selectedObligation.id}`;
+                          const taxName = getTaxTypeName(selectedObligation.tax_type, selectedObligation.form_code);
+                          await fetch('/api/approval-requests', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              entityType: 'tax_payment',
+                              entityCode: orderCode,
+                              entityTitle: `Nộp thuế NSNN ${selectedObligation.form_code} (${selectedObligation.period_key})`,
+                              department: 'Phòng Tài chính – Kế toán',
+                              requestedByName: 'Kế toán thuế',
+                              amount: rem,
+                              priority: selectedObligation.dueStatus === 'overdue' ? 'urgent' : 'high',
+                              reason: `${taxName} — Tiểu mục ${selectedObligation.sub_item_code} — Kỳ ${selectedObligation.period_key} (Hạn nộp: ${fmtDateVN(selectedObligation.due_date)})`,
+                              metadata: {
+                                obligationId: selectedObligation.id,
+                                orderCode,
+                                formCode: selectedObligation.form_code,
+                                subItemCode: selectedObligation.sub_item_code,
+                                periodKey: selectedObligation.period_key,
+                                dueDate: selectedObligation.due_date,
+                                amount: rem,
+                              },
+                            }),
+                          }).catch(() => {});
+                          window.dispatchEvent(new CustomEvent('decodoor_approval_documents_updated'));
+                          window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
+                          window.dispatchEvent(new CustomEvent('decodoor_payment_orders_updated'));
+                          window.dispatchEvent(new CustomEvent('seajong_notifications_updated'));
+                          notify('success', 'Đã trình duyệt nộp NSNN', `Đã tạo lệnh chi ${orderCode} trình Ban Giám đốc phê duyệt`);
+                          setSelectedObligation(null);
+                          await loadData();
+                        } finally {
+                          setObActionLoading(false);
+                        }
+                      }}
+                    >
+                      Trình duyệt
+                    </Button>
+                  )}
+                  {!isPaid && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      leftIcon={<Check2Circle size={13} />}
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          title: 'Xác nhận nộp thuế NSNN',
+                          message: `Ghi nhận đã nộp đủ ${fmtMoney(selectedObligation.payable_amount)} cho ${selectedObligation.form_code} (${selectedObligation.period_key}) và tự động hạch toán Sổ cái TK 333?`,
+                          onConfirm: async () => {
+                            await fetch('/api/finance/tax/obligations', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                id: selectedObligation.id,
+                                taxType: selectedObligation.tax_type,
+                                formCode: selectedObligation.form_code,
+                                subItemCode: selectedObligation.sub_item_code,
+                                periodKey: selectedObligation.period_key,
+                                year: selectedObligation.year,
+                                dueDate: selectedObligation.due_date,
+                                taxableAmount: selectedObligation.taxable_amount,
+                                taxAmount: selectedObligation.tax_amount,
+                                deductibleAmount: selectedObligation.deductible_amount,
+                                payableAmount: selectedObligation.payable_amount,
+                                paidAmount: selectedObligation.payable_amount,
+                                status: 'paid',
+                              }),
+                            });
+                            notify('success', 'Đã nộp NSNN', `${selectedObligation.form_code} kỳ ${selectedObligation.period_key}`);
+                            setSelectedObligation(null);
+                            await loadData();
+                          },
+                        })
+                      }
+                    >
+                      Đã nộp thuế
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" onClick={() => setSelectedObligation(null)}>
+                    Đóng
+                  </Button>
+                </div>
+              </div>
+            );
+          })() : undefined
+        }
+      >
+        {selectedObligation && (() => {
+          const rem = Math.max(
+            0,
+            Number(selectedObligation.payable_amount || 0) - Number(selectedObligation.paid_amount || 0)
+          );
+          return (
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div>
+                  <div className="font-bold text-[#003087] text-base">{selectedObligation.form_code}</div>
+                  <div className="text-xs text-slate-500">
+                    {getTaxTypeName(selectedObligation.tax_type, selectedObligation.form_code)}
+                  </div>
+                </div>
+                <Badge variant="brand">TM {selectedObligation.sub_item_code}</Badge>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <div className="text-slate-500">Kỳ tính thuế</div>
+                  <div className="font-bold text-slate-800 mt-0.5">{selectedObligation.period_key}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <div className="text-slate-500">Hạn nộp NSNN</div>
+                  <div className="font-bold text-slate-800 mt-0.5">
+                    {selectedObligation.due_date ? fmtDateVN(selectedObligation.due_date) : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 text-xs">
+                <div className="flex justify-between px-3 py-2">
+                  <span className="text-slate-500">Căn cứ / Thu nhập chịu thuế</span>
+                  <span className="font-semibold text-slate-800">{fmtMoney(selectedObligation.taxable_amount)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span className="text-slate-500">Thuế phát sinh trong kỳ</span>
+                  <span className="font-semibold text-slate-800">{fmtMoney(selectedObligation.tax_amount)}</span>
+                </div>
+                {Number(selectedObligation.deductible_amount || 0) > 0 && (
+                  <div className="flex justify-between px-3 py-2">
+                    <span className="text-slate-500">Được khấu trừ</span>
+                    <span className="font-semibold text-emerald-700">{fmtMoney(selectedObligation.deductible_amount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between px-3 py-2 bg-slate-50/70">
+                  <span className="font-semibold text-slate-700">Tổng phải nộp</span>
+                  <span className="font-bold text-slate-900">{fmtMoney(selectedObligation.payable_amount)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2">
+                  <span className="text-slate-500">Đã nộp NSNN</span>
+                  <span className="font-bold text-emerald-700">{fmtMoney(selectedObligation.paid_amount)}</span>
+                </div>
+                <div className="flex justify-between px-3 py-2 bg-rose-50/40">
+                  <span className="font-semibold text-rose-700">Còn phải nộp</span>
+                  <span className="font-bold text-rose-600">{fmtMoney(rem)}</span>
+                </div>
+              </div>
+
+              {selectedObligation.paymentOrderCode && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50/60 border border-blue-100 text-xs">
+                  <span className="text-slate-600">Lệnh chi NSNN</span>
+                  <span className="font-bold text-[#003087]">
+                    {selectedObligation.paymentOrderCode} ({selectedObligation.paymentOrderStatusLabel || 'Chờ duyệt'})
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-100 text-xs">
+                <span className="text-slate-500">Tài khoản hạch toán</span>
+                <span className="font-semibold text-slate-800">
+                  Nợ TK {selectedObligation.tax_type === 'VAT' ? '3331' : selectedObligation.tax_type === 'CIT' ? '3334' : '3335'} / Có TK 1121
+                </span>
+              </div>
+            </div>
+          );
+        })()}
       </Offcanvas>
 
       {showTaxPrint && taxSummary && (
