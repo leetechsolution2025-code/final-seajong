@@ -42,7 +42,7 @@ export interface JournalEntry {
   entryTime?: string;
   documentDate: string;
   referenceCode?: string;
-  sourceModule: 'PROCUREMENT' | 'SALES' | 'LOGISTICS' | 'PRODUCTION' | 'CASH' | 'ADVANCE' | 'HR' | 'ASSETS' | 'MANUAL';
+  sourceModule: 'PROCUREMENT' | 'SALES' | 'LOGISTICS' | 'KHO_VAN' | 'PRODUCTION' | 'CASH' | 'ADVANCE' | 'HR' | 'ASSETS' | 'FIXED_ASSETS' | 'RECONCILIATION' | 'ADJUSTMENT' | 'TAX' | 'MANUAL';
   sourceLabel: string;
   description: string;
   totalAmount: number;
@@ -384,12 +384,16 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
       PROCUREMENT: 'Mua hàng',
       SALES: 'Bán hàng',
       LOGISTICS: 'Kho vận',
-      PRODUCTION: 'Sản xuất',
+      PRODUCTION: 'Sản xuất / Giá thành',
       CASH: 'Quỹ và Ngân hàng',
       ADVANCE: 'Tạm ứng',
       HR: 'Tiền lương và BHXH',
       ASSETS: 'Tài sản cố định',
-      MANUAL: 'Thủ công',
+      FIXED_ASSETS: 'Khấu hao TSCĐ',
+      RECONCILIATION: 'Đối soát công nợ',
+      ADJUSTMENT: 'Đối trừ / Điều chỉnh',
+      TAX: 'Thuế NSNN',
+      MANUAL: 'Kế toán tổng hợp',
     };
 
     try {
@@ -399,7 +403,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
         documentDate: formDocDate,
         referenceCode: formRefCode.trim() || undefined,
         sourceModule: formSource,
-        sourceLabel: sourceMap[formSource] || 'Thủ công',
+        sourceLabel: sourceMap[formSource] || 'Kế toán tổng hợp',
         description: formDescription.trim(),
         createdBy: 'Kế toán tổng hợp',
         lines: formLines.map((l) => {
@@ -525,6 +529,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
           </span>
         );
       case 'LOGISTICS':
+      case 'KHO_VAN':
         return (
           <span style={{ ...baseStyle, backgroundColor: 'rgba(245, 158, 11, 0.12)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
             Kho vận
@@ -543,10 +548,22 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
           </span>
         );
       case 'ASSETS':
-      case 'PRODUCTION':
+      case 'FIXED_ASSETS':
         return (
           <span style={{ ...baseStyle, backgroundColor: 'rgba(20, 184, 166, 0.12)', color: '#0d9488', border: '1px solid rgba(20, 184, 166, 0.25)' }}>
             TSCĐ / Khấu hao
+          </span>
+        );
+      case 'PRODUCTION':
+        return (
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(6, 182, 212, 0.12)', color: '#0891b2', border: '1px solid rgba(6, 182, 212, 0.25)' }}>
+            Sản xuất / Giá thành
+          </span>
+        );
+      case 'RECONCILIATION':
+        return (
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(59, 130, 246, 0.12)', color: '#2563eb', border: '1px solid rgba(59, 130, 246, 0.25)' }}>
+            Đối soát công nợ
           </span>
         );
       case 'ADJUSTMENT':
@@ -555,10 +572,16 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
             Đối trừ / ĐC
           </span>
         );
+      case 'TAX':
+        return (
+          <span style={{ ...baseStyle, backgroundColor: 'rgba(239, 68, 68, 0.12)', color: '#dc2626', border: '1px solid rgba(239, 68, 68, 0.25)' }}>
+            Thuế NSNN
+          </span>
+        );
       default:
         return (
           <span style={{ ...baseStyle, backgroundColor: 'var(--bg-surface-3)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
-            Thủ công
+            Kế toán tổng hợp
           </span>
         );
     }
@@ -637,7 +660,12 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
               { value: 'ADVANCE', label: 'Tạm ứng' },
               { value: 'HR', label: 'Tiền lương và BHXH' },
               { value: 'ASSETS', label: 'Tài sản cố định' },
-              { value: 'MANUAL', label: 'Thủ công' },
+              { value: 'FIXED_ASSETS', label: 'Khấu hao TSCĐ' },
+              { value: 'PRODUCTION', label: 'Sản xuất / Giá thành' },
+              { value: 'RECONCILIATION', label: 'Đối soát công nợ' },
+              { value: 'ADJUSTMENT', label: 'Đối trừ / Điều chỉnh' },
+              { value: 'TAX', label: 'Thuế NSNN' },
+              { value: 'MANUAL', label: 'Kế toán tổng hợp' },
             ],
           },
           {
@@ -1084,7 +1112,7 @@ export const GeneralJournalView: React.FC<GeneralJournalViewProps> = ({ onShowTo
               value={formSource}
               onChange={(e) => setFormSource(e.target.value as any)}
               options={[
-                { value: 'MANUAL', label: 'Thủ công' },
+                { value: 'MANUAL', label: 'Kế toán tổng hợp' },
                 { value: 'PROCUREMENT', label: 'Mua hàng' },
                 { value: 'SALES', label: 'Bán hàng' },
                 { value: 'CASH', label: 'Quỹ và NH' },
