@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { fmtPlain as formatCurrency } from '@/utils/formatters';
 import { createPortal } from 'react-dom';
 import {
   FileEarmarkCheck,
@@ -472,7 +473,6 @@ export interface DebtReconciliationModalProps {
   user?: any;
 }
 
-const formatCurrency = (val: number) => Math.trunc(Number(val) || 0).toLocaleString('vi-VN');
 
 export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = ({
   open,

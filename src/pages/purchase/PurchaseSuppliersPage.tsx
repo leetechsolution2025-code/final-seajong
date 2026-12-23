@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { fmtVnd } from '@/utils/formatters';
 import {
   Plus,
   Trash,
@@ -116,10 +117,7 @@ const PO_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   cancelled: { label: 'Đã huỷ', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
-const formatCurrency = (val?: number | null) => {
-  const num = Number(val || 0);
-  return num.toLocaleString('vi-VN') + ' đ';
-};
+const formatCurrency = (val?: number | null) => fmtVnd(val, 'đ');
 
 const formatDateShort = (dateStr?: string | null) => {
   if (!dateStr) return '—';

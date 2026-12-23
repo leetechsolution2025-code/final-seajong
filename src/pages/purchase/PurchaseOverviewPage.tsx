@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { fmtVndOrDash as fmtVnd } from '@/utils/formatters';
 import {
   Plus,
   Trash,
@@ -102,8 +103,6 @@ const ORD_STATUS: Record<string, { label: string; badgeClass: string }> = {
   },
 };
 
-const fmtVnd = (n: number | null | undefined) =>
-  n && Number(n) > 0 ? Number(n).toLocaleString('vi-VN') + ' ₫' : '—';
 
 export const PurchaseOverviewPage: React.FC = () => {
   const [currentStep, setCurrentStep] = useState<number>(1);

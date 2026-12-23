@@ -9,6 +9,18 @@ export function fmtVnd(value: number | string | null | undefined, suffix = '₫'
   return suffix ? `${formatted} ${suffix}` : formatted;
 }
 
+export function fmtPlain(value: number | string | null | undefined): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0';
+  return Math.round(num).toLocaleString('vi-VN');
+}
+
+export function fmtVndOrDash(value: number | string | null | undefined, suffix = '₫'): string {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return '—';
+  return `${Math.round(num).toLocaleString('vi-VN')} ${suffix}`.trim();
+}
+
 export function fmtNumber(value: number | string | null | undefined, maximumFractionDigits = 2): string {
   const num = Number(value);
   if (!Number.isFinite(num)) return '0';

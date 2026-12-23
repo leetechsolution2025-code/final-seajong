@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { fmtVndOrDash as fmtVnd } from "@/utils/formatters";
 import { useSession } from "next-auth/react";
 import { canExecuteInOut } from "@/lib/logistics-permissions";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
@@ -73,7 +74,6 @@ interface NhapKhoModalProps {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2);
-const fmtVnd = (n: number) => n > 0 ? n.toLocaleString("vi-VN") + " ₫" : "—";
 const emptyLine = (): StockLine => ({
   id: uid(), item: null, itemSearch: "", suggestions: [], showSugg: false,
   soLuong: 1, soLuongThucTe: 1, donGia: 0, viTriHang: "", viTriCot: "", viTriTang: "", ghiChu: "",

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { fmtVnd as _fmtVnd } from "@/utils/formatters";
 import { CheckCircleFill, XCircleFill, XLg, CashStack } from "react-bootstrap-icons";
 import { Button } from "@/components/common/Button";
 import { Badge } from "@/components/common/Badge";
@@ -15,8 +16,7 @@ interface PayrollReviewModalProps {
   onActionSuccess?: (decision: "approve" | "reject") => void;
 }
 
-const fmtVnd = (n: number | undefined | null) =>
-  `${Math.trunc(Number(n) || 0).toLocaleString("vi-VN")} đ`;
+const fmtVnd = (n: number | undefined | null) => _fmtVnd(n, "đ");
 
 export function PayrollReviewModal({
   isOpen,

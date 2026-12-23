@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { fmtVnd } from "@/utils/formatters";
 import { PhieuXuatKhoPreview } from "./PhieuXuatKhoPreview";
 import { Offcanvas } from "@/components/common/Offcanvas";
 import { ClockHistory } from "react-bootstrap-icons";
@@ -46,7 +47,6 @@ const fmtDateTime = (s: string) => {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-const fmtVnd = (n: number) => n.toLocaleString("vi-VN") + " ₫";
 
 export function LichSuXuatKhoOffcanvas({ onClose }: LichSuXuatKhoOffcanvasProps) {
   const [movements, setMovements] = React.useState<MovementItem[]>([]);

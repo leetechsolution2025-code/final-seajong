@@ -1,7 +1,7 @@
 import React from "react";
 import { Floppy, FileEarmarkPdf, Printer, SendCheck } from "react-bootstrap-icons";
 import { PrintPreviewModal, printStyles, printDocumentById } from "@/components/ui/PrintPreviewModal";
-import { soThanhChu } from "@/utils/formatters";
+import { fmtPlain as fmtVnd, soThanhChu } from "@/utils/formatters";
 import { exportElementToPDF } from "@/lib/utils/pdf";
 import { Button } from "../../common/Button";
 import { Badge } from "../../common/Badge";
@@ -71,7 +71,6 @@ interface Props {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
-function fmtVnd(n: number) { return n.toLocaleString("vi-VN"); }
 function fmtDate(iso: string) {
   if (!iso) return "—";
   const [y, m, d] = iso.split("-");

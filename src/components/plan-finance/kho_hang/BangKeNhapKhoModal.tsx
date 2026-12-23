@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { fmtPlain as fmtVnd } from "@/utils/formatters";
 import { PrintPreviewModal, printDocumentById } from "@/components/ui/PrintPreviewModal";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -30,7 +31,6 @@ interface Props {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-const fmtVnd = (n: number) => n.toLocaleString("vi-VN");
 const fmtDate = (iso: string) => {
   try { const [y, m, d] = new Date(iso).toISOString().slice(0, 10).split("-"); return `${d}/${m}/${y}`; }
   catch { return iso; }

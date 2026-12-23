@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { fmtVnd as formatCurrency } from '@/utils/formatters';
 import {
   ExclamationTriangle,
   Check2Circle,
@@ -29,8 +30,6 @@ import { useAuth } from '../../context/AuthContext';
 import { TaoDonMuaHangTrucTiepModal } from '../../components/plan-finance/mua_hang/TaoDonMuaHangTrucTiepModal';
 import type { ModernStepItem } from '../../types';
 
-const formatCurrency = (val: number | null | undefined) =>
-  val && Number(val) > 0 ? Number(val).toLocaleString('vi-VN') + ' ₫' : '0 ₫';
 
 const formatEpochToVNDate = (val: any) => {
   if (!val) return '—';

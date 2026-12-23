@@ -1,7 +1,8 @@
 "use client";
 import React from "react";
 import { PrintPreviewModal, printStyles, printDocumentById } from "@/components/ui/PrintPreviewModal";
-import { soThanhChu } from "@/utils/formatters";
+import { PrintSignatureBlock } from "@/components/common/PrintSignatureBlock";
+import { fmtPlain as fmtVnd, soThanhChu } from "@/utils/formatters";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface BaoCaoKiemKhoLine {
@@ -37,7 +38,6 @@ export interface BaoCaoKiemKhoPreviewProps {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmtN(n: number)  { return n.toLocaleString("vi-VN"); }
-function fmtVnd(n: number){ return n.toLocaleString("vi-VN"); }
 
 const B1  = "1px solid #000";
 const B05 = "1px solid #999";
@@ -241,20 +241,15 @@ function Document({
       </div>
 
       {/* Chữ ký — 4 cột */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 22, textAlign: "center" }}>
-        {[
-          { role: "Người kiểm kho", name: kiemKho || nguoiKiem || "" },
-          { role: "Thủ kho",        name: thuKho },
-          { role: "Kế toán trưởng", name: ketToanTruong },
-          { role: "Trưởng phòng / GĐ", name: truongPhong },
-        ].map(s => (
-          <div key={s.role} style={{ flex: 1, padding: "0 6px" }}>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 12 }}>{s.role}</p>
-            <p style={{ margin: "1px 0 56px", fontSize: 11, fontStyle: "italic", color: "#555" }}>(Ký, họ tên)</p>
-            {s.name && <p style={{ margin: 0, fontWeight: 700, fontSize: 11.5 }}>{s.name}</p>}
-          </div>
-        ))}
-      </div>
+      <PrintSignatureBlock
+        style={{ marginTop: 22 }}
+        roles={[
+          { title: "Người kiểm kho", name: kiemKho || nguoiKiem || "" },
+          { title: "Thủ kho", name: thuKho },
+          { title: "Kế toán trưởng", name: ketToanTruong },
+          { title: "Trưởng phòng / GĐ", name: truongPhong },
+        ]}
+      />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 import React from "react";
 import { PrintPreviewModal, printStyles, printDocumentById } from "@/components/ui/PrintPreviewModal";
-import { soThanhChu } from "@/utils/formatters";
+import { PrintSignatureBlock } from "@/components/common/PrintSignatureBlock";
+import { fmtPlain as fmtVnd, soThanhChu } from "@/utils/formatters";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface PhieuNhapLine {
@@ -42,7 +43,6 @@ export interface PhieuNhapKhoPreviewProps {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function fmtVnd(n: number) { return n.toLocaleString("vi-VN"); }
 
 const inp = printStyles.sidebarInput;
 const B1  = "1px solid #000";
@@ -322,20 +322,15 @@ export function PhieuNhapKhoPreview({
       </div>
 
       {/* Chữ ký — 4 cột */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 22, textAlign: "center" }}>
-        {[
-          { role: "Người lập phiếu", name: nguoiLap },
-          { role: "Người giao hàng", name: nguoiGiaoHang },
-          { role: "Thủ kho",         name: thuKho },
-          { role: "Kế toán trưởng",  name: nguoiKT },
-        ].map(s => (
-          <div key={s.role} style={{ flex: 1, padding: "0 6px" }}>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 12 }}>{s.role}</p>
-            <p style={{ margin: "1px 0 56px", fontSize: 11, fontStyle: "italic", color: "#555" }}>(Ký, họ tên)</p>
-            {s.name && <p style={{ margin: 0, fontWeight: 700, fontSize: 11.5 }}>{s.name}</p>}
-          </div>
-        ))}
-      </div>
+      <PrintSignatureBlock
+        style={{ marginTop: 22 }}
+        roles={[
+          { title: "Người lập phiếu", name: nguoiLap },
+          { title: "Người giao hàng", name: nguoiGiaoHang },
+          { title: "Thủ kho", name: thuKho },
+          { title: "Kế toán trưởng", name: nguoiKT },
+        ]}
+      />
     </div>
   );
 

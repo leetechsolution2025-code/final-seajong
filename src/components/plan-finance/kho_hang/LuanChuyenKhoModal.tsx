@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { fmtVndOrDash as fmtVnd } from "@/utils/formatters";
 import { useSession } from "next-auth/react";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -79,7 +80,6 @@ const emptyLine = (): TransferLine => ({
   soLuongTon: undefined,
   ghiChu: "",
 });
-const fmtVnd = (n: number) => (n > 0 ? n.toLocaleString("vi-VN") + " ₫" : "—");
 
 // Tạo số phiếu tự động
 const genSoPhieu = () => genDocCode("LC");
