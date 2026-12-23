@@ -3706,7 +3706,7 @@ router.patch('/api/finance/debts/entries/:id/reclassify', async (req, res) => {
     // 2. Cập nhật bút toán trong Prisma JournalEntry / JournalEntryLine (nếu đã tồn tại)
     const refCode = debtRow.referenceId || '';
     if (refCode) {
-      const targetAcc = await dbGet('SELECT id, code, name FROM "Account" WHERE code = ? LIMIT 1', [contraAccount]);
+      const targetAcc = await dbGet('SELECT id, code, name FROM "AccountingAccount" WHERE code = ? LIMIT 1', [contraAccount]);
       const prismaEntries = await dbAll('SELECT id FROM "JournalEntry" WHERE referenceCode = ?', [refCode]);
       for (const je of prismaEntries) {
         await dbRun(
@@ -3717,7 +3717,7 @@ router.patch('/api/finance/debts/entries/:id/reclassify', async (req, res) => {
         const targetLineType = isPayable ? 'CREDIT' : 'DEBIT';
         if (targetAcc?.id) {
           await dbRun(
-            'UPDATE "JournalEntryLine" SET accountId = ? WHERE entryId = ? AND type = ?',
+            'UPDATE "JournalLine" SET accountId = ? WHERE journalEntryId = ? AND type = ?',
             [targetAcc.id, je.id, targetLineType]
           );
         }
