@@ -24,6 +24,7 @@ import {
 } from '../../../components/common';
 import { StepPage } from '../../../components/common/StepPage';
 import { TableEmptyState } from '../../../components/common/TableEmptyState';
+import { Pagination } from '../../../components/common/Pagination';
 import { NumberInput } from '../../../components/common/NumberInput';
 import { PrintPreview } from '../../../components/common/PrintPreview';
 import { useCompanyInfo } from '../../../hooks/useCompanyInfo';
@@ -112,6 +113,8 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
   const [pitBasis, setPitBasis] = useState<'paid' | 'accrued'>('paid');
   const [citRateOverride, setCitRateOverride] = useState<string>('AUTO');
   const [search, setSearch] = useState('');
+  const [obPage, setObPage] = useState(1);
+  const [obPageSize, setObPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
 
   const [obligations, setObligations] = useState<any[]>([]);
@@ -432,7 +435,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
 
   const qLower = search.trim().toLowerCase();
   const filteredObligations = obligations.filter(
-    (o) => !qLower || String(o.form_code || '').toLowerCase().includes(qLower) || String(o.period_key || '').toLowerCase().includes(qLower)
+    (o) =>
+      !qLower ||
+      String(o.form_code || '').toLowerCase().includes(qLower) ||
+      String(o.period_key || '').toLowerCase().includes(qLower) ||
+      String(o.sub_item_code || '').toLowerCase().includes(qLower)
+  );
+  const obSafePage = Math.min(obPage, Math.max(1, Math.ceil(filteredObligations.length / obPageSize)));
+  const paginatedObligations = filteredObligations.slice(
+    (obSafePage - 1) * obPageSize,
+    obSafePage * obPageSize
   );
   const getEmployeeDependents = (emp: any) => {
     const empId = String(emp?.employeeId || '').trim();
@@ -758,7 +770,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                     {filteredObligations.length === 0 ? (
                       <TableEmptyState colSpan={9} message="Chưa có tờ khai nghĩa vụ thuế nào" />
                     ) : (
-                      filteredObligations.map((r: any) => {
+                      paginatedObligations.map((r: any) => {
                         const remaining = Math.max(0, Number(r.payable_amount || 0) - Number(r.paid_amount || 0));
                         return (
                           <tr key={r.id} className="hover:bg-slate-50/80">
@@ -908,6 +920,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   </tbody>
                 </table>
               </FullWidthTable>
+              <Pagination
+                page={obSafePage}
+                pageSize={obPageSize}
+                totalItems={filteredObligations.length}
+                onPageChange={setObPage}
+                onPageSizeChange={(size) => {
+                  setObPageSize(size);
+                  setObPage(1);
+                }}
+              />
             </div>
           </div>
         )}
