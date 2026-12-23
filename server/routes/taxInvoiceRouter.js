@@ -746,9 +746,9 @@ router.post('/api/finance/tax/obligations/:id/create-payment-order', async (req,
         id, order_code, ref_type, ref_id, ref_code, title,
         beneficiary_name, beneficiary_code, department,
         amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
-        purpose, due_date, proposer, approved_by, approved_at,
+        purpose, due_date, approved_by, approved_date, approval_note,
         status, status_label, created_at, updated_at
-      ) VALUES (?, ?, 'tax_payment', ?, ?, ?, 'Kho bạc Nhà nước', ?, 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', 'Kho bạc Nhà nước', ?, '', ?, ?, 'Kế toán thuế', '', '', 'submitted_director', 'Chờ Giám đốc duyệt', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      ) VALUES (?, ?, 'tax_payment', ?, ?, ?, 'Kho bạc Nhà nước', ?, 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', 'Kho bạc Nhà nước', ?, '', ?, ?, '', '', ?, 'submitted_director', 'Chờ Giám đốc duyệt', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       [
         poId,
         orderCode,
@@ -760,6 +760,7 @@ router.post('/api/finance/tax/obligations/:id/create-payment-order', async (req,
         `TM ${ob.sub_item_code}`,
         purpose,
         ob.due_date || new Date().toISOString().slice(0, 10),
+        `Trình Giám đốc duyệt nộp thuế NSNN ${ob.form_code} kỳ ${ob.period_key}`,
       ]
     );
 

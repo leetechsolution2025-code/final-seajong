@@ -711,7 +711,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
         />
       }
     >
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className={step === 2 ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'}>
 
         {step === 1 && (
           <div className="divide-y divide-slate-200">
@@ -795,8 +795,8 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
         )}
 
         {step === 2 && (
-          <div>
-            <div>
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 overflow-auto">
               <FullWidthTable loading={loading} emptyText="Chưa có tờ khai nghĩa vụ thuế nào">
                 <table className="w-full text-left border-collapse" style={{ fontSize: '13px' }}>
                   <thead className="sticky top-0 z-10 bg-white border-t border-slate-200 border-b-2 border-slate-200">
@@ -966,6 +966,8 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   </tbody>
                 </table>
               </FullWidthTable>
+            </div>
+            <div className="shrink-0">
               <Pagination
                 page={obSafePage}
                 pageSize={obPageSize}
