@@ -13783,6 +13783,12 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
       }
     }
 
+    if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'tax_payment') {
+      let parsedMeta2 = null;
+      try { parsedMeta2 = updated.metadata ? JSON.parse(String(updated.metadata)) : null; } catch {}
+      await createTaxPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMeta2);
+    }
+
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {
       await handleProductionRequestOnApprove(updated, approverName, note);
     }
@@ -13802,6 +13808,11 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
       (entLower.includes('advance') ||
         codeCheck.startsWith('YC-') ||
         String(updated.entityTitle || '').toLowerCase().includes('tạm ứng'));
+
+    // Khi Giám đốc phê duyệt đề xuất nộp thuế NSNN (entityType === 'tax_payment') -> MỚI tự động sinh Lệnh chi tiền
+    if (status === 'approved' && entLower === 'tax_payment') {
+      await createTaxPaymentOrderOnApprove(updated, approverName, note, parsedMeta);
+    }
 
     if ((status === 'approved' || status === 'rejected') && isSupplierPaymentOrAdvance) {
       try {
@@ -14716,6 +14727,67 @@ app.patch('/api/approval-documents/:id/items', async (req, res, next) => {
   app._router.handle(req, res, next);
 });
 
+async function createTaxPaymentOrderOnApprove(approvalReq, approverName, note, parsedMeta) {
+  try {
+    const obligationId = String(parsedMeta?.obligationId || approvalReq?.entityId || '').trim();
+    if (!obligationId) return;
+    const obRows = await prisma.$queryRawUnsafe(
+      `SELECT * FROM tax_obligations WHERE id = ? LIMIT 1`,
+      obligationId
+    );
+    const ob = Array.isArray(obRows) ? obRows[0] : null;
+    if (!ob) return;
+
+    const existingPos = await prisma.$queryRawUnsafe(
+      `SELECT id, order_code FROM payment_orders WHERE ref_type = 'tax_payment' AND ref_id = ? AND status NOT IN ('cancelled', 'rejected') LIMIT 1`,
+      obligationId
+    );
+    if (Array.isArray(existingPos) && existingPos.length > 0) return;
+
+    const remaining = Math.max(
+      0,
+      Math.round(Number(parsedMeta?.amount || (Number(ob.payable_amount || 0) - Number(ob.paid_amount || 0))))
+    );
+    if (remaining <= 0) return;
+
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    const orderCode = `LC-NSNN-${ymd}-${String(Date.now()).slice(-3)}`;
+    const poId = `PO-TAX-${Date.now()}`;
+    const title = `Nộp thuế NSNN ${ob.form_code} (TM ${ob.sub_item_code}) kỳ ${ob.period_key}`;
+    const purpose = `Nộp Ngân sách Nhà nước theo tờ khai ${ob.form_code} — Tiểu mục ${ob.sub_item_code} — Kỳ ${ob.period_key} (Hạn nộp: ${ob.due_date || 'theo luật định'})`;
+    const approverDisplay = approverName
+      ? (String(approverName).includes('Giám') ? String(approverName) : `${approverName} (Ban Giám Đốc)`)
+      : 'Lê Công Vụ (Ban Giám Đốc)';
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO payment_orders (
+        id, order_code, ref_type, ref_id, ref_code, title,
+        beneficiary_name, beneficiary_code, department,
+        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+        purpose, due_date, approved_by, approved_date, approval_note,
+        status, status_label, created_at, updated_at
+      ) VALUES (?, ?, 'tax_payment', ?, ?, ?, 'Kho bạc Nhà nước', ?, 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', 'Kho bạc Nhà nước', ?, '', ?, ?, ?, ?, ?, 'pending', 'Chờ chi tiền', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      poId,
+      orderCode,
+      ob.id,
+      approvalReq?.entityCode || `${ob.form_code}-${ob.period_key}`,
+      title,
+      `TM-${ob.sub_item_code}`,
+      remaining,
+      `TM ${ob.sub_item_code}`,
+      purpose,
+      ob.due_date || now.toISOString().slice(0, 10),
+      approverDisplay,
+      todayVN,
+      note || `Ban Giám đốc đã phê duyệt nộp thuế NSNN ${ob.form_code} (${ob.period_key})`
+    );
+  } catch (err) {
+    console.error('[createTaxPaymentOrderOnApprove] Error:', err);
+  }
+}
+
 app.patch('/api/approval-requests/:id', async (req, res) => {
   try {
     const { id } = req.params;
@@ -14760,6 +14832,12 @@ app.patch('/api/approval-requests/:id', async (req, res) => {
       if (rejPo && rejPo.trangThai === 'pending_approval') {
         await prisma.purchaseOrder.update({ where: { id: rejPo.id }, data: { trangThai: 'draft' } }).catch(() => null);
       }
+    }
+
+    if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'tax_payment') {
+      let parsedMeta2 = null;
+      try { parsedMeta2 = updated.metadata ? JSON.parse(String(updated.metadata)) : null; } catch {}
+      await createTaxPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMeta2);
     }
 
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {

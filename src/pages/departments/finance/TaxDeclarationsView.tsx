@@ -877,14 +877,16 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                     : remaining === 0
                                       ? 'Không phát sinh'
                                       : r.paymentOrderCode
-                                        ? r.paymentOrderStatusLabel || 'Đã trình duyệt'
-                                        : r.dueStatus === 'overdue'
-                                          ? 'Quá hạn nộp'
-                                          : 'Chờ nộp'}
+                                        ? r.paymentOrderStatusLabel || 'Chờ chi tiền'
+                                        : r.approvalCode
+                                          ? 'Chờ Giám đốc duyệt'
+                                          : r.dueStatus === 'overdue'
+                                            ? 'Quá hạn nộp'
+                                            : 'Chờ nộp'}
                                 </Badge>
-                                {r.paymentOrderCode && r.status !== 'paid' && (
+                                {r.status !== 'paid' && (r.paymentOrderCode || r.approvalCode) && (
                                   <span className="text-[10.5px] font-semibold text-blue-700">
-                                    {r.paymentOrderCode}
+                                    {r.paymentOrderCode || r.approvalCode}
                                   </span>
                                 )}
                               </div>
@@ -1417,7 +1419,7 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {!isPaid && !selectedObligation.paymentOrderCode && (
+                  {!isPaid && !selectedObligation.paymentOrderCode && !selectedObligation.approvalCode && (
                     <Button
                       size="sm"
                       variant="primary"
@@ -1425,32 +1427,26 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                       onClick={async () => {
                         setObActionLoading(true);
                         try {
-                          const res = await fetch(
-                            `/api/finance/tax/obligations/${selectedObligation.id}/create-payment-order`,
-                            { method: 'POST', headers: { 'Content-Type': 'application/json' } }
-                          );
-                          const data = await res.json().catch(() => ({}));
-                          if (!res.ok) {
-                            notify('error', 'Không tạo được lệnh chi', data?.error || `HTTP ${res.status}`);
-                            return;
-                          }
-                          const orderCode = data.orderCode || `LC-NSNN-${selectedObligation.id}`;
                           const taxName = getTaxTypeName(selectedObligation.tax_type, selectedObligation.form_code);
-                          await fetch('/api/approval-requests', {
+                          const periodClean = String(selectedObligation.period_key || '').replace(/[^A-Za-z0-9]/g, '');
+                          const approvalCode = `TD-NSNN-${selectedObligation.sub_item_code}-${periodClean}`;
+                          const appRes = await fetch('/api/approval-requests', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                               entityType: 'tax_payment',
-                              entityCode: orderCode,
-                              entityTitle: `Nộp thuế NSNN ${selectedObligation.form_code} (${selectedObligation.period_key})`,
+                              entityId: selectedObligation.id,
+                              entityCode: approvalCode,
+                              entityTitle: `Đề xuất nộp thuế NSNN ${selectedObligation.form_code} (${selectedObligation.period_key})`,
                               department: 'Phòng Tài chính – Kế toán',
                               requestedByName: 'Kế toán thuế',
                               amount: rem,
                               priority: selectedObligation.dueStatus === 'overdue' ? 'urgent' : 'high',
                               reason: `${taxName} — Tiểu mục ${selectedObligation.sub_item_code} — Kỳ ${selectedObligation.period_key} (Hạn nộp: ${fmtDateVN(selectedObligation.due_date)})`,
                               metadata: {
+                                loaiText: 'Đề xuất nộp thuế NSNN',
                                 obligationId: selectedObligation.id,
-                                orderCode,
+                                approvalCode,
                                 formCode: selectedObligation.form_code,
                                 subItemCode: selectedObligation.sub_item_code,
                                 periodKey: selectedObligation.period_key,
@@ -1458,12 +1454,20 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                                 amount: rem,
                               },
                             }),
-                          }).catch(() => {});
+                          });
+                          if (!appRes.ok) {
+                            const errData = await appRes.json().catch(() => ({}));
+                            notify('error', 'Không gửi được hồ sơ trình duyệt', errData?.error || `HTTP ${appRes.status}`);
+                            return;
+                          }
                           window.dispatchEvent(new CustomEvent('decodoor_approval_documents_updated'));
                           window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
-                          window.dispatchEvent(new CustomEvent('decodoor_payment_orders_updated'));
                           window.dispatchEvent(new CustomEvent('seajong_notifications_updated'));
-                          notify('success', 'Đã trình duyệt nộp NSNN', `Đã tạo lệnh chi ${orderCode} trình Ban Giám đốc phê duyệt`);
+                          notify(
+                            'success',
+                            'Đã gửi hồ sơ trình Giám đốc duyệt',
+                            `Hồ sơ ${approvalCode} đang chờ Ban Giám đốc phê duyệt. Sau khi duyệt sẽ tự động sinh Lệnh chi tiền.`
+                          );
                           setSelectedObligation(null);
                           await loadData();
                         } finally {
@@ -1581,6 +1585,15 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   <span className="font-bold text-rose-600">{fmtMoney(rem)}</span>
                 </div>
               </div>
+
+              {selectedObligation.approvalCode && !selectedObligation.paymentOrderCode && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-amber-50/70 border border-amber-100 text-xs">
+                  <span className="text-slate-600">Hồ sơ trình duyệt</span>
+                  <span className="font-bold text-amber-800">
+                    {selectedObligation.approvalCode} (Chờ Giám đốc duyệt)
+                  </span>
+                </div>
+              )}
 
               {selectedObligation.paymentOrderCode && (
                 <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50/60 border border-blue-100 text-xs">

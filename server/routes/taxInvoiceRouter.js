@@ -675,11 +675,20 @@ router.get('/api/finance/tax/obligations', async (req, res) => {
     const todayIso = new Date().toISOString().slice(0, 10);
     const todayMs = new Date(`${todayIso}T00:00:00Z`).getTime();
 
-    // Tra cứu các Lệnh chi nộp NSNN đang gắn với từng kỳ thuế
-    const taxPos = await dbAll(
-      `SELECT id, order_code, ref_id, status, status_label FROM payment_orders WHERE ref_type = 'tax_payment' AND status != 'cancelled' AND status != 'rejected'`
-    ).catch(() => []);
+    // Tra cứu các Lệnh chi nộp NSNN (chỉ có sau khi Giám đốc duyệt) & Hồ sơ đang trình duyệt
+    const [taxPos, taxApprovals] = await Promise.all([
+      dbAll(
+        `SELECT id, order_code, ref_id, status, status_label FROM payment_orders WHERE ref_type = 'tax_payment' AND status != 'cancelled' AND status != 'rejected'`
+      ).catch(() => []),
+      dbAll(
+        `SELECT id, entityId, entityCode, status FROM "ApprovalRequest" WHERE lower(entityType) = 'tax_payment' AND status NOT IN ('rejected', 'cancelled') ORDER BY createdAt DESC`
+      ).catch(() => []),
+    ]);
     const poByRef = new Map(taxPos.map((p) => [p.ref_id, p]));
+    const approvalByRef = new Map();
+    for (const a of taxApprovals) {
+      if (a.entityId && !approvalByRef.has(a.entityId)) approvalByRef.set(a.entityId, a);
+    }
 
     const enriched = rows.map((r) => {
       const remaining = Math.max(0, Math.round(Number(r.payable_amount || 0) - Number(r.paid_amount || 0)));
@@ -692,11 +701,14 @@ router.get('/api/finance/tax/obligations', async (req, res) => {
         else if (daysUntilDue <= 5) dueStatus = 'due_soon';
       }
       const linkedPo = poByRef.get(r.id) || null;
+      const linkedApproval = approvalByRef.get(r.id) || null;
       return {
         ...r,
         isAutoDraft: String(r.id || '').startsWith('AUTO-'),
         daysUntilDue,
         dueStatus,
+        approvalCode: linkedApproval?.entityCode || null,
+        approvalStatus: linkedApproval?.status || null,
         paymentOrderCode: linkedPo?.order_code || null,
         paymentOrderStatus: linkedPo?.status || null,
         paymentOrderStatusLabel: linkedPo?.status_label || null,
