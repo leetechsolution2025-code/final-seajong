@@ -84,6 +84,7 @@ async function runLayer1SyntaxAndImports() {
     'server/routes/logisticsRouter.js',
     'server/routes/salesRouter.js',
     'services/financialReportEngine.js',
+    'services/htkkXmlGenerator.js',
     'services/journalSyncService.js',
     'services/prismaFinanceSyncService.js',
   ];

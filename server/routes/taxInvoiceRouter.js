@@ -6,6 +6,11 @@ import {
   testImapConnection,
   syncInvoiceEmailConfig,
 } from '../invoiceEmailSyncService.js';
+import {
+  buildVat01GtgtXml,
+  buildPit05KkTncnXml,
+  buildCit03TndnXml,
+} from '../../services/htkkXmlGenerator.js';
 
 const router = express.Router();
 
@@ -785,6 +790,196 @@ router.post('/api/finance/tax/obligations/:id/create-payment-order', async (req,
     });
   } catch (err) {
     console.error('Lỗi tạo lệnh chi nộp NSNN:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Xuất file XML chuẩn HTKK / Tổng cục Thuế (01/GTGT, 05/KK-TNCN, 03/TNDN) để nạp cổng Thuế điện tử
+router.get('/api/finance/tax/export-xml', async (req, res) => {
+  try {
+    let taxType = String(req.query.taxType || 'VAT').toUpperCase();
+    let year = parseInt(String(req.query.year || new Date().getFullYear()), 10);
+    let quarter = req.query.quarter ? parseInt(String(req.query.quarter), 10) : null;
+    let month = req.query.month ? parseInt(String(req.query.month), 10) : null;
+    const isAnnual = String(req.query.annual || '') === '1' || String(req.query.periodType || '') === 'year';
+    const obligationId = String(req.query.obligationId || '').trim();
+
+    let ob = null;
+    if (obligationId) {
+      ob = await dbGet(`SELECT * FROM tax_obligations WHERE id = ? LIMIT 1`, [obligationId]);
+      if (ob) {
+        taxType = String(ob.tax_type || taxType).toUpperCase();
+        year = Number(ob.year) || year;
+        if (ob.quarter) quarter = Number(ob.quarter);
+        if (ob.month) month = Number(ob.month);
+      }
+    }
+
+    const company =
+      (await dbGet(`SELECT name, shortName, address, phone, email, taxCode, legalRep FROM "CompanyInfo" LIMIT 1`).catch(() => null)) ||
+      {};
+
+    // Xác định khoảng ngày kỳ kê khai
+    let startIso = `${year}-01-01`;
+    let endIso = `${year}-12-31`;
+    let monthsInPeriod = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    if (!isAnnual) {
+      if (month && month >= 1 && month <= 12) {
+        const mm = String(month).padStart(2, '0');
+        const lastDay = new Date(year, month, 0).getDate();
+        startIso = `${year}-${mm}-01`;
+        endIso = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`;
+        monthsInPeriod = [month];
+      } else {
+        const q = Math.min(4, Math.max(1, quarter || 4));
+        quarter = q;
+        const sm = (q - 1) * 3 + 1;
+        const em = q * 3;
+        const lastDay = new Date(year, em, 0).getDate();
+        startIso = `${year}-${String(sm).padStart(2, '0')}-01`;
+        endIso = `${year}-${String(em).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        monthsInPeriod = [sm, sm + 1, em];
+      }
+    }
+
+    let result;
+    if (taxType === 'VAT') {
+      const allYearInvs = await dbAll(
+        `SELECT invoice_type, issue_date, subtotal, vat_amount, vat_rate, is_vat_deductible FROM invoices WHERE issue_date >= ? AND issue_date <= ?`,
+        [`${year}-01-01`, `${year}-12-31`]
+      );
+      let c22 = 0;
+      for (const prevInv of allYearInvs) {
+        if (prevInv.issue_date < startIso) {
+          if (prevInv.invoice_type === 'output') c22 -= Number(prevInv.vat_amount) || 0;
+          else if (Number(prevInv.is_vat_deductible) === 1) c22 += Number(prevInv.vat_amount) || 0;
+        }
+      }
+      c22 = Math.max(0, Math.round(c22));
+
+      const invs = allYearInvs.filter((i) => i.issue_date >= startIso && i.issue_date <= endIso);
+      let c23 = 0, c24 = 0, c25 = 0, c29 = 0, c30 = 0, c31 = 0, c32 = 0, c33 = 0;
+      for (const inv of invs) {
+        if (inv.invoice_type === 'input') {
+          c23 += Number(inv.subtotal) || 0;
+          c24 += Number(inv.vat_amount) || 0;
+          if (Number(inv.is_vat_deductible) === 1) c25 += Number(inv.vat_amount) || 0;
+        } else {
+          const rate = Number(inv.vat_rate || 0);
+          const sub = Number(inv.subtotal) || 0;
+          const vat = Number(inv.vat_amount) || 0;
+          if (rate === 0) c29 += sub;
+          else if (rate === 5) { c30 += sub; c31 += vat; }
+          else { c32 += sub; c33 += vat; }
+        }
+      }
+      result = buildVat01GtgtXml({
+        company,
+        year,
+        quarter,
+        month,
+        data: { c22, c23, c24, c25, c29, c30, c31, c32, c33 },
+      });
+    } else if (taxType === 'PIT') {
+      const [payrolls, dependents] = await Promise.all([
+        dbAll(`SELECT "employeeId", "thang", "tongThuNhap", "bhxhNv", "bhytNv", "bhtnNv", "thueTncn", "trangThai" FROM "Payroll" WHERE "nam" = ?`, [year]).catch(() => []),
+        dbAll(`SELECT employee_id, employee_name FROM tax_pit_dependents`).catch(() => []),
+      ]);
+      const depMap = new Map();
+      for (const d of dependents) {
+        const k = d.employee_id || String(d.employee_name || '').toLowerCase().trim();
+        depMap.set(k, (depMap.get(k) || 0) + 1);
+      }
+      const empSet = new Set();
+      const taxedEmpSet = new Set();
+      let totalGrossIncome = 0;
+      let taxableIncomeWithheld = 0;
+      let totalPitTax = 0;
+      for (const pr of payrolls) {
+        if (!monthsInPeriod.includes(Number(pr.thang))) continue;
+        const st = String(pr.trangThai || '').toLowerCase();
+        if (!st.includes('chi trả') && !st.includes('paid') && !st.includes('đã trả')) continue;
+        empSet.add(pr.employeeId);
+        const gross = Math.max(0, Number(pr.tongThuNhap) || 0);
+        const ins = Math.max(0, (Number(pr.bhxhNv) || 0) + (Number(pr.bhytNv) || 0) + (Number(pr.bhtnNv) || 0));
+        totalGrossIncome += gross;
+        const recTax = Math.max(0, Math.round(Number(pr.thueTncn) || 0));
+        const pit = recTax > 0 ? recTax : calculatePit2026(gross, ins, depMap.get(pr.employeeId) || 0).pitTax;
+        if (pit > 0) {
+          taxedEmpSet.add(pr.employeeId);
+          taxableIncomeWithheld += gross;
+          totalPitTax += pit;
+        }
+      }
+      if (ob && totalPitTax === 0 && Number(ob.payable_amount || 0) > 0) {
+        totalPitTax = Number(ob.payable_amount);
+        totalGrossIncome = Number(ob.taxable_amount || 0);
+      }
+      result = buildPit05KkTncnXml({
+        company,
+        year,
+        quarter,
+        month,
+        data: {
+          totalEmployees: empSet.size,
+          taxedEmployees: taxedEmpSet.size,
+          totalGrossIncome,
+          taxableIncomeWithheld,
+          totalPitTax,
+        },
+      });
+    } else {
+      // CIT (03/TNDN)
+      const [jeRows, jeLines, invsNonDed, citPaidRows] = await Promise.all([
+        dbAll(`SELECT id, entry_date FROM accounting_journal_entries WHERE entry_date >= ? AND entry_date <= ?`, [`${year}-01-01`, `${year}-12-31`]),
+        dbAll(`SELECT entry_id, account_code, type, amount FROM accounting_journal_lines`),
+        dbAll(`SELECT subtotal FROM invoices WHERE invoice_type = 'input' AND is_cit_deductible = 0 AND issue_date >= ? AND issue_date <= ?`, [startIso, endIso]),
+        dbAll(`SELECT paid_amount FROM tax_obligations WHERE year = ? AND tax_type = 'CIT'`, [year]),
+      ]);
+      const entryDateById = new Map(jeRows.map((e) => [e.id, String(e.entry_date || '')]));
+      let annualRev = 0, pRev = 0, pExp = 0;
+      for (const l of jeLines) {
+        const dt = entryDateById.get(l.entry_id);
+        if (!dt) continue;
+        const ac = String(l.account_code || '');
+        const amt = Number(l.amount) || 0;
+        const d = l.type === 'DEBIT' ? amt : 0;
+        const c = l.type === 'CREDIT' ? amt : 0;
+        if (ac.startsWith('511') || ac.startsWith('515') || ac.startsWith('711')) {
+          annualRev += c - d;
+          if (dt >= startIso && dt <= endIso) pRev += c - d;
+        } else if (ac.startsWith('521')) {
+          annualRev -= d - c;
+          if (dt >= startIso && dt <= endIso) pRev -= d - c;
+        } else if ((ac.startsWith('62') || ac.startsWith('63') || ac.startsWith('64') || ac.startsWith('811')) && dt >= startIso && dt <= endIso) {
+          pExp += d - c;
+        }
+      }
+      const citRate = annualRev <= 3_000_000_000 ? 15 : annualRev <= 50_000_000_000 ? 17 : 20;
+      const nonDeductibleExpense = Math.round(invsNonDed.reduce((s, r) => s + (Number(r.subtotal) || 0), 0));
+      const accountingProfit = Math.round(pRev - pExp);
+      const taxableProfit = Math.max(0, accountingProfit + nonDeductibleExpense);
+      const citPayable = ob && Number(ob.payable_amount || 0) > 0 && !isAnnual
+        ? Number(ob.payable_amount)
+        : Math.round((taxableProfit * citRate) / 100);
+      const paidAmount = isAnnual
+        ? Math.round(citPaidRows.reduce((s, r) => s + (Number(r.paid_amount) || 0), 0))
+        : Math.round(Number(ob?.paid_amount || 0));
+
+      result = buildCit03TndnXml({
+        company,
+        year,
+        quarter,
+        isAnnual,
+        data: { accountingProfit, nonDeductibleExpense, taxableProfit, citRate, citPayable, paidAmount },
+      });
+    }
+
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.fileName}"`);
+    res.send(result.xml);
+  } catch (err) {
+    console.error('Lỗi xuất XML HTKK:', err);
     res.status(500).json({ error: err.message });
   }
 });

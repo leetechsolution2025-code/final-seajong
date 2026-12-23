@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import {
   FileEarmarkText,
+  FileEarmarkCode,
   CalendarCheck,
   People,
   Plus,
@@ -405,6 +406,47 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
     XLSX.writeFile(wb, `To_Khai_Thue_HTKK_Q${quarter}_${year}.xlsx`);
   };
 
+  const handleDownloadHtkkXml = async (params: {
+    taxType: string;
+    year: number;
+    quarter?: number | null;
+    month?: string | number | null;
+    annual?: boolean;
+    obligationId?: string;
+  }) => {
+    try {
+      const qs = new URLSearchParams();
+      qs.set('taxType', params.taxType);
+      qs.set('year', String(params.year));
+      if (params.quarter) qs.set('quarter', String(params.quarter));
+      if (params.month) qs.set('month', String(params.month));
+      if (params.annual) qs.set('annual', '1');
+      if (params.obligationId) qs.set('obligationId', params.obligationId);
+
+      const res = await fetch(`/api/finance/tax/export-xml?${qs.toString()}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        notify('error', 'Không xuất được XML HTKK', err?.error || `HTTP ${res.status}`);
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get('Content-Disposition') || '';
+      const fnMatch = cd.match(/filename="([^"]+)"/i);
+      const fileName = fnMatch?.[1] || `ETAX_${params.taxType}_${params.year}.xml`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notify('success', 'Đã xuất file XML HTKK', `Tải thành công ${fileName} — sẵn sàng nạp vào HTKK / Thuế điện tử`);
+    } catch (err: any) {
+      notify('error', 'Lỗi xuất file XML', err?.message || 'Không thể tải file XML');
+    }
+  };
+
   const handleExportAnnualSettlementExcel = () => {
     if (!annualSettlement) return;
     const wb = XLSX.utils.book_new();
@@ -667,6 +709,21 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
           actions={
             step === 1 ? (
               <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<FileEarmarkCode size={13} />}
+                  onClick={() =>
+                    handleDownloadHtkkXml({
+                      taxType: 'VAT',
+                      year,
+                      quarter,
+                      month: month || undefined,
+                    })
+                  }
+                >
+                  XML 01/GTGT
+                </Button>
                 <Button variant="outline" size="sm" leftIcon={<Printer size={13} />} onClick={() => setShowTaxPrint(true)}>
                   In tờ khai
                 </Button>
@@ -716,6 +773,23 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   }}
                 >
                   Đăng ký người phụ thuộc
+                </Button>
+              </div>
+            ) : step === 4 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<FileEarmarkCode size={14} />}
+                  onClick={() =>
+                    handleDownloadHtkkXml({
+                      taxType: 'CIT',
+                      year,
+                      annual: true,
+                    })
+                  }
+                >
+                  Xuất XML 03/TNDN
                 </Button>
               </div>
             ) : undefined
@@ -1396,7 +1470,23 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
             const isPaid = selectedObligation.status === 'paid' || rem === 0;
             return (
               <div className="flex items-center justify-between gap-2 w-full">
-                <div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={<FileEarmarkCode size={13} />}
+                    onClick={() =>
+                      handleDownloadHtkkXml({
+                        taxType: selectedObligation.tax_type,
+                        year: selectedObligation.year || year,
+                        quarter: selectedObligation.quarter,
+                        month: selectedObligation.month,
+                        obligationId: selectedObligation.id,
+                      })
+                    }
+                  >
+                    Xuất XML
+                  </Button>
                   {!selectedObligation.isAutoDraft && (
                     <Button
                       size="sm"
