@@ -113,6 +113,8 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
   const [pitBasis, setPitBasis] = useState<'paid' | 'accrued'>('paid');
   const [citRateOverride, setCitRateOverride] = useState<string>('AUTO');
   const [search, setSearch] = useState('');
+  const [obQuarterFilter, setObQuarterFilter] = useState<string>('ALL');
+  const [obTaxTypeFilter, setObTaxTypeFilter] = useState<string>('ALL');
   const [obPage, setObPage] = useState(1);
   const [obPageSize, setObPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
@@ -434,13 +436,21 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
   };
 
   const qLower = search.trim().toLowerCase();
-  const filteredObligations = obligations.filter(
-    (o) =>
+  const filteredObligations = obligations.filter((o) => {
+    const matchSearch =
       !qLower ||
       String(o.form_code || '').toLowerCase().includes(qLower) ||
       String(o.period_key || '').toLowerCase().includes(qLower) ||
-      String(o.sub_item_code || '').toLowerCase().includes(qLower)
-  );
+      String(o.sub_item_code || '').toLowerCase().includes(qLower);
+    const matchQuarter =
+      obQuarterFilter === 'ALL' ||
+      String(o.quarter || '') === obQuarterFilter ||
+      String(o.period_key || '').toUpperCase().startsWith(`Q${obQuarterFilter}/`);
+    const matchTaxType =
+      obTaxTypeFilter === 'ALL' ||
+      String(o.tax_type || '').toUpperCase() === obTaxTypeFilter;
+    return matchSearch && matchQuarter && matchTaxType;
+  });
   const obSafePage = Math.min(obPage, Math.max(1, Math.ceil(filteredObligations.length / obPageSize)));
   const paginatedObligations = filteredObligations.slice(
     (obSafePage - 1) * obPageSize,
@@ -585,7 +595,43 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                     ],
                   },
                 ]
-              : step === 3
+              : step === 2
+                ? [
+                    {
+                      id: 'ob-quarter',
+                      label: 'Quý',
+                      value: obQuarterFilter,
+                      minWidth: '135px',
+                      onChange: (v: string) => {
+                        setObQuarterFilter(v);
+                        setObPage(1);
+                      },
+                      options: [
+                        { value: 'ALL', label: 'Tất cả các quý' },
+                        { value: '4', label: `Quý 4/${year}` },
+                        { value: '3', label: `Quý 3/${year}` },
+                        { value: '2', label: `Quý 2/${year}` },
+                        { value: '1', label: `Quý 1/${year}` },
+                      ],
+                    },
+                    {
+                      id: 'ob-tax-type',
+                      label: 'Loại kê khai',
+                      value: obTaxTypeFilter,
+                      minWidth: '175px',
+                      onChange: (v: string) => {
+                        setObTaxTypeFilter(v);
+                        setObPage(1);
+                      },
+                      options: [
+                        { value: 'ALL', label: 'Tất cả loại thuế' },
+                        { value: 'VAT', label: '01/GTGT (TM 1701)' },
+                        { value: 'CIT', label: '03/TNDN (TM 1052)' },
+                        { value: 'PIT', label: '05/KK-TNCN (TM 1001)' },
+                      ],
+                    },
+                  ]
+                : step === 3
                 ? [
                     {
                       id: 'pit-month',
