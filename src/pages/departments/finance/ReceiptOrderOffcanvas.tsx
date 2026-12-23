@@ -1,18 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   CheckCircle,
-  CashCoin,
-  CreditCard,
-  CalendarDate,
-  Person,
-  FileEarmarkText,
-  Bank,
-  Check2All,
 } from 'react-bootstrap-icons';
 import { Offcanvas } from '../../../components/common/Offcanvas';
 import { Button } from '../../../components/common/Button';
 import { NumberInput } from '../../../components/common/NumberInput';
 import { Input } from '../../../components/common/Input';
+import { Select } from '../../../components/common/Select';
+import { useToast } from '../../../components/ui/Toast';
+import { useAuth } from '../../../context/AuthContext';
 import { notifyFinanceUpdated } from '../../../services/financeSyncService';
 import { numberToVietnameseWords } from './PaymentOrderOffcanvas';
 
@@ -31,11 +27,14 @@ interface CashAssetOption {
   bankName?: string;
   accountNumber?: string;
   branch?: string;
+  balance?: number;
   currency?: string;
 }
 
 const formatCashAssetLabel = (acc: CashAssetOption) =>
-  [acc.bankName, acc.accountNumber, acc.branch].filter(Boolean).join(' - ') || acc.name || acc.accountNumber || '';
+  acc.type === 'cash'
+    ? acc.name || acc.accountNumber || 'Quỹ tiền mặt'
+    : [acc.bankName, acc.accountNumber, acc.branch].filter(Boolean).join(' - ') || acc.name || acc.accountNumber || '';
 
 export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
   isOpen,
@@ -44,13 +43,26 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
   onShowToast,
   onSuccess,
 }) => {
+  const { user: authUser } = useAuth();
+  const currentUserName =
+    String((authUser as any)?.fullName || (authUser as any)?.name || (authUser as any)?.displayName || '').trim() ||
+    '';
+  const toastCtx = useToast();
+  const showToast = (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => {
+    if (onShowToast) onShowToast(type, title, message);
+    else toastCtx[type]?.(title, message);
+  };
+
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [payAmount, setPayAmount] = useState<number>(0);
   const [paymentDate, setPaymentDate] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'transfer' | 'cash'>('transfer');
   const [bankAccounts, setBankAccounts] = useState<CashAssetOption[]>([]);
+  const [cashFunds, setCashFunds] = useState<CashAssetOption[]>([]);
   const [bankAccountId, setBankAccountId] = useState<string>('');
   const [bankAccount, setBankAccount] = useState<string>('');
+  const [cashFundId, setCashFundId] = useState<string>('');
+  const [cashFundLabel, setCashFundLabel] = useState<string>('');
   const [bankRef, setBankRef] = useState<string>('');
   const [payerName, setPayerName] = useState<string>('');
   const [payerAddress, setPayerAddress] = useState<string>('');
@@ -63,17 +75,22 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
         const res = await fetch('/api/finance/cash-assets');
         if (!res.ok || !active) return;
         const rows = await res.json();
-        const banks: CashAssetOption[] = Array.isArray(rows)
-          ? rows.filter((r: CashAssetOption) => r.type === 'bank' || Boolean(r.accountNumber))
-          : [];
+        const list: CashAssetOption[] = Array.isArray(rows) ? rows : [];
+        const banks = list.filter((r) => r.type === 'bank' || (r.type !== 'cash' && r.type !== 'term_deposit' && Boolean(r.accountNumber)));
+        const cashes = list.filter((r) => r.type === 'cash');
         if (!active) return;
         setBankAccounts(banks);
+        setCashFunds(cashes);
         if (banks.length > 0) {
           setBankAccountId((prev) => (prev && banks.some((b) => b.id === prev) ? prev : banks[0].id));
           setBankAccount((prev) => prev || formatCashAssetLabel(banks[0]));
         }
+        if (cashes.length > 0) {
+          setCashFundId((prev) => (prev && cashes.some((c) => c.id === prev) ? prev : cashes[0].id));
+          setCashFundLabel((prev) => prev || formatCashAssetLabel(cashes[0]));
+        }
       } catch (err) {
-        console.error('Lỗi tải tài khoản ngân hàng:', err);
+        console.error('Lỗi tải tài khoản ngân hàng/quỹ tiền mặt:', err);
       }
     };
     if (isOpen) loadCashAssets();
@@ -110,6 +127,13 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
       setBankAccountId('');
       setBankAccount('');
     }
+    if (cashFunds.length > 0) {
+      setCashFundId(cashFunds[0].id);
+      setCashFundLabel(formatCashAssetLabel(cashFunds[0]));
+    } else {
+      setCashFundId('');
+      setCashFundLabel('');
+    }
     setIsSubmitting(false);
   }, [isOpen, data]);
 
@@ -126,7 +150,7 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
 
   const handleSubmit = async () => {
     if (payAmount <= 0) {
-      onShowToast?.('warning', 'Số tiền không hợp lệ', 'Vui lòng nhập số tiền thực thu lớn hơn 0 đ');
+      showToast('warning', 'Số tiền không hợp lệ', 'Vui lòng nhập số tiền thực thu lớn hơn 0 đ');
       return;
     }
 
@@ -134,12 +158,14 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
     const targetId = typeof rawId === 'string' && rawId.startsWith('rec-') ? rawId.replace('rec-', '') : rawId;
 
     if (!targetId) {
-      onShowToast?.('error', 'Lỗi dữ liệu', 'Không xác định được mã công nợ cần thu');
+      showToast('error', 'Lỗi dữ liệu', 'Không xác định được mã công nợ cần thu');
       return;
     }
 
     setIsSubmitting(true);
     const isBank = paymentMethod === 'transfer';
+    const selectedAssetId = isBank ? bankAccountId : cashFundId;
+    const selectedAssetLabel = isBank ? bankAccount : cashFundLabel;
     const formattedDate = paymentDate ? paymentDate.split('-').reverse().join('/') : new Date().toLocaleDateString('vi-VN');
     const receiptCode = `PT-${Date.now().toString().slice(-6)}`;
 
@@ -155,33 +181,35 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
           paymentNote: paymentNote.trim(),
           debitAccount: isBank ? '1121' : '1111',
           creditAccount: '131',
-          bankAccountId: isBank ? bankAccountId : '',
-          bankAccount: isBank ? bankAccount : '',
+          bankAccountId: selectedAssetId || '',
+          cashAssetId: selectedAssetId || '',
+          bankAccount: selectedAssetLabel || '',
           bankRef: isBank ? bankRef : '',
           payerName: payerName.trim(),
           payerAddress: payerAddress.trim(),
+          accountant: currentUserName || undefined,
         }),
       });
 
       if (res.ok) {
-        onShowToast?.(
+        showToast(
           'success',
           'Xác nhận thu nợ thành công',
-          `Đã ghi nhận thu ${payAmount.toLocaleString('vi-VN')} đ từ ${customerName}, lập Phiếu thu ${receiptCode} và tự động cập nhật sổ quỹ.`
+          `Đã ghi nhận thu ${payAmount.toLocaleString('vi-VN')} đ từ ${customerName}, lập Phiếu thu ${receiptCode} và tự động cập nhật số dư tài khoản/quỹ.`
         );
         notifyFinanceUpdated('receivable', 'update');
         onSuccess?.();
         onClose();
       } else {
         const errJson = await res.json().catch(() => ({}));
-        onShowToast?.(
+        showToast(
           'error',
           'Không thể thu nợ',
           errJson.error || 'Có lỗi xảy ra trong quá trình ghi nhận thanh toán, vui lòng thử lại.'
         );
       }
     } catch (err: any) {
-      onShowToast?.('error', 'Lỗi kết nối', err?.message || 'Không thể kết nối đến máy chủ');
+      showToast('error', 'Lỗi kết nối', err?.message || 'Không thể kết nối đến máy chủ');
     } finally {
       setIsSubmitting(false);
     }
@@ -191,7 +219,7 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
     <Offcanvas
       isOpen={isOpen}
       onClose={onClose}
-      title={`XÁC NHẬN THU NỢ: ${code}`}
+      title={`Xác nhận thu nợ: ${code}`}
       width="400px"
       position="right"
       footer={
@@ -344,7 +372,6 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.71875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                <CalendarDate size={12} style={{ display: 'inline', marginRight: '4px' }} />
                 Ngày thu tiền
               </label>
               <Input
@@ -354,72 +381,72 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.71875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                <CashCoin size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                Hình thức
-              </label>
-              <select
+              <Select
+                label="Hình thức"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as 'transfer' | 'cash')}
-                style={{
-                  width: '100%',
-                  height: '34px',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-subtle)',
-                  backgroundColor: 'var(--bg-surface-1)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.75rem',
-                }}
-              >
-                <option value="transfer">Chuyển khoản NH</option>
-                <option value="cash">Tiền mặt</option>
-              </select>
+                options={[
+                  { value: 'transfer', label: 'Chuyển khoản NH' },
+                  { value: 'cash', label: 'Tiền mặt' },
+                ]}
+              />
             </div>
           </div>
 
-          {/* Tài khoản ngân hàng nếu chọn chuyển khoản */}
-          {paymentMethod === 'transfer' && (
-            <div>
-              <label style={{ display: 'block', fontSize: '0.71875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                <Bank size={12} style={{ display: 'inline', marginRight: '4px' }} />
-                Tài khoản ngân hàng nhận tiền
-              </label>
-              <select
+          {/* Tài khoản ngân hàng hoặc Quỹ tiền mặt nhận tiền */}
+          {paymentMethod === 'transfer' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <Select
+                label="Tài khoản ngân hàng nhận tiền"
                 value={bankAccountId}
                 onChange={(e) => {
                   const selected = bankAccounts.find((b) => b.id === e.target.value);
                   setBankAccountId(e.target.value);
                   setBankAccount(selected ? formatCashAssetLabel(selected) : '');
                 }}
-                style={{
-                  width: '100%',
-                  height: '34px',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  border: '1px solid var(--border-subtle)',
-                  backgroundColor: 'var(--bg-surface-1)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.75rem',
-                  marginBottom: '8px',
-                }}
-              >
-                {bankAccounts.length > 0 ? (
-                  bankAccounts.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {formatCashAssetLabel(b)} ({b.currency || 'VND'})
-                    </option>
-                  ))
-                ) : (
-                  <option value="">-- Chưa có tài khoản ngân hàng trong Danh mục Tài sản --</option>
-                )}
-              </select>
+                options={
+                  bankAccounts.length > 0
+                    ? bankAccounts.map((b) => ({
+                        value: b.id,
+                        label: formatCashAssetLabel(b),
+                        rightLabel: (
+                          <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.71875rem', color: '#059669' }}>
+                            {Number(b.balance || 0).toLocaleString('vi-VN')} đ
+                          </span>
+                        ),
+                      }))
+                    : [{ value: '', label: '-- Chưa có tài khoản ngân hàng --', disabled: true }]
+                }
+              />
               <Input
                 placeholder="Mã giao dịch / Số tham chiếu ngân hàng"
                 value={bankRef}
                 onChange={(e) => setBankRef(e.target.value)}
               />
             </div>
+          ) : (
+            <Select
+              label="Quỹ tiền mặt nhận tiền"
+              value={cashFundId}
+              onChange={(e) => {
+                const selected = cashFunds.find((c) => c.id === e.target.value);
+                setCashFundId(e.target.value);
+                setCashFundLabel(selected ? formatCashAssetLabel(selected) : '');
+              }}
+              options={
+                cashFunds.length > 0
+                  ? cashFunds.map((c) => ({
+                      value: c.id,
+                      label: formatCashAssetLabel(c),
+                      rightLabel: (
+                        <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.71875rem', color: '#059669' }}>
+                          {Number(c.balance || 0).toLocaleString('vi-VN')} đ
+                        </span>
+                      ),
+                    }))
+                  : [{ value: '', label: '-- Chưa có quỹ tiền mặt --', disabled: true }]
+              }
+            />
           )}
 
           {/* Hạch toán Nợ / Có ngắn gọn */}
@@ -438,15 +465,14 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
             <span>
               Định khoản: <strong>Nợ {paymentMethod === 'transfer' ? '1121' : '1111'}</strong> / <strong>Có 131</strong>
             </span>
-            <span style={{ color: '#059669', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <Check2All size={13} /> Tự động ghi Sổ quỹ
+            <span style={{ color: '#059669', fontWeight: 600 }}>
+              Tự động ghi Sổ quỹ
             </span>
           </div>
 
           {/* Người nộp tiền */}
           <div>
             <label style={{ display: 'block', fontSize: '0.71875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-              <Person size={12} style={{ display: 'inline', marginRight: '4px' }} />
               Người nộp tiền
             </label>
             <Input
@@ -459,7 +485,6 @@ export const ReceiptOrderOffcanvas: React.FC<ReceiptOrderOffcanvasProps> = ({
           {/* Diễn giải / Lý do thu */}
           <div>
             <label style={{ display: 'block', fontSize: '0.71875rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-              <FileEarmarkText size={12} style={{ display: 'inline', marginRight: '4px' }} />
               Nội dung / Diễn giải thu tiền
             </label>
             <Input

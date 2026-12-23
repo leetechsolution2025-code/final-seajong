@@ -143,6 +143,12 @@ if (!globalThis.__seajongShutdownHookRegistered) {
   };
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('⚠️ [UnhandledRejection] Không để sập tiến trình:', reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('🔥 [UncaughtException] Lỗi nghiêm trọng được chặn:', err);
+  });
 }
 
 const prisma = new Proxy({}, {
@@ -16661,11 +16667,18 @@ app.get('/api/approval-requests', async (req, res) => {
       }),
       prisma.personalRequest.findMany({
         where: {
-          OR: [
-            { type: { in: ['advance', 'salary-advance', 'advance_payment', 'refund', 'expense', 'business_trip'] } },
-            { reason: { contains: 'tạm ứng' } },
-            { details: { contains: 'advanceAmount' } },
-          ],
+          type: {
+            in: [
+              'advance',
+              'salary-advance',
+              'salary_advance',
+              'advance_payment',
+              'refund',
+              'advance-refund',
+              'advance_refund',
+              'expense',
+            ],
+          },
         },
         include: { employee: true },
         orderBy: { createdAt: 'desc' },
@@ -16952,25 +16965,56 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
     const poCode = po.code || approvalReq.entityCode || po.id;
     const supplierName = po.supplier?.name || 'Nhà cung cấp';
 
-    // 1. Chuyển trạng thái đơn mua hàng sang Đã duyệt (approved)
+    let meta = {};
+    try {
+      meta = typeof approvalReq.metadata === 'string' ? JSON.parse(approvalReq.metadata) : approvalReq.metadata || {};
+    } catch { /* ignore */ }
+
+    // 1. Đồng bộ VAT & Tổng tiền từ hồ sơ trình duyệt (nếu PO chưa lưu VAT hoặc tổng tiền chưa cộng VAT)
+    const metaVatPct = Math.min(100, Math.max(0, Number(meta?.thueVAT ?? meta?.vat ?? 0) || 0));
+    const resolvedVatPct = Number(po.vat) > 0 ? Number(po.vat) : metaVatPct;
+    const metaTongCong = Math.trunc(Number(meta?.tongCong || meta?.totalAmount || approvalReq.amount || 0));
+    let resolvedPoTotal = Math.trunc(Number(po.tongTien) || 0);
+    if (resolvedVatPct > 0 && Number(po.vat || 0) === 0) {
+      resolvedPoTotal = metaTongCong > 0
+        ? metaTongCong
+        : Math.round(resolvedPoTotal * (1 + resolvedVatPct / 100));
+    } else if (metaTongCong > resolvedPoTotal && resolvedVatPct > 0) {
+      resolvedPoTotal = metaTongCong;
+    }
+
+    const poPatchData = {};
     if (po.trangThai === 'draft' || po.trangThai === 'pending_approval') {
+      poPatchData.trangThai = 'approved';
+    }
+    if (resolvedVatPct !== Number(po.vat || 0)) {
+      poPatchData.vat = resolvedVatPct;
+    }
+    if (resolvedPoTotal > 0 && resolvedPoTotal !== Math.trunc(Number(po.tongTien) || 0)) {
+      poPatchData.tongTien = resolvedPoTotal;
+    }
+
+    if (Object.keys(poPatchData).length > 0) {
       await prisma.purchaseOrder.update({
         where: { id: po.id },
-        data: { trangThai: 'approved' },
+        data: poPatchData,
       }).catch(() => null);
+    }
+
+    if (poPatchData.trangThai === 'approved') {
       await prisma.purchaseOrderActivity.create({
         data: {
           purchaseOrderId: po.id,
           loai: 'system',
           ngay: new Date(),
           nguoiThucHien: approverLabel,
-          ketQua: `Ban Giám đốc (${approverLabel}) đã phê duyệt đơn mua hàng ${poCode}. Sẵn sàng Đặt hàng.`,
+          ketQua: `Ban Giám đốc (${approverLabel}) đã phê duyệt đơn mua hàng ${poCode}${resolvedVatPct > 0 ? ` (VAT ${resolvedVatPct}%, tổng ${resolvedPoTotal.toLocaleString('vi-VN')} đ)` : ''}. Sẵn sàng Đặt hàng.`,
         },
       }).catch(() => null);
     }
 
-    // 2. Cập nhật / ghi nhận công nợ phải trả Nhà cung cấp (không làm tròn 1.000đ)
-    const amt = Math.trunc(Number(po.tongTien) || 0);
+    // 2. Cập nhật / ghi nhận công nợ phải trả Nhà cung cấp (đã bao gồm VAT nếu có)
+    const amt = Math.trunc(resolvedPoTotal || Number(po.tongTien) || 0);
     const paid = Math.trunc(Number(po.daThanhToan) || 0);
     if (po.supplierId && amt > 0) {
       const existingDebt = await prisma.debt.findFirst({
@@ -16985,6 +17029,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
             amount: amt,
             status: (Number(existingDebt.paidAmount) || 0) >= amt ? 'PAID' : 'UNPAID',
             dueDate: po.ngayNhan || po.ngayDat || existingDebt.dueDate,
+            description: `Công nợ từ đơn mua hàng ${poCode}${resolvedVatPct > 0 ? ` (gồm VAT ${resolvedVatPct}%)` : ''}`,
             updatedAt: new Date(),
           },
         });
@@ -16998,7 +17043,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
             paidAmount: paid,
             dueDate: po.ngayNhan || po.ngayDat || new Date(),
             status: paid >= amt ? 'PAID' : 'UNPAID',
-            description: `Công nợ từ đơn mua hàng ${poCode}`,
+            description: `Công nợ từ đơn mua hàng ${poCode}${resolvedVatPct > 0 ? ` (gồm VAT ${resolvedVatPct}%)` : ''}`,
             referenceId: poCode,
           },
         });
@@ -17043,10 +17088,6 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
     }
 
     // 4. Tạo Lệnh chi tiền cho bộ phận Kế toán (đặt cọc nếu có datCocPct > 0, hoặc toàn bộ đơn nếu 0%)
-    let meta = {};
-    try {
-      meta = typeof approvalReq.metadata === 'string' ? JSON.parse(approvalReq.metadata) : approvalReq.metadata || {};
-    } catch { /* ignore */ }
     const datCocPct = Number(meta?.datCocPct || 0);
     const payAmt = datCocPct > 0
       ? Math.trunc(Number(meta?.tienDatCoc || 0) || (amt * datCocPct) / 100)
@@ -17055,74 +17096,71 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
     let createdOrderCode = null;
     let createdOrderId = null;
     if (payAmt > 0) {
-      const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-      const sqliteConn = new sqlite3.Database(dbPath);
-      const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteConn.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
-      const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteConn.run(sql, params, (e) => (e ? reject(e) : resolve())));
-      try {
-        const refType = datCocPct > 0 ? 'purchase_order_deposit' : 'purchase_order_payment';
-        const existingPo = await dbGet(
-          `SELECT id, order_code, status FROM payment_orders WHERE ref_type IN ('purchase_order_deposit', 'purchase_order_payment') AND ref_code = ?`,
-          [poCode]
-        );
-        const now = new Date();
-        const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-        const paymentMethod = meta?.hinhThucTT === 'Tiền mặt' ? 'cash' : 'bank_transfer';
-        const titleText = datCocPct > 0
-          ? `Chi tiền đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - ${supplierName}`
-          : `Chi tiền thanh toán đơn mua hàng ${poCode} - ${supplierName}`;
-        const purposeText = datCocPct > 0
-          ? `Đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - NCC ${supplierName}`
-          : `Thanh toán đơn mua hàng ${poCode} - NCC ${supplierName}`;
+      const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteDb.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
+      const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteDb.run(sql, params, (e) => (e ? reject(e) : resolve())));
+      const refType = datCocPct > 0 ? 'purchase_order_deposit' : 'purchase_order_payment';
+      const existingPo = await dbGet(
+        `SELECT id, order_code, status FROM payment_orders WHERE ref_type IN ('purchase_order_deposit', 'purchase_order_payment') AND ref_code = ?`,
+        [poCode]
+      );
+      const now = new Date();
+      const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+      // Điều 26 NĐ 181/2025/NĐ-CP: giao dịch từ 5.000.000 đ trở lên bắt buộc thanh toán không dùng tiền mặt
+      const paymentMethod = payAmt >= 5000000
+        ? 'bank_transfer'
+        : (meta?.hinhThucTT === 'Tiền mặt' ? 'cash' : 'bank_transfer');
+      const titleText = datCocPct > 0
+        ? `Chi tiền đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - ${supplierName}`
+        : `Chi tiền thanh toán đơn mua hàng ${poCode} - ${supplierName}`;
+      const purposeText = datCocPct > 0
+        ? `Đặt cọc ${datCocPct}% đơn mua hàng ${poCode} - NCC ${supplierName}`
+        : `Thanh toán đơn mua hàng ${poCode} - NCC ${supplierName}`;
 
-        if (existingPo) {
-          if (existingPo.status === 'pending') {
-            await dbRun(
-              `UPDATE payment_orders SET amount = ?, title = ?, purpose = ?, approved_by = ?, approved_date = ?, approval_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-              [payAmt, titleText, purposeText, approverLabel, todayVN, note || 'Giám đốc đã duyệt đơn mua hàng', existingPo.id]
-            );
-          }
-        } else {
-          const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-          const rand3 = String(Math.floor(100 + Math.random() * 900));
-          createdOrderId = `PO-LC-${approvalReq.id || Date.now()}`;
-          createdOrderCode = `LC-${datePrefix}-${rand3}`;
+      if (existingPo) {
+        if (existingPo.status === 'pending') {
           await dbRun(
-            `INSERT INTO payment_orders (
-              id, order_code, ref_type, ref_id, ref_code, title,
-              beneficiary_name, beneficiary_code, department,
-              amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
-              purpose, due_date, approved_by, approved_date, approval_note,
-              status, status_label, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-            [
-              createdOrderId,
-              createdOrderCode,
-              refType,
-              po.id,
-              poCode,
-              titleText,
-              supplierName,
-              'NCC',
-              approvalReq.department || 'Phòng Mua hàng & Cung ứng',
-              payAmt,
-              '',
-              paymentMethod,
-              '',
-              '',
-              '',
-              purposeText,
-              todayVN,
-              approverLabel,
-              todayVN,
-              note || 'Giám đốc đã duyệt đơn mua hàng',
-              'pending',
-              'Chờ chi tiền',
-            ]
+            `UPDATE payment_orders SET amount = ?, payment_method = ?, title = ?, purpose = ?, approved_by = ?, approved_date = ?, approval_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+            [payAmt, paymentMethod, titleText, purposeText, approverLabel, todayVN, note || 'Giám đốc đã duyệt đơn mua hàng', existingPo.id]
           );
         }
-      } finally {
-        sqliteConn.close();
+      } else {
+        const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+        const rand3 = String(Math.floor(100 + Math.random() * 900));
+        createdOrderId = `PO-LC-${approvalReq.id || Date.now()}`;
+        createdOrderCode = `LC-${datePrefix}-${rand3}`;
+        await dbRun(
+          `INSERT INTO payment_orders (
+            id, order_code, ref_type, ref_id, ref_code, title,
+            beneficiary_name, beneficiary_code, department,
+            amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+            purpose, due_date, approved_by, approved_date, approval_note,
+            status, status_label, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [
+            createdOrderId,
+            createdOrderCode,
+            refType,
+            po.id,
+            poCode,
+            titleText,
+            supplierName,
+            'NCC',
+            approvalReq.department || 'Phòng Mua hàng & Cung ứng',
+            payAmt,
+            '',
+            paymentMethod,
+            '',
+            '',
+            '',
+            purposeText,
+            todayVN,
+            approverLabel,
+            todayVN,
+            note || 'Giám đốc đã duyệt đơn mua hàng',
+            'pending',
+            'Chờ chi tiền',
+          ]
+        );
       }
     }
 
@@ -17177,65 +17215,61 @@ async function createDepositPaymentOrderOnApprove(approvalReq, approverName, not
     const depositAmount = Math.round(Number(meta?.tienDatCoc || 0) || (totalAmt * datCocPct) / 100);
     if (!(depositAmount > 0)) return;
 
-    const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-    const sqliteConn = new sqlite3.Database(dbPath);
-    const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteConn.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
-    const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteConn.run(sql, params, (e) => (e ? reject(e) : resolve())));
+    const dbGet = (sql, params) => new Promise((resolve, reject) => sqliteDb.get(sql, params, (e, r) => (e ? reject(e) : resolve(r))));
+    const dbRun = (sql, params) => new Promise((resolve, reject) => sqliteDb.run(sql, params, (e) => (e ? reject(e) : resolve())));
 
     let createdOrderCode = null;
     let createdOrderId = null;
-    try {
-      const refCode = approvalReq.entityCode || approvalReq.id;
-      const existing = await dbGet(
-        `SELECT id, order_code FROM payment_orders WHERE ref_type = 'purchase_order_deposit' AND ref_code = ?`,
-        [refCode]
-      );
-      if (!existing) {
-        const now = new Date();
-        const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-        const rand3 = String(Math.floor(100 + Math.random() * 900));
-        createdOrderId = `PO-LC-${approvalReq.id || Date.now()}`;
-        createdOrderCode = `LC-${datePrefix}-${rand3}`;
-        const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-        const supplierName = meta?.supplierName || 'Nhà cung cấp';
-        const paymentMethod = meta?.hinhThucTT === 'Tiền mặt' ? 'cash' : 'bank_transfer';
+    const refCode = approvalReq.entityCode || approvalReq.id;
+    const existing = await dbGet(
+      `SELECT id, order_code FROM payment_orders WHERE ref_type = 'purchase_order_deposit' AND ref_code = ?`,
+      [refCode]
+    );
+    if (!existing) {
+      const now = new Date();
+      const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      const rand3 = String(Math.floor(100 + Math.random() * 900));
+      createdOrderId = `PO-LC-${approvalReq.id || Date.now()}`;
+      createdOrderCode = `LC-${datePrefix}-${rand3}`;
+      const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+      const supplierName = meta?.supplierName || 'Nhà cung cấp';
+      const paymentMethod = depositAmount >= 5000000
+        ? 'bank_transfer'
+        : (meta?.hinhThucTT === 'Tiền mặt' ? 'cash' : 'bank_transfer');
 
-        await dbRun(
-          `INSERT INTO payment_orders (
-            id, order_code, ref_type, ref_id, ref_code, title,
-            beneficiary_name, beneficiary_code, department,
-            amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
-            purpose, due_date, approved_by, approved_date, approval_note,
-            status, status_label, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-          [
-            createdOrderId,
-            createdOrderCode,
-            'purchase_order_deposit',
-            approvalReq.entityId || approvalReq.id,
-            refCode,
-            `Chi tiền đặt cọc ${datCocPct}% đơn mua hàng ${refCode} - ${supplierName}`,
-            supplierName,
-            'NCC',
-            approvalReq.department || 'Phòng Mua hàng & Cung ứng',
-            depositAmount,
-            '',
-            paymentMethod,
-            '',
-            '',
-            '',
-            `Đặt cọc ${datCocPct}% đơn mua hàng ${refCode} - NCC ${supplierName}`,
-            todayVN,
-            approverName || 'Ban Giám đốc',
-            todayVN,
-            note || 'Giám đốc đã duyệt chi tiền đặt cọc đơn mua hàng',
-            'pending',
-            'Chờ chi tiền',
-          ]
-        );
-      }
-    } finally {
-      sqliteConn.close();
+      await dbRun(
+        `INSERT INTO payment_orders (
+          id, order_code, ref_type, ref_id, ref_code, title,
+          beneficiary_name, beneficiary_code, department,
+          amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+          purpose, due_date, approved_by, approved_date, approval_note,
+          status, status_label, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        [
+          createdOrderId,
+          createdOrderCode,
+          'purchase_order_deposit',
+          approvalReq.entityId || approvalReq.id,
+          refCode,
+          `Chi tiền đặt cọc ${datCocPct}% đơn mua hàng ${refCode} - ${supplierName}`,
+          supplierName,
+          'NCC',
+          approvalReq.department || 'Phòng Mua hàng & Cung ứng',
+          depositAmount,
+          '',
+          paymentMethod,
+          '',
+          '',
+          '',
+          `Đặt cọc ${datCocPct}% đơn mua hàng ${refCode} - NCC ${supplierName}`,
+          todayVN,
+          approverName || 'Ban Giám đốc',
+          todayVN,
+          note || 'Giám đốc đã duyệt chi tiền đặt cọc đơn mua hàng',
+          'pending',
+          'Chờ chi tiền',
+        ]
+      );
     }
 
     if (createdOrderCode) {
@@ -18672,9 +18706,13 @@ Kính đề nghị Ban Giám đốc phê duyệt để chuyển sang bộ phận
         },
       });
       if (po) {
+        const discountPct = Math.min(100, Math.max(0, Number(po.discount) || 0));
+        const vatPct = Math.min(100, Math.max(0, Number(po.vat) || 0));
+        const afterDiscount = Math.round(totalAmount * (1 - discountPct / 100));
+        const finalPoTotal = afterDiscount + Math.round((afterDiscount * vatPct) / 100);
         await prisma.purchaseOrder.update({
           where: { id: po.id },
-          data: { tongTien: totalAmount },
+          data: { tongTien: finalPoTotal },
         });
         for (const it of updatedItems) {
           await prisma.purchaseOrderItem.updateMany({
@@ -23959,7 +23997,7 @@ app.get('/api/notifications', async (req, res) => {
       }
       const allLookupKeys = Array.from(new Set([...entityIds, ...extractedCodes]));
 
-      const [approvalRows, poRows, soRows, defectRows, qcRows] = allLookupKeys.length > 0
+      const [approvalRows, poRows, soRows, defectRows, qcRows, personalRequestRows] = allLookupKeys.length > 0
         ? await Promise.all([
             prisma.approvalRequest.findMany({
               where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
@@ -23971,7 +24009,7 @@ app.get('/api/notifications', async (req, res) => {
             }).catch(() => []),
             prisma.saleOrder.findMany({
               where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
-              select: { id: true, code: true, trangThai: true },
+              select: { id: true, code: true, trangThai: true, keToanDuyet: true },
             }).catch(() => []),
             prisma.defectRecord.findMany({
               where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
@@ -23981,8 +24019,12 @@ app.get('/api/notifications', async (req, res) => {
               where: { OR: [{ id: { in: allLookupKeys } }, { code: { in: allLookupKeys } }] },
               select: { id: true, code: true, status: true },
             }).catch(() => []),
+            prisma.personalRequest.findMany({
+              where: { id: { in: allLookupKeys } },
+              select: { id: true, status: true },
+            }).catch(() => []),
           ])
-        : [[], [], [], [], []];
+        : [[], [], [], [], [], []];
 
       const statusByKey = new Map();
       const putStatus = (id, code, isDone) => {
@@ -24004,7 +24046,8 @@ app.get('/api/notifications', async (req, res) => {
       }
       for (const s of soRows) {
         const st = String(s.trangThai || '').toLowerCase().trim();
-        putStatus(s.id, s.code, DONE_STATUSES.has(st));
+        const kt = String(s.keToanDuyet || '').toLowerCase().trim();
+        putStatus(s.id, s.code, DONE_STATUSES.has(kt) || DONE_STATUSES.has(st));
       }
       for (const d of defectRows) {
         putStatus(d.id, d.code, DONE_STATUSES.has(String(d.status || '').toLowerCase().trim()));
@@ -24012,6 +24055,20 @@ app.get('/api/notifications', async (req, res) => {
       for (const q of qcRows) {
         putStatus(q.id, q.code, DONE_STATUSES.has(String(q.status || '').toLowerCase().trim()));
       }
+      for (const pr of personalRequestRows) {
+        putStatus(pr.id, null, DONE_STATUSES.has(String(pr.status || '').toLowerCase().trim()));
+      }
+
+      const ACTIONABLE_ENTITY_TYPES = new Set([
+        'personal_request',
+        'attendance_explanation',
+        'sale_order',
+        'purchase_order',
+        'payment_order',
+        'advance_payment',
+        'approval_document',
+        'approval_request',
+      ]);
 
       for (const it of items) {
         let resolvedStatus = null;
@@ -24034,6 +24091,7 @@ app.get('/api/notifications', async (req, res) => {
         }
         if (!resolvedStatus) {
           const tl = String(it.title || '').toLowerCase();
+          const entTypeLower = String(it.entityType || '').toLowerCase().trim();
           if (
             tl.includes('đã được duyệt') ||
             tl.includes('đã phê duyệt') ||
@@ -24044,6 +24102,9 @@ app.get('/api/notifications', async (req, res) => {
             tl.includes('đã từ chối')
           ) {
             resolvedStatus = 'resolved';
+          } else if (ACTIONABLE_ENTITY_TYPES.has(entTypeLower)) {
+            // Thông báo yêu cầu phê duyệt / xử lý KHÔNG tự chuyển thành Đã xử lý chỉ vì đã đọc
+            resolvedStatus = 'pending';
           } else {
             resolvedStatus = it.isRead ? 'resolved' : 'pending';
           }
@@ -28166,94 +28227,155 @@ app.post('/api/plan-finance/stock-movements/batch', async (req, res) => {
         });
       }
 
-      // 4. Tự động chuyển trạng thái đơn hàng sang Hoàn thành (done) khi Nhập kho xong
+      // 4. Đồng bộ trạng thái Đơn mua hàng (PO) hoặc Đơn bán/Lệnh SX sau khi nhập kho
       try {
-        const textChunks = [lyDo || '', soChungTu || ''];
-        if (taskId) {
-          const linkedTask = await tx.task.findUnique({ where: { id: String(taskId) } }).catch(() => null);
-          if (linkedTask) {
-            textChunks.push(linkedTask.title || '', linkedTask.description || '', linkedTask.actualResult || '');
-          }
-        }
         if (purchaseOrderId) {
-          const linkedPO = await tx.purchaseOrder.findUnique({ where: { id: String(purchaseOrderId) } }).catch(() => null);
+          const linkedPO = await tx.purchaseOrder.findUnique({
+            where: { id: String(purchaseOrderId) },
+            include: { items: true },
+          }).catch(() => null);
+
           if (linkedPO) {
-            textChunks.push(linkedPO.ghiChu || '', linkedPO.code || '');
-            if (linkedPO.purchaseRequestId) {
-              const linkedPR = await tx.purchaseRequest.findUnique({ where: { id: linkedPO.purchaseRequestId } }).catch(() => null);
-              if (linkedPR) {
-                textChunks.push(linkedPR.lyDo || '', linkedPR.ghiChu || '');
+            const qtyByInvId = new Map();
+            const qtyByName = new Map();
+            for (const mov of createdMovements) {
+              const q = Number(mov.soLuong) || 0;
+              if (q <= 0) continue;
+              if (mov.inventoryItemId) {
+                qtyByInvId.set(mov.inventoryItemId, (qtyByInvId.get(mov.inventoryItemId) || 0) + q);
               }
             }
-          }
-        }
-        const combinedText = textChunks.join(' ');
-        const qcMatches = combinedText.match(/QC-[\w-]+/gi) || [];
-        for (const qcCode of qcMatches) {
-          const qc = await tx.qualityInspection.findFirst({ where: { code: qcCode } }).catch(() => null);
-          if (qc) {
-            textChunks.push(qc.notes || '', qc.metadata || '');
-          }
-        }
-        const fullSearchText = textChunks.join(' ');
-        const rawOrderCodes = fullSearchText.match(/(?:DBH|DHBL|DH|LSX)-\d{6,8}-\w+/gi) || [];
-        const candidateCodes = new Set();
-        for (const raw of rawOrderCodes) {
-          const upper = raw.toUpperCase();
-          candidateCodes.add(upper);
-          if (upper.startsWith('LSX-')) {
-            candidateCodes.add(upper.replace(/^LSX-/, 'DBH-'));
-            candidateCodes.add(upper.replace(/^LSX-/, 'DHBL-'));
-            candidateCodes.add(upper.replace(/^LSX-/, 'DH-'));
-          }
-        }
-        if (workOrderId) {
-          candidateCodes.add(String(workOrderId).toUpperCase());
-          await tx.saleOrder.updateMany({
-            where: {
-              OR: [
-                { id: String(workOrderId) },
-                { code: String(workOrderId) }
-              ]
-            },
-            data: {
-              trangThai: 'completed',
-              ngayHoanThanhSanXuat: new Date()
+            for (const line of lines) {
+              const q = parseFloat(line.soLuong) || 0;
+              const nm = String(line.tenHang || '').trim().toLowerCase();
+              if (q > 0 && nm) {
+                qtyByName.set(nm, (qtyByName.get(nm) || 0) + q);
+              }
             }
-          });
-          await tx.productionOrder.updateMany({
-            where: {
-              OR: [
-                { id: String(workOrderId) },
-                { code: String(workOrderId) }
-              ]
-            },
-            data: {
-              trangThai: 'completed',
-              ngayHoanThanhSanXuat: new Date()
+
+            let allReceived = (linkedPO.items || []).length > 0;
+            for (const poIt of (linkedPO.items || [])) {
+              let addQty = 0;
+              if (poIt.inventoryItemId && qtyByInvId.has(poIt.inventoryItemId)) {
+                addQty = qtyByInvId.get(poIt.inventoryItemId);
+                qtyByInvId.delete(poIt.inventoryItemId);
+              } else if (poIt.tenHang && qtyByName.has(poIt.tenHang.trim().toLowerCase())) {
+                addQty = qtyByName.get(poIt.tenHang.trim().toLowerCase());
+                qtyByName.delete(poIt.tenHang.trim().toLowerCase());
+              }
+              const nextReceived = (Number(poIt.soLuongDaNhan) || 0) + addQty;
+              if (addQty > 0) {
+                await tx.purchaseOrderItem.update({
+                  where: { id: poIt.id },
+                  data: { soLuongDaNhan: nextReceived },
+                });
+              }
+              if (nextReceived + 0.0001 < (Number(poIt.soLuong) || 0)) {
+                allReceived = false;
+              }
             }
-          });
-        }
-        if (salesOrderId) {
-          await tx.saleOrder.updateMany({
-            where: { OR: [{ id: String(salesOrderId) }, { code: String(salesOrderId) }] },
-            data: { trangThai: 'completed' },
-          });
-        }
-        if (candidateCodes.size > 0) {
-          await tx.saleOrder.updateMany({
-            where: { code: { in: Array.from(candidateCodes) } },
-            data: { trangThai: 'completed' },
-          });
-          await tx.productionOrder.updateMany({
-            where: { code: { in: Array.from(candidateCodes) } },
-            data: { trangThai: 'completed', ngayHoanThanhSanXuat: new Date() },
-          });
+
+            const nextPoStatus = allReceived ? 'completed' : 'received';
+            if (linkedPO.trangThai !== nextPoStatus && linkedPO.trangThai !== 'completed') {
+              await tx.purchaseOrder.update({
+                where: { id: linkedPO.id },
+                data: {
+                  trangThai: nextPoStatus,
+                  ...(!linkedPO.ngayNhan ? { ngayNhan: new Date() } : {}),
+                },
+              });
+              await tx.purchaseOrderActivity.create({
+                data: {
+                  purchaseOrderId: linkedPO.id,
+                  loai: 'system',
+                  ngay: new Date(),
+                  nguoiThucHien: nguoiThucHien || 'Ban quản lý kho',
+                  ketQua: allReceived
+                    ? `Đã nhập kho đủ hàng theo phiếu ${soChungTu || 'PNH'}. Đơn mua hàng tự động chuyển trạng thái [Hoàn thành].`
+                    : `Đã nhập kho một phần hàng theo phiếu ${soChungTu || 'PNH'}.`,
+                },
+              });
+            }
+          }
+        } else {
+          // Chỉ tự động đóng SaleOrder / ProductionOrder khi đây là phiếu nhập kho thành phẩm (KHÔNG phải nhập mua vật tư từ PO)
+          const textChunks = [lyDo || '', soChungTu || ''];
+          if (taskId) {
+            const linkedTask = await tx.task.findUnique({ where: { id: String(taskId) } }).catch(() => null);
+            if (linkedTask) {
+              textChunks.push(linkedTask.title || '', linkedTask.description || '', linkedTask.actualResult || '');
+            }
+          }
+          const combinedText = textChunks.join(' ');
+          const qcMatches = combinedText.match(/QC-[\w-]+/gi) || [];
+          for (const qcCode of qcMatches) {
+            const qc = await tx.qualityInspection.findFirst({ where: { code: qcCode } }).catch(() => null);
+            if (qc) {
+              textChunks.push(qc.notes || '', qc.metadata || '');
+            }
+          }
+          const fullSearchText = textChunks.join(' ');
+          const rawOrderCodes = fullSearchText.match(/(?:DBH|DHBL|LSX)-\d{6,8}-\w+/gi) || [];
+          const candidateCodes = new Set();
+          for (const raw of rawOrderCodes) {
+            const upper = raw.toUpperCase();
+            candidateCodes.add(upper);
+            if (upper.startsWith('LSX-')) {
+              candidateCodes.add(upper.replace(/^LSX-/, 'DBH-'));
+              candidateCodes.add(upper.replace(/^LSX-/, 'DHBL-'));
+            }
+          }
+          if (workOrderId) {
+            candidateCodes.add(String(workOrderId).toUpperCase());
+            await tx.saleOrder.updateMany({
+              where: {
+                OR: [
+                  { id: String(workOrderId) },
+                  { code: String(workOrderId) }
+                ]
+              },
+              data: {
+                trangThai: 'completed',
+                ngayHoanThanhSanXuat: new Date()
+              }
+            });
+            await tx.productionOrder.updateMany({
+              where: {
+                OR: [
+                  { id: String(workOrderId) },
+                  { code: String(workOrderId) }
+                ]
+              },
+              data: {
+                trangThai: 'completed',
+                ngayHoanThanhSanXuat: new Date()
+              }
+            });
+          }
+          if (salesOrderId) {
+            await tx.saleOrder.updateMany({
+              where: { OR: [{ id: String(salesOrderId) }, { code: String(salesOrderId) }] },
+              data: { trangThai: 'completed' },
+            });
+          }
+          if (candidateCodes.size > 0) {
+            await tx.saleOrder.updateMany({
+              where: { code: { in: Array.from(candidateCodes) } },
+              data: { trangThai: 'completed' },
+            });
+            await tx.productionOrder.updateMany({
+              where: { code: { in: Array.from(candidateCodes) } },
+              data: { trangThai: 'completed', ngayHoanThanhSanXuat: new Date() },
+            });
+          }
         }
       } catch (soSyncErr) {
         console.warn('[StockMovement Batch] Không thể đồng bộ trạng thái đơn hàng:', soSyncErr.message);
       }
     });
+
+    // Đồng bộ kế toán kho & công nợ sau nhập kho
+    scheduleAccountingSync(sqliteDb);
 
     res.json({ success: true, count: createdMovements.length, soChungTu });
   } catch (err) {
@@ -30254,7 +30376,10 @@ const syncLeaveRequestToAttendance = async (employeeId) => {
       const bonus = Number(existingPayroll.thuong || 0);
       const insDed = Number(existingPayroll.khauTruBH || 0);
       const taxDed = Number(existingPayroll.thueTNCN || 0);
-      const advDed = Number(existingPayroll.tamUng || 0);
+      const advDed =
+        empHr && empHr.advanceDeduction !== undefined
+          ? Number(empHr.advanceDeduction) || 0
+          : Number(existingPayroll.khauTruKhac || 0);
       const proRatedSalary = Math.round((baseSal / stdDays) * recalculatedWorkdays);
       const netSalary = Math.max(
         0,
@@ -30264,8 +30389,9 @@ const syncLeaveRequestToAttendance = async (employeeId) => {
       await prisma.payroll.update({
         where: { id: existingPayroll.id },
         data: {
-          soNgayCong: Number(recalculatedWorkdays.toFixed(2)),
-          thucLinh: netSalary,
+          ngayCong: Number(recalculatedWorkdays.toFixed(2)),
+          khauTruKhac: Math.round(advDed),
+          luongThucNhan: netSalary,
         },
       });
     }
@@ -31020,15 +31146,22 @@ app.post('/api/personal-requests', async (req, res) => {
       include: { employee: true },
     });
 
-    if ((body.type || '') === 'leave') {
+    const createdTypeLower = String(body.type || '').toLowerCase().trim();
+    if (createdTypeLower === 'leave') {
       await syncLeaveRequestToAttendance(employee.id);
     }
 
-    // Tự động đồng bộ sang Quản lý Chi phí, Tạm ứng và Sổ nhật ký kế toán nếu là phiếu tạm ứng
-    try {
-      await syncPersonalRequestAdvanceToFinance(created.id, prisma);
-    } catch (syncAdvErr) {
-      console.warn('⚠️ Lỗi đồng bộ phiếu tạm ứng sau POST:', syncAdvErr.message);
+    // Chỉ đồng bộ sang Quản lý Chi phí, Tạm ứng và Sổ nhật ký kế toán nếu đúng là phiếu tạm ứng / hoàn ứng
+    const isMoneyPersonalReq =
+      ['advance', 'salary-advance', 'salary_advance', 'advance_payment', 'refund', 'advance-refund', 'advance_refund'].includes(createdTypeLower) ||
+      createdTypeLower.includes('tạm ứng') ||
+      createdTypeLower.includes('hoàn ứng');
+    if (isMoneyPersonalReq) {
+      try {
+        await syncPersonalRequestAdvanceToFinance(created.id, prisma);
+      } catch (syncAdvErr) {
+        console.warn('⚠️ Lỗi đồng bộ phiếu tạm ứng sau POST:', syncAdvErr.message);
+      }
     }
 
     // Tự động gửi thông báo thời gian thực cho Bộ phận Kế toán khi nhân viên khởi tạo yêu cầu tạm ứng / hoàn tạm ứng
@@ -31331,11 +31464,17 @@ app.put('/api/personal-requests/:id', async (req, res) => {
       }
     }
 
-    // Tự động cập nhật / đồng bộ sang Quản lý Chi phí, Tạm ứng và Kế toán khi trạng thái thay đổi
-    try {
-      await syncPersonalRequestAdvanceToFinance(updated.id, prisma);
-    } catch (syncAdvErr) {
-      console.warn('⚠️ Lỗi đồng bộ phiếu tạm ứng sau PUT:', syncAdvErr.message);
+    // Chỉ đồng bộ sang Quản lý Chi phí, Tạm ứng và Kế toán nếu đúng là phiếu tạm ứng / hoàn ứng (tách biệt hoàn toàn với đơn xin nghỉ)
+    const isMoneyPutReq =
+      ['advance', 'salary-advance', 'salary_advance', 'advance_payment', 'refund', 'advance-refund', 'advance_refund'].includes(reqType) ||
+      reqType.includes('tạm ứng') ||
+      reqType.includes('hoàn ứng');
+    if (isMoneyPutReq) {
+      try {
+        await syncPersonalRequestAdvanceToFinance(updated.id, prisma);
+      } catch (syncAdvErr) {
+        console.warn('⚠️ Lỗi đồng bộ phiếu tạm ứng sau PUT:', syncAdvErr.message);
+      }
     }
 
     res.json(mapPersonalRequestRow(updated));
@@ -31676,40 +31815,45 @@ app.patch('/api/qa/inspections/:id', async (req, res) => {
         let actualResultPassed = [];
 
         if (linkedPo && Array.isArray(linkedPo.items) && linkedPo.items.length > 0) {
-          actualResultPassed = linkedPo.items.map((poIt) => {
-            const matchedMetaIt = metaItemsList.find(
-              (m) =>
-                (m.id && m.id === poIt.id) ||
-                (m.inventoryItemId && m.inventoryItemId === poIt.inventoryItemId) ||
-                (m.productName && m.productName === poIt.tenHang) ||
-                (m.tenHang && m.tenHang === poIt.tenHang)
-            );
-            const itemPassQty =
-              matchedMetaIt && matchedMetaIt.passQuantity !== undefined && matchedMetaIt.passQuantity !== ''
+          actualResultPassed = linkedPo.items
+            .map((poIt) => {
+              const matchedMetaIt = metaItemsList.find(
+                (m) =>
+                  (m.id && m.id === poIt.id) ||
+                  (m.inventoryItemId && m.inventoryItemId === poIt.inventoryItemId) ||
+                  (m.productName && m.productName === poIt.tenHang) ||
+                  (m.tenHang && m.tenHang === poIt.tenHang)
+              );
+              const hasExplicitPassQty =
+                matchedMetaIt && matchedMetaIt.passQuantity !== undefined && matchedMetaIt.passQuantity !== '';
+              const itemPassQty = hasExplicitPassQty
                 ? Number(matchedMetaIt.passQuantity)
                 : Number(poIt.soLuong) || 1;
-            return {
-              tenHang: poIt.tenHang || poIt.inventoryItem?.tenHang || 'Vật tư',
-              name: poIt.tenHang || poIt.inventoryItem?.tenHang || 'Vật tư',
-              inventoryItemId: poIt.inventoryItemId || poIt.inventoryItem?.id || null,
-              code: poIt.inventoryItem?.code || matchedMetaIt?.model || matchedMetaIt?.productCode || '',
-              soLuong: itemPassQty > 0 ? itemPassQty : (Number(poIt.soLuong) || 1),
-              qty: itemPassQty > 0 ? itemPassQty : (Number(poIt.soLuong) || 1),
-              donVi: poIt.donVi || poIt.inventoryItem?.donVi || 'Cái',
-              donGia: Number(poIt.donGia || poIt.inventoryItem?.giaNhap || 0),
-              bomCode: poIt.dinhMuc?.code || null,
-              purchaseOrderId: linkedPo.id,
-              purchaseOrderCode: linkedPo.code,
-              shippingFee: poShippingFee,
-              type: 'Kho Vật Tư Phụ Kiện (KVP)',
-              warehouseCode: 'KVP',
-              loaiNhapKho: 'Nhập mua hàng',
-              isPassedQc: true,
-              qcCode: inspection.code,
-              defectCode: oldMeta.defectCode,
-              isShortage: false,
-            };
-          });
+              // Nếu dòng hàng có passQuantity = 0 (lỗi 100%) -> tuyệt đối không đẩy vào lệnh nhập kho hàng đạt KVP
+              if (hasExplicitPassQty && itemPassQty <= 0) return null;
+              return {
+                tenHang: poIt.tenHang || poIt.inventoryItem?.tenHang || 'Vật tư',
+                name: poIt.tenHang || poIt.inventoryItem?.tenHang || 'Vật tư',
+                inventoryItemId: poIt.inventoryItemId || poIt.inventoryItem?.id || null,
+                code: poIt.inventoryItem?.code || matchedMetaIt?.model || matchedMetaIt?.productCode || '',
+                soLuong: itemPassQty,
+                qty: itemPassQty,
+                donVi: poIt.donVi || poIt.inventoryItem?.donVi || 'Cái',
+                donGia: Number(poIt.donGia || poIt.inventoryItem?.giaNhap || 0),
+                bomCode: poIt.dinhMuc?.code || null,
+                purchaseOrderId: linkedPo.id,
+                purchaseOrderCode: linkedPo.code,
+                shippingFee: poShippingFee,
+                type: 'Kho Vật Tư Phụ Kiện (KVP)',
+                warehouseCode: 'KVP',
+                loaiNhapKho: 'Nhập mua hàng',
+                isPassedQc: true,
+                qcCode: inspection.code,
+                defectCode: oldMeta.defectCode,
+                isShortage: false,
+              };
+            })
+            .filter(Boolean);
         } else if (metaItemsList.length > 0) {
           actualResultPassed = metaItemsList
             .map((mIt) => {
@@ -32691,6 +32835,65 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
       };
     }
 
+    // 4b. Tự động xuất kho hàng lỗi (KHO-LOI) để khép vòng tồn kho lỗi (idempotent theo soChungTu)
+    try {
+      const defectWh = await prisma.warehouse.findFirst({
+        where: { OR: [{ code: 'KHO-LOI' }, { name: { contains: 'Hàng Lỗi' } }] },
+        select: { id: true },
+      });
+      const exportVoucherCode = `PX-LOI-${ins.code}`;
+      if (defectWh) {
+        const alreadyExported = await prisma.stockMovement.count({
+          where: { soChungTu: exportVoucherCode, type: 'xuat' },
+        });
+        if (alreadyExported === 0) {
+          const rawDefItems = Array.isArray(meta.items) ? meta.items : [];
+          const defItems = rawDefItems.filter((it) => Number(it.failQuantity || it.soLuongLoi || 0) > 0);
+          const poItemsList = po?.items || [];
+          for (const di of defItems) {
+            const qtyOut = Number(di.failQuantity || di.soLuongLoi || 0);
+            if (qtyOut <= 0) continue;
+            const matchedPoIt = poItemsList.find(
+              (pi) => pi.tenHang?.toLowerCase() === String(di.productName || '').toLowerCase()
+            );
+            const invId = matchedPoIt?.inventoryItemId || di.inventoryItemId || null;
+            if (!invId) continue;
+            const stockRow = await prisma.inventoryStock.findUnique({
+              where: { inventoryItemId_warehouseId: { inventoryItemId: invId, warehouseId: defectWh.id } },
+            });
+            if (!stockRow || (Number(stockRow.soLuong) || 0) <= 0) continue;
+            const actualOut = Math.min(qtyOut, Number(stockRow.soLuong));
+            const nextStockQty = Math.max(0, Number(stockRow.soLuong) - actualOut);
+            await prisma.stockMovement.create({
+              data: {
+                inventoryItemId: invId,
+                fromWarehouseId: defectWh.id,
+                type: 'xuat',
+                soLuong: actualOut,
+                soLuongCT: actualOut,
+                soLuongTruoc: Number(stockRow.soLuong),
+                soLuongSau: nextStockQty,
+                soChungTu: exportVoucherCode,
+                lyDo: `Xuất kho hàng lỗi trả/xử lý NCC (${actionLabel}) theo biên bản ${ins.code}`,
+                nguoiThucHien: resolvedBy || 'Phòng Mua hàng',
+                purchaseOrderId: po?.id || null,
+              },
+            });
+            await prisma.inventoryStock.update({
+              where: { id: stockRow.id },
+              data: { soLuong: nextStockQty },
+            });
+            await prisma.inventoryItem.update({
+              where: { id: invId },
+              data: { soLuong: { decrement: actualOut } },
+            }).catch(() => null);
+          }
+        }
+      }
+    } catch (whErr) {
+      console.warn('⚠️ Lỗi tự động xuất kho KHO-LOI khi chốt xử lý hàng lỗi:', whErr.message);
+    }
+
     // Cập nhật resolution vào metadata của QualityInspection
     meta.resolution = {
       status: 'RESOLVED',
@@ -32769,6 +32972,14 @@ app.post('/api/purchase/defective-goods/:id/reopen', async (req, res) => {
         `DELETE FROM "SupplierSupplementaryItem" WHERE "qualityInspectionId" = ?`,
         ins.id
       );
+    }
+
+    if (prevAction === 'DEBT_DEDUCTION') {
+      const refId = `NCC-DED-${ins.code}`;
+      await prisma.debt.deleteMany({ where: { referenceId: refId } });
+      try {
+        scheduleAccountingSync(sqliteDb);
+      } catch (_) {}
     }
 
     if (prevAction === 'REFUND') {
@@ -33124,7 +33335,8 @@ app.delete('/api/plan-finance/purchase-requests/:id', async (req, res) => {
 app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, res) => {
   try {
     const purchaseRequestId = req.params.id;
-    const { assignments } = req.body || {};
+    const { assignments, meta } = req.body || {};
+    const resolvedVatPct = Math.min(100, Math.max(0, Number(meta?.thueVAT ?? meta?.vat ?? 0) || 0));
 
     if (!Array.isArray(assignments) || assignments.length === 0) {
       return res.status(400).json({ error: 'Thiếu dữ liệu phân công' });
@@ -33177,7 +33389,12 @@ app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, re
       const existing = await prisma.purchaseOrder.count({
         where: { code: { startsWith: `DH-${dateStr}` } },
       });
-      const code = `DH-${dateStr}-${String(existing + 1).padStart(4, '0')}`;
+      let seq = existing + 1;
+      let code = `DH-${dateStr}-${String(seq).padStart(4, '0')}`;
+      while (await prisma.purchaseOrder.findUnique({ where: { code }, select: { id: true } })) {
+        seq++;
+        code = `DH-${dateStr}-${String(seq).padStart(4, '0')}`;
+      }
 
       const orderItems = [];
       for (let idx = 0; idx < group.length; idx++) {
@@ -33230,7 +33447,9 @@ app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, re
         });
       }
 
-      const tongTien = orderItems.reduce((s, i) => s + i.thanhTien, 0);
+      const subTotal = orderItems.reduce((s, i) => s + i.thanhTien, 0);
+      const vatAmount = resolvedVatPct > 0 ? Math.round((subTotal * resolvedVatPct) / 100) : 0;
+      const tongTien = subTotal + vatAmount;
       const supplierName = supplier?.name || supplierId;
       const firstNgayGiao = group[0]?.ngayGiao;
       const ngayNhanVal = firstNgayGiao ? new Date(firstNgayGiao) : null;
@@ -33239,23 +33458,26 @@ app.post('/api/plan-finance/purchase-requests/:id/create-orders', async (req, re
         data: {
           code,
           trangThai: 'draft',
+          vat: resolvedVatPct,
           tongTien,
           supplierId: supplierId || null,
           purchaseRequestId: purchaseRequestId.includes(',') ? null : purchaseRequestId,
           items: { create: orderItems },
-          ngayDat: new Date(),
+          ngayDat: meta?.ngayDat ? new Date(meta.ngayDat) : new Date(),
           ngayNhan: ngayNhanVal,
           activities: {
             create: {
               loai: 'create',
               ngay: new Date(),
               nguoiThucHien: 'Hệ thống',
-              ketQua: `Đơn mua hàng ${code} đã được khởi tạo.`,
+              ketQua: `Đơn mua hàng ${code} đã được khởi tạo${resolvedVatPct > 0 ? ` (Thuế GTGT ${resolvedVatPct}%)` : ''}.`,
             },
           },
         },
         include: { items: true },
       });
+
+      await syncGiaNhapFromPoItems(prisma, order.items, tongTien <= 0);
 
       for (let i = 0; i < group.length; i++) {
         const a = group[i];
@@ -33384,6 +33606,8 @@ app.get('/api/plan-finance/purchasing/stats', async (req, res) => {
 
     const ORD_LIST = [
       { value: 'draft', label: 'Đang tạo đơn' },
+      { value: 'pending_approval', label: 'Chờ duyệt' },
+      { value: 'approved', label: 'Đã duyệt' },
       { value: 'ordered', label: 'Đã đặt hàng' },
       { value: 'received', label: 'Đã nhận hàng' },
       { value: 'disputed', label: 'Đang khiếu nại' },
@@ -33465,7 +33689,7 @@ app.get('/api/plan-finance/purchasing', async (req, res) => {
 // 10. POST /api/plan-finance/purchasing
 app.post('/api/plan-finance/purchasing', async (req, res) => {
   try {
-    const { code, supplierId, ngayDat, ngayNhan, trangThai, tongTien, daThanhToan, ghiChu, items, isReplacementPo } = req.body || {};
+    const { code, supplierId, ngayDat, ngayNhan, trangThai, discount, vat, thueVAT, tongTien, daThanhToan, ghiChu, items, isReplacementPo } = req.body || {};
 
     let finalCode = code;
     if (finalCode) {
@@ -33486,12 +33710,16 @@ app.post('/api/plan-finance/purchasing', async (req, res) => {
     }
 
     const resolvedStatus = isReplacementPo ? 'ordered' : (trangThai ?? 'draft');
+    const resolvedDiscount = isReplacementPo ? 0 : Math.min(100, Math.max(0, parseFloat(discount ?? 0) || 0));
+    const resolvedVat = isReplacementPo ? 0 : Math.min(100, Math.max(0, parseFloat(vat ?? thueVAT ?? 0) || 0));
     const resolvedTongTien = isReplacementPo ? 0 : parseFloat(tongTien ?? 0);
 
     const item = await prisma.purchaseOrder.create({
       data: {
         code: finalCode,
         trangThai: resolvedStatus,
+        discount: resolvedDiscount,
+        vat: resolvedVat,
         tongTien: resolvedTongTien,
         daThanhToan: parseFloat(daThanhToan ?? 0),
         ghiChu: ghiChu || null,
@@ -33546,7 +33774,7 @@ app.post('/api/plan-finance/purchasing', async (req, res) => {
           create: {
             loai: 'create',
             ngay: new Date(),
-            nguoiThucHien: 'Lê Công Vụ',
+            nguoiThucHien: req.user?.name || req.user?.email || 'Hệ thống',
             ketQua: isReplacementPo
               ? `Đơn bù hàng lỗi ${finalCode || ''} (0 ₫) đã được khởi tạo và tự động chuyển trạng thái Đã đặt hàng (không cần duyệt).`
               : `Đơn mua hàng ${finalCode || ''} đã được khởi tạo.`,
@@ -33555,6 +33783,8 @@ app.post('/api/plan-finance/purchasing', async (req, res) => {
       },
       include: { items: true },
     });
+
+    await syncGiaNhapFromPoItems(prisma, item.items, Boolean(isReplacementPo));
 
     // Cập nhật tiến độ các mặt hàng gửi bù (Phương án 2) nếu có đính kèm vào đơn PO này
     if (Array.isArray(items) && items.length > 0) {
@@ -33595,21 +33825,18 @@ app.get('/api/plan-finance/purchasing/:id', async (req, res) => {
     });
     if (!po) return res.status(404).json({ error: 'Không tìm thấy PO' });
 
-    // Lấy công nợ ĐVVC thực tế từ debt_payables
+    // Lấy công nợ ĐVVC thực tế từ debt_payables (tái sử dụng kết nối sqliteDb dùng chung)
     if (po.carrier || po.carrierId) {
       const carrName = (po.carrier?.name || '').trim();
       if (carrName) {
         try {
-          const dbPath = path.join(__dirname, 'prisma', 'dev.db');
-          const sqliteConn = new sqlite3.Database(dbPath);
           const liveRow = await new Promise((resolve) => {
-            sqliteConn.get(
+            sqliteDb.get(
               `SELECT remaining_amount FROM debt_payables WHERE partner_type = 'transporter' AND (supplier_name = ? OR supplier_name LIKE ? OR code = ?) LIMIT 1`,
               [carrName, `%${carrName}%`, po.carrier?.code || ''],
               (err, row) => resolve(row)
             );
           });
-          sqliteConn.close();
           if (liveRow && liveRow.remaining_amount !== undefined) {
             po.carrierDebt = Number(liveRow.remaining_amount) || 0;
             if (po.carrier) {
@@ -33740,7 +33967,7 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
             purchaseOrderId: id,
             loai: 'system',
             ngay: new Date(),
-            nguoiThucHien: 'Lê Công Vụ',
+            nguoiThucHien: req.user?.name || req.user?.email || 'Hệ thống',
             ketQua: `Trạng thái đơn hàng thay đổi từ [${oldLabel}] sang [${newLabel}].`,
           },
         });
@@ -33749,46 +33976,66 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
       return updated;
     });
 
-    // Tự động tạo phiếu kiểm tra IQC khi nhận hàng
+    // Tự động tạo phiếu kiểm tra IQC khi nhận hàng (idempotent: không tạo trùng nếu PO đã có IQC)
     if (trangThai === 'received' && oldPo.trangThai !== 'received') {
       try {
         const poCode = po.code ?? id;
-        const supplierName = po.supplier?.name ?? 'Nhà cung cấp';
-        const poItemsMeta = (po.items || []).map((item) => ({
-          id: item.id,
-          productName: item.tenHang,
-          inventoryItemId: item.inventoryItem?.id || null,
-          model: item.inventoryItem?.code || null,
-          quantity: item.soLuong,
-          unit: item.donVi,
-          bomCode: item.dinhMuc?.code || null,
-        }));
-
-        const d = new Date();
-        const ts = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-        const qcCount = await prisma.qualityInspection.count({
-          where: { code: { startsWith: `QC-${ts}-` } },
-        });
-        const qcCode = `QC-${ts}-${String(qcCount + 1).padStart(2, '0')}`;
-
-        await prisma.qualityInspection.create({
-          data: {
-            code: qcCode,
+        const existingIqcs = await prisma.qualityInspection.findMany({
+          where: {
             type: 'IQC',
-            status: 'Chưa thực hiện',
-            productName: `Đơn hàng ${poCode}`,
-            requesterName: 'Lê Công Vụ',
-            requesterDept: 'Phòng Mua hàng',
-            metadata: JSON.stringify({
-              purchaseOrderId: id,
-              purchaseOrderCode: poCode,
-              poNumber: poCode,
-              supplierName,
-              items: poItemsMeta,
-            }),
-            executionTime: new Date(),
+            status: { not: 'Huỷ bỏ' },
+            OR: [
+              { productName: { contains: poCode } },
+              { metadata: { contains: id } },
+              { metadata: { contains: poCode } },
+            ],
           },
+          select: { id: true, code: true },
         });
+
+        if (existingIqcs.length === 0) {
+          const supplierName = po.supplier?.name ?? 'Nhà cung cấp';
+          const poItemsMeta = (po.items || []).map((item) => ({
+            id: item.id,
+            productName: item.tenHang,
+            inventoryItemId: item.inventoryItem?.id || null,
+            model: item.inventoryItem?.code || null,
+            quantity: item.soLuong,
+            unit: item.donVi,
+            bomCode: item.dinhMuc?.code || null,
+          }));
+
+          const d = new Date();
+          const ts = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+          const qcCount = await prisma.qualityInspection.count({
+            where: { code: { startsWith: `QC-${ts}-` } },
+          });
+          let qcSeq = qcCount + 1;
+          let qcCode = `QC-${ts}-${String(qcSeq).padStart(2, '0')}`;
+          while (await prisma.qualityInspection.findUnique({ where: { code: qcCode }, select: { id: true } })) {
+            qcSeq++;
+            qcCode = `QC-${ts}-${String(qcSeq).padStart(2, '0')}`;
+          }
+
+          await prisma.qualityInspection.create({
+            data: {
+              code: qcCode,
+              type: 'IQC',
+              status: 'Chưa thực hiện',
+              productName: `Đơn hàng ${poCode}`,
+              requesterName: req.user?.name || req.user?.email || 'Phòng Mua hàng',
+              requesterDept: 'Phòng Mua hàng',
+              metadata: JSON.stringify({
+                purchaseOrderId: id,
+                purchaseOrderCode: poCode,
+                poNumber: poCode,
+                supplierName,
+                items: poItemsMeta,
+              }),
+              executionTime: new Date(),
+            },
+          });
+        }
       } catch (qcErr) {
         console.error('Failed to auto-create IQC inspection:', qcErr);
       }
@@ -33883,7 +34130,7 @@ app.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
 app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { supplierId, ngayNhan, ghiChu, items } = req.body || {};
+    const { supplierId, ngayNhan, ghiChu, discount, vat, thueVAT, items } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Đơn hàng phải có ít nhất 1 mặt hàng' });
@@ -33898,12 +34145,28 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
     });
     if (!oldPo) return res.status(404).json({ error: 'Không tìm thấy PO' });
 
-    const tongTien = items.reduce((s, i) => s + (Number(i.soLuong) || 0) * (Number(i.donGia) || 0), 0);
+    const lockedStatuses = new Set(['received', 'completed', 'hoàn thành']);
+    const stockMoveCount = await prisma.stockMovement.count({ where: { purchaseOrderId: id } });
+    if (lockedStatuses.has(String(oldPo.trangThai || '').trim().toLowerCase()) || stockMoveCount > 0) {
+      return res.status(400).json({
+        error: 'Không thể chỉnh sửa đơn mua hàng đã nhận hàng hoặc đã nhập kho.',
+      });
+    }
+
+    const subTotal = items.reduce((s, i) => s + (Number(i.soLuong) || 0) * (Number(i.donGia) || 0), 0);
+    const resolvedDiscount = Math.min(100, Math.max(0, Number(discount ?? oldPo.discount ?? 0) || 0));
+    const resolvedVat = Math.min(100, Math.max(0, Number(vat ?? thueVAT ?? oldPo.vat ?? 0) || 0));
+    const afterDiscount = Math.round(subTotal * (1 - resolvedDiscount / 100));
+    const vatAmount = resolvedVat > 0 ? Math.round((afterDiscount * resolvedVat) / 100) : 0;
+    const tongTien = afterDiscount + vatAmount;
+
+    const shouldResetToDraft = oldPo.trangThai === 'pending_approval' || oldPo.trangThai === 'approved';
 
     const updatedPo = await prisma.$transaction(async (tx) => {
-      await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } });
+      const existingById = new Map((oldPo.items || []).map((it) => [it.id, it]));
+      const keptIds = new Set();
 
-      const newItems = await Promise.all(
+      const resolvedItems = await Promise.all(
         items.map(async (item, idx) => {
           let dinhMucId = null;
           let invItem = null;
@@ -33927,6 +34190,7 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
               : soLuong * donGia;
 
           return {
+            id: item.id && existingById.has(item.id) ? item.id : null,
             inventoryItemId: item.inventoryItemId || null,
             tenHang: item.tenHang,
             donVi: item.donVi || null,
@@ -33941,7 +34205,31 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
         })
       );
 
-      const shouldResetToDraft = oldPo.trangThai === 'pending_approval' || oldPo.trangThai === 'approved';
+      for (const rItem of resolvedItems) {
+        if (rItem.id) {
+          keptIds.add(rItem.id);
+          const { id: itemId, ...updateFields } = rItem;
+          await tx.purchaseOrderItem.update({
+            where: { id: itemId },
+            data: updateFields,
+          });
+        } else {
+          const { id: _ignored, ...createFields } = rItem;
+          await tx.purchaseOrderItem.create({
+            data: { purchaseOrderId: id, ...createFields },
+          });
+        }
+      }
+
+      const removedIds = (oldPo.items || []).map((it) => it.id).filter((oldId) => !keptIds.has(oldId));
+      if (removedIds.length > 0) {
+        await tx.purchaseRequestItem.updateMany({
+          where: { purchaseOrderItemId: { in: removedIds } },
+          data: { trangThaiXuLy: 'cho-xu-ly', purchaseOrderItemId: null },
+        });
+        await tx.purchaseOrderItem.deleteMany({ where: { id: { in: removedIds } } });
+      }
+
       if (shouldResetToDraft) {
         await tx.approvalRequest.deleteMany({
           where: {
@@ -33950,6 +34238,15 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
             OR: [{ entityId: id }, ...(oldPo.code ? [{ entityCode: oldPo.code }] : [])],
           },
         }).catch(() => null);
+        // Nếu đơn đã duyệt rồi bị chỉnh sửa quay về nháp -> dọn công nợ chưa thanh toán của PO này
+        if (oldPo.trangThai === 'approved' && oldPo.code) {
+          await tx.debt.deleteMany({
+            where: {
+              referenceId: { in: [oldPo.code, `${oldPo.code}-VC`] },
+              paidAmount: { lte: 0 },
+            },
+          }).catch(() => null);
+        }
       }
 
       const po = await tx.purchaseOrder.update({
@@ -33958,9 +34255,10 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
           supplierId: supplierId || null,
           ngayNhan: ngayNhan ? new Date(ngayNhan) : null,
           ghiChu: ghiChu || null,
+          discount: resolvedDiscount,
+          vat: resolvedVat,
           tongTien,
           ...(shouldResetToDraft ? { trangThai: 'draft' } : {}),
-          items: { create: newItems },
         },
         include: {
           supplier: { select: { id: true, name: true, address: true, phone: true, email: true } },
@@ -33980,13 +34278,27 @@ app.put('/api/plan-finance/purchasing/:id', async (req, res) => {
           purchaseOrderId: id,
           loai: 'update',
           ngay: new Date(),
-          nguoiThucHien: 'Lê Công Vụ',
-          ketQua: `Cập nhật đơn hàng: Tổng tiền: từ ${(oldPo.tongTien || 0).toLocaleString('vi-VN')} ₫ thành ${tongTien.toLocaleString('vi-VN')} ₫`,
+          nguoiThucHien: req.user?.name || req.user?.email || 'Hệ thống',
+          ketQua: `Cập nhật đơn hàng: Tổng tiền: từ ${(oldPo.tongTien || 0).toLocaleString('vi-VN')} ₫ thành ${tongTien.toLocaleString('vi-VN')} ₫${resolvedVat > 0 ? ` (VAT ${resolvedVat}%)` : ''}`,
         },
       });
 
       return po;
     });
+
+    await syncGiaNhapFromPoItems(prisma, updatedPo.items, tongTien <= 0);
+    if (shouldResetToDraft && oldPo.trangThai === 'approved') {
+      if (oldPo.code) {
+        await new Promise((resolve) =>
+          sqliteDb.run(
+            `DELETE FROM payment_orders WHERE (ref_id = ? OR ref_code = ?) AND status != 'completed'`,
+            [id, oldPo.code],
+            () => resolve()
+          )
+        );
+      }
+      scheduleAccountingSync(sqliteDb);
+    }
 
     res.json(updatedPo);
   } catch (error) {
@@ -34002,10 +34314,44 @@ app.delete('/api/plan-finance/purchasing/:id', async (req, res) => {
     const poToDelete = await prisma.purchaseOrder.findUnique({ where: { id } });
     if (!poToDelete) return res.status(404).json({ error: 'Không tìm thấy đơn mua hàng' });
 
-    await snapshotOrderItemsToFinanceBeforeDelete('purchase', poToDelete);
+    const poCode = poToDelete.code || id;
+    const statusLower = String(poToDelete.trangThai || '').trim().toLowerCase();
+
+    // 1. Chặn xóa đơn đã nhận hàng / hoàn thành / đã nhập kho / đã chi tiền thực tế
+    if (statusLower === 'received' || statusLower === 'completed' || statusLower === 'hoàn thành') {
+      return res.status(400).json({
+        error: `Không thể xóa đơn mua hàng ${poCode} vì đơn đã ở trạng thái "${statusLower === 'received' ? 'Đã nhận hàng' : 'Hoàn thành'}".`,
+      });
+    }
+
+    const stockMovementCount = await prisma.stockMovement.count({
+      where: { purchaseOrderId: id },
+    });
+    if (stockMovementCount > 0) {
+      return res.status(400).json({
+        error: `Không thể xóa đơn mua hàng ${poCode} vì đã phát sinh ${stockMovementCount} phiếu nhập kho liên kết.`,
+      });
+    }
+
+    const completedPaymentOrder = await new Promise((resolve) => {
+      sqliteDb.get(
+        `SELECT order_code FROM payment_orders WHERE (ref_id = ? OR ref_code = ?) AND status = 'completed' LIMIT 1`,
+        [id, poCode],
+        (_err, row) => resolve(row || null)
+      );
+    });
+    if (completedPaymentOrder || (Number(poToDelete.daThanhToan) || 0) > 0) {
+      return res.status(400).json({
+        error: `Không thể xóa đơn mua hàng ${poCode} vì đã phát sinh giải ngân thanh toán (${completedPaymentOrder?.order_code || 'đã thanh toán'}).`,
+      });
+    }
+
+    // 2. Hoàn tác hàng gửi bù nếu có đính kèm
     await rollbackSupplementaryItemsForPo(id, poToDelete?.code).catch((e) =>
       console.warn('⚠️ Lỗi hoàn tác hàng gửi bù khi xóa PO:', e.message)
     );
+
+    // 3. Xóa PO cùng toàn bộ công nợ, hồ sơ trình duyệt & khôi phục Đề xuất mua hàng
     await prisma.$transaction(async (tx) => {
       const poItems = await tx.purchaseOrderItem.findMany({
         where: { purchaseOrderId: id },
@@ -34027,20 +34373,81 @@ app.delete('/api/plan-finance/purchasing/:id', async (req, res) => {
 
         for (const prId of prIds) {
           if (prId) {
+            const remainItems = await tx.purchaseRequestItem.findMany({
+              where: { purchaseRequestId: prId },
+              select: { trangThaiXuLy: true },
+            });
+            const allPending = remainItems.every((r) => r.trangThaiXuLy === 'cho-xu-ly');
             await tx.purchaseRequest.update({
               where: { id: prId },
-              data: { trangThai: 'dang-xu-ly' },
+              data: { trangThai: allPending ? 'chua-xu-ly' : 'dang-xu-ly' },
             });
           }
         }
       }
 
+      // Xóa hồ sơ trình duyệt liên quan
       await tx.approvalRequest.deleteMany({
-        where: { entityType: 'purchase_order', entityId: id },
+        where: {
+          entityType: 'purchase_order',
+          OR: [{ entityId: id }, ...(poToDelete.code ? [{ entityCode: poToDelete.code }] : [])],
+        },
       });
+
+      // Xóa công nợ phải trả NCC và ĐVVC phát sinh từ PO này
+      const debtRefIds = [id];
+      if (poToDelete.code) {
+        debtRefIds.push(poToDelete.code, `${poToDelete.code}-VC`);
+      }
+      await tx.debt.deleteMany({
+        where: {
+          type: { in: ['phai-tra', 'PAYABLE'] },
+          referenceId: { in: debtRefIds },
+        },
+      });
+
+      // Cập nhật lại hạn mức nợ ĐVVC nếu PO có gán ĐVVC
+      if (poToDelete.carrierId) {
+        const remainCarrierDebts = await tx.debt.findMany({
+          where: {
+            type: { in: ['phai-tra', 'PAYABLE'] },
+            carrierId: poToDelete.carrierId,
+          },
+          select: { amount: true, paidAmount: true },
+        });
+        const totalCarrierDebt = remainCarrierDebts.reduce(
+          (sum, d) => sum + Math.max(0, (Number(d.amount) || 0) - (Number(d.paidAmount) || 0)),
+          0
+        );
+        await tx.carrier.update({
+          where: { id: poToDelete.carrierId },
+          data: { hanMucNo: totalCarrierDebt },
+        }).catch(() => null);
+      }
 
       await tx.purchaseOrder.delete({ where: { id } });
     });
+
+    // 4. Dọn sạch lệnh chi chờ xử lý (pending) & bản sao snapshot công nợ của PO đã xóa
+    await Promise.all([
+      new Promise((resolve) =>
+        sqliteDb.run(
+          `DELETE FROM payment_orders WHERE (ref_id = ? OR ref_code = ?) AND status != 'completed'`,
+          [id, poCode],
+          () => resolve()
+        )
+      ),
+      new Promise((resolve) =>
+        sqliteDb.run(
+          `DELETE FROM debt_order_snapshots WHERE order_code = ? OR order_id = ?`,
+          [poCode, id],
+          () => resolve()
+        )
+      ),
+    ]);
+
+    // 5. Đồng bộ tức thời bảng công nợ phải trả (debt_payables) & Sổ nhật ký chung
+    scheduleAccountingSync(sqliteDb);
 
     res.json({ success: true });
   } catch (error) {
@@ -35651,8 +36058,8 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
       where: { type: 'position' },
       select: { code: true, name: true },
     }),
-    prisma.$queryRawUnsafe(`SELECT id, code, status, review_status, project, amount, approved_amount FROM advance_payments`).catch(() => []),
-    prisma.$queryRawUnsafe(`SELECT ref_code, status FROM payment_orders WHERE ref_code IS NOT NULL AND ref_code != ''`).catch(() => []),
+    prisma.$queryRawUnsafe(`SELECT id, code, employee_name, employee_code, status, review_status, project, amount, approved_amount, requested_date, deadline_refund, created_at FROM advance_payments`).catch(() => []),
+    prisma.$queryRawUnsafe(`SELECT ref_code, status, executed_date FROM payment_orders WHERE ref_code IS NOT NULL AND ref_code != ''`).catch(() => []),
   ]);
 
   const posMap = new Map(posCategories.map((p) => [p.code, p.name]));
@@ -35662,9 +36069,11 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
     if (ap.id) advPayByCode.set(ap.id, ap);
   });
   const disbursedRefCodes = new Set();
+  const disbursedInfoByRef = new Map();
   (Array.isArray(paymentOrderRows) ? paymentOrderRows : []).forEach((po) => {
     if (String(po.status || '').toLowerCase() === 'completed' && po.ref_code) {
       disbursedRefCodes.add(po.ref_code);
+      disbursedInfoByRef.set(po.ref_code, { executedDate: po.executed_date || '' });
     }
   });
 
@@ -35757,6 +36166,7 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
     const lateEarlyByDate = new Map();
     const overtimeByDate = new Map();
     let approvedAdvanceTotal = 0;
+    const countedAdvanceKeys = new Set();
 
     for (const reqItem of empReqs) {
       let details = {};
@@ -35772,15 +36182,18 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
 
       // Tạm ứng đã duyệt VÀ ĐÃ XÁC NHẬN CHI TIỀN (disbursed) trong tháng: chỉ khấu trừ khi có lựa chọn Trừ tạm ứng vào lương
       if (
-        (rawType === 'advance' || rawType === 'salary-advance') &&
+        (rawType === 'advance' || rawType === 'salary-advance' || rawType === 'salary_advance' || rawType === 'advance_payment') &&
         (statusLower === 'approved' || statusLower === 'completed')
       ) {
         const reqCode = details.code || reqItem.id;
+        countedAdvanceKeys.add(String(reqItem.id));
+        if (reqCode) countedAdvanceKeys.add(String(reqCode));
         const apRow = advPayByCode.get(reqCode) || advPayByCode.get(reqItem.id);
         const isDeductFromSalary =
           details.deductFromSalary !== undefined
             ? Boolean(details.deductFromSalary)
-            : String(apRow?.project || '').toLowerCase().includes('lương') || rawType === 'salary-advance';
+            : String(apRow?.project || '').toLowerCase().includes('lương') || rawType === 'salary-advance' || rawType === 'salary_advance';
+        const poDisbInfo = disbursedInfoByRef.get(reqCode) || disbursedInfoByRef.get(reqItem.id);
         const isDisbursed = Boolean(
           details.isDisbursed ||
           String(apRow?.review_status || '').toLowerCase() === 'disbursed' ||
@@ -35795,7 +36208,16 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
           if (ymMatch) {
             matchSelectedMonth = Number(ymMatch[1]) === y && Number(ymMatch[2]) === m;
           } else {
-            const advDate = parseFlexibleDate(details.advanceDueDate || details.deadlineRefund || reqItem.endDate || reqItem.startDate || reqItem.createdAt);
+            // Ưu tiên tháng chi tiền thực tế (executed_date / disbursedAt), sau đó mới tới hạn hoàn ứng / ngày tạo
+            const advDate = parseFlexibleDate(
+              poDisbInfo?.executedDate ||
+              details.disbursedAt ||
+              details.advanceDueDate ||
+              details.deadlineRefund ||
+              reqItem.endDate ||
+              reqItem.startDate ||
+              reqItem.createdAt
+            );
             matchSelectedMonth = Boolean(advDate && advDate.getFullYear() === y && advDate.getMonth() + 1 === m);
           }
           if (matchSelectedMonth) {
@@ -36142,6 +36564,37 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
           : Number(hist?.employerAmount || 0);
     }
 
+    // Đảm bảo tính cả các phiếu tạm ứng tạo trực tiếp từ trang Quản lý tạm ứng (advance_payments) không có bản ghi PersonalRequest
+    const empNameNorm = String(emp.fullName || '').trim().toLowerCase();
+    const empCodeNorm = String(emp.code || '').trim().toLowerCase();
+    for (const ap of Array.isArray(advancePaymentRows) ? advancePaymentRows : []) {
+      const apIdStr = String(ap.id || '');
+      const apCodeStr = String(ap.code || '');
+      if ((apIdStr && countedAdvanceKeys.has(apIdStr)) || (apCodeStr && countedAdvanceKeys.has(apCodeStr))) {
+        continue;
+      }
+      const apCodeMatch = empCodeNorm && String(ap.employee_code || '').trim().toLowerCase() === empCodeNorm;
+      const apNameMatch = empNameNorm && String(ap.employee_name || '').trim().toLowerCase() === empNameNorm;
+      if (!apCodeMatch && !apNameMatch) continue;
+
+      const apStatus = String(ap.status || '').toLowerCase();
+      const isDeductFromSalary = String(ap.project || '').toLowerCase().includes('lương');
+      const poDisbInfo = disbursedInfoByRef.get(apCodeStr) || disbursedInfoByRef.get(apIdStr);
+      const isDisbursed = Boolean(
+        String(ap.review_status || '').toLowerCase() === 'disbursed' ||
+        disbursedRefCodes.has(apCodeStr) ||
+        disbursedRefCodes.has(apIdStr)
+      );
+      if (apStatus === 'approved' && isDeductFromSalary && isDisbursed) {
+        const advDate = parseFlexibleDate(
+          poDisbInfo?.executedDate || ap.deadline_refund || ap.requested_date || ap.created_at
+        );
+        if (advDate && advDate.getFullYear() === y && advDate.getMonth() + 1 === m) {
+          approvedAdvanceTotal += Number(ap.approved_amount || ap.amount || 0);
+        }
+      }
+    }
+
     // Đảm bảo tổng khấu trừ (BHXH người lao động + tạm ứng) không vượt quá tổng thu nhập thực tế trong kỳ (tránh thực lĩnh âm)
     const maxAllowedAdvance = Math.max(0, Math.round(grossSalaryInMonth - insuranceDeduction));
     const safeAdvanceDeduction = Math.min(approvedAdvanceTotal, maxAllowedAdvance);
@@ -36158,6 +36611,8 @@ const computeHrAttendanceAndPayroll = async (month, year) => {
       insuranceDeduction,
       employerContribution,
       advanceDeduction: safeAdvanceDeduction,
+      totalDisbursedAdvance: Math.round(approvedAdvanceTotal),
+      remainingAdvanceDebt: Math.max(0, Math.round(approvedAdvanceTotal - safeAdvanceDeduction)),
       mealAllowance: empMealAllowance,
       fuelAllowance: totalWorkdaysInMonth > 0 ? empFuelAllowance : 0,
       phoneAllowance: totalWorkdaysInMonth > 0 ? empPhoneAllowance : 0,

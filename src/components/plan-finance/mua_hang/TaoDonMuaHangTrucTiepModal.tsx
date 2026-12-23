@@ -348,11 +348,19 @@ export function TaoDonMuaHangTrucTiepModal({
     });
   };
 
+  const [discount, setDiscount] = useState<number>(0);
+  const [vat, setVat] = useState<number>(0);
+
   const validLines = lines.filter((l) => (l.item || l.itemSearch.trim()) && l.soLuong > 0);
-  const tongTien = validLines.reduce(
+  const subTotal = validLines.reduce(
     (s, l) => s + (isReplacementPo || l.isSupplementary || l.isReplacement ? 0 : l.soLuong * l.donGiaDK),
     0
   );
+  const discountAmount = isReplacementPo ? 0 : Math.round((subTotal * Math.min(100, Math.max(0, discount))) / 100);
+  const afterDiscount = Math.max(0, subTotal - discountAmount);
+  const vatPct = isReplacementPo ? 0 : Math.min(100, Math.max(0, vat));
+  const vatAmount = vatPct > 0 ? Math.round((afterDiscount * vatPct) / 100) : 0;
+  const tongTien = afterDiscount + vatAmount;
 
   const handleSave = async () => {
     setError("");
@@ -388,6 +396,8 @@ export function TaoDonMuaHangTrucTiepModal({
             supplierId,
             ngayNhan: ngayNhan || null,
             ghiChu,
+            discount: isReplacementPo ? 0 : discount,
+            vat: vatPct,
             items: mappedItemsPayload,
           }),
         });
@@ -411,6 +421,8 @@ export function TaoDonMuaHangTrucTiepModal({
           ngayDat,
           ngayNhan: ngayNhan || null,
           trangThai: isReplacementPo ? "ordered" : "draft",
+          discount: isReplacementPo ? 0 : discount,
+          vat: vatPct,
           tongTien: isReplacementPo ? 0 : tongTien,
           daThanhToan: 0,
           ghiChu,
@@ -450,6 +462,9 @@ export function TaoDonMuaHangTrucTiepModal({
               nccSdt,
               ngayDat,
               ngayNhan: ngayNhan || null,
+              thueVAT: vatPct,
+              tienThue: vatAmount,
+              tongTienHang: afterDiscount,
               tongCong: tongTien,
               ghiChu,
               items: validLines.map((l) => ({
@@ -868,8 +883,80 @@ export function TaoDonMuaHangTrucTiepModal({
             </div>
           </div>
 
-          {/* Tổng giá trị đơn hàng */}
+          {/* Tổng giá trị đơn hàng & Chiết khấu NCC */}
           <div style={{ padding: "12px 16px", borderTop: "1px solid #e2e8f0", background: "#f8fafc" }}>
+            {!isReplacementPo && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px", paddingBottom: "8px", borderBottom: "1px dashed #cbd5e1" }}>
+                <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 600 }}>Chiết khấu NCC</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <div style={{ width: "96px" }}>
+                    <Input
+                      type="number"
+                      hideZero={false}
+                      suffix="%"
+                      min={0}
+                      max={100}
+                      value={discount}
+                      onNumericChange={(num) => setDiscount(Math.min(100, Math.max(0, num)))}
+                      style={{ textAlign: "right", height: 32, fontSize: "0.75rem", fontWeight: 700 }}
+                    />
+                  </div>
+                  {discountAmount > 0 && (
+                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#059669" }}>
+                      -{discountAmount.toLocaleString("vi-VN")} ₫
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            {!isReplacementPo && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}>
+                <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 600 }}>Thuế VAT</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <div style={{ width: "96px" }}>
+                    <Input
+                      type="number"
+                      hideZero={false}
+                      suffix="%"
+                      min={0}
+                      max={100}
+                      value={vat}
+                      onNumericChange={(num) => setVat(Math.min(100, Math.max(0, num)))}
+                      style={{ textAlign: "right", height: 32, fontSize: "0.75rem", fontWeight: 700 }}
+                    />
+                  </div>
+                  {vatAmount > 0 && (
+                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369a1" }}>
+                      +{vatAmount.toLocaleString("vi-VN")} ₫
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            {!isReplacementPo && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}>
+                <span style={{ fontSize: "0.75rem", color: "#475569", fontWeight: 600 }}>Thuế VAT</span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <div style={{ width: "96px" }}>
+                    <Input
+                      type="number"
+                      hideZero={false}
+                      suffix="%"
+                      min={0}
+                      max={100}
+                      value={vat}
+                      onNumericChange={(num) => setVat(Math.min(100, Math.max(0, num)))}
+                      style={{ textAlign: "right", height: 32, fontSize: "0.75rem", fontWeight: 700 }}
+                    />
+                  </div>
+                  {vatAmount > 0 && (
+                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0369a1" }}>
+                      +{vatAmount.toLocaleString("vi-VN")} ₫
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 600 }}>Tổng giá trị đơn hàng</span>
               <Badge variant="neutral">{validLines.length} mặt hàng</Badge>

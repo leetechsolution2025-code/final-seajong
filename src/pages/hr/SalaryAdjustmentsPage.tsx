@@ -29,6 +29,7 @@ import { Select, type SelectOption } from '../../components/common/Select';
 import { Input } from '../../components/common/Input';
 import { Offcanvas } from '../../components/common/Offcanvas';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { RejectReasonModal } from '../../components/common/RejectReasonModal';
 import { SuggestionInput, type SuggestionItem } from '../../components/common/SuggestionInput';
 import type { ModernStepItem } from '../../types';
 
@@ -804,6 +805,8 @@ const SalaryAdjustmentDetailOffcanvas: React.FC<DetailProps> = ({
   onFinalize,
   onRecall,
 }) => {
+  const [showRejectModal, setShowRejectModal] = useState(false);
+
   if (!data) return null;
 
   const curAllowances = parseAllowances(data.currentAllowances);
@@ -829,12 +832,7 @@ const SalaryAdjustmentDetailOffcanvas: React.FC<DetailProps> = ({
           <Button
             variant="danger"
             size="sm"
-            onClick={() => {
-              const reason = window.prompt('Nhập lý do từ chối:');
-              if (reason !== null && reason.trim()) {
-                onUpdateStatus('REJECTED', reason.trim());
-              }
-            }}
+            onClick={() => setShowRejectModal(true)}
             isLoading={loading}
           >
             Từ chối
@@ -894,6 +892,7 @@ const SalaryAdjustmentDetailOffcanvas: React.FC<DetailProps> = ({
   );
 
   return (
+    <>
     <Offcanvas
       isOpen={isOpen}
       onClose={onClose}
@@ -1015,6 +1014,20 @@ const SalaryAdjustmentDetailOffcanvas: React.FC<DetailProps> = ({
         </div>
       </div>
     </Offcanvas>
+
+    <RejectReasonModal
+      isOpen={showRejectModal}
+      onClose={() => setShowRejectModal(false)}
+      title="Từ chối đề xuất điều chỉnh lương"
+      itemTitle={data.employee?.fullName || 'Nhân sự'}
+      itemSubtitle={data.employee?.departmentName || undefined}
+      isLoading={loading}
+      onConfirm={async (reason) => {
+        await onUpdateStatus('REJECTED', reason);
+        setShowRejectModal(false);
+      }}
+    />
+    </>
   );
 };
 

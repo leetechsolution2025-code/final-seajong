@@ -626,6 +626,27 @@ export const TaxDeclarationsView: React.FC<TaxDeclarationsViewProps> = ({ onShow
                   Thêm nghĩa vụ
                 </Button>
               </div>
+            ) : step === 3 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<Plus size={15} />}
+                  onClick={() => {
+                    setDepForm({
+                      employeeName: '',
+                      dependentName: '',
+                      relationship: 'Con',
+                      idNumber: '',
+                      deductionFrom: `01/${year}`,
+                      note: '',
+                    });
+                    setDepOpen(true);
+                  }}
+                >
+                  Đăng ký người phụ thuộc
+                </Button>
+              </div>
             ) : undefined
           }
         />

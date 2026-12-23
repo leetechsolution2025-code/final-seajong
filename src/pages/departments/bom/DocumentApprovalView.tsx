@@ -349,11 +349,74 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
       }
     };
 
+    const tryFocusApprovalTarget = (payload: {
+      documentId?: string;
+      entityId?: string;
+      code?: string;
+      title?: string;
+    }) => {
+      if (!payload || items.length === 0) return false;
+      const docId = String(payload.documentId || '').trim();
+      const entId = String(payload.entityId || '').trim();
+      const code = String(payload.code || '').trim().toUpperCase();
+      const title = String(payload.title || '').trim().toLowerCase();
+
+      const doc = items.find((d: any) => {
+        if (docId && String(d.id) === docId) return true;
+        if (entId && (String(d.id) === entId || String(d.entityId || '') === entId)) return true;
+        if (code) {
+          const dCode = String(d.code || '').toUpperCase();
+          const dTitle = String(d.title || '').toUpperCase();
+          if (dCode === code || dTitle.includes(code)) return true;
+        }
+        if (title && String(d.title || '').toLowerCase().includes(title)) return true;
+        return false;
+      });
+
+      if (doc) {
+        const targetStep = doc.status === 'pending' ? 1 : doc.status === 'approved' ? 2 : 3;
+        if (onStepChange && currentStep !== targetStep) {
+          onStepChange(targetStep);
+        }
+        setSelectedDoc(doc);
+        setOpenChatOnSelect(false);
+        setIsDetailOpen(true);
+        try {
+          sessionStorage.removeItem('seajong_focus_approval_target');
+        } catch {}
+        return true;
+      }
+      return false;
+    };
+
+    // Tự động focus nếu vừa điều hướng từ nút "Chi tiết" trong Chi tiết thông báo
+    try {
+      const pendingFocusRaw = sessionStorage.getItem('seajong_focus_approval_target');
+      if (pendingFocusRaw && items.length > 0) {
+        const parsed = JSON.parse(pendingFocusRaw);
+        tryFocusApprovalTarget(parsed);
+      }
+    } catch {}
+
+    const handleFocusApprovalItem = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        documentId?: string;
+        entityId?: string;
+        code?: string;
+        title?: string;
+      }>;
+      if (customEvent.detail) {
+        tryFocusApprovalTarget(customEvent.detail);
+      }
+    };
+
     window.addEventListener('seajong:open-document-chat', handleOpenDocumentChat);
     window.addEventListener('decodoor:open-document-chat', handleOpenDocumentChat);
+    window.addEventListener('seajong:focus-approval-item', handleFocusApprovalItem);
     return () => {
       window.removeEventListener('seajong:open-document-chat', handleOpenDocumentChat);
       window.removeEventListener('decodoor:open-document-chat', handleOpenDocumentChat);
+      window.removeEventListener('seajong:focus-approval-item', handleFocusApprovalItem);
     };
   }, [items, currentStep, onStepChange]);
 
@@ -1005,10 +1068,14 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
 
   const handleConfirmAction = async () => {
     if (!actionModal.targetDoc) return;
+    if (actionModal.type === 'reject' && !actionModal.note.trim()) {
+      onShowToast?.('warning', 'Thiếu lý do từ chối', 'Vui lòng nhập lý do từ chối phê duyệt trước khi xác nhận.');
+      return;
+    }
     await executeApprovalAction(
       actionModal.targetDoc,
       actionModal.type === 'approve',
-      actionModal.note,
+      actionModal.note.trim(),
       actionModal.approveDeposit,
       actionModal.approvedAmount
     );
@@ -2064,6 +2131,7 @@ export const DocumentApprovalView: React.FC<DocumentApprovalViewProps> = ({
               variant={actionModal.type === 'approve' ? 'success' : 'danger'}
               size="md"
               leftIcon={actionModal.type === 'approve' ? <CheckCircle size={16} /> : <XCircle size={16} />}
+              disabled={actionModal.type === 'reject' && !actionModal.note.trim()}
               onClick={handleConfirmAction}
             >
               {actionModal.type === 'approve' ? 'Xác nhận phê duyệt' : 'Xác nhận từ chối'}

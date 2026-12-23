@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Check,
   ExclamationTriangle,
+  FileEarmarkText,
 } from 'react-bootstrap-icons';
 import { TableToolbar, type TableToolbarFilter } from '../../../components/common/TableToolbar';
 import { Pagination } from '../../../components/common/Pagination';
@@ -22,6 +23,7 @@ import { EmployeeSelect } from '../../../components/common/EmployeeSelect';
 import { ConfirmDialog } from '../../../components/common/ConfirmDialog';
 import { notifyFinanceUpdated, useFinanceRealtimeSync } from '../../../services/financeSyncService';
 import { AssetReportPrintModal } from './AssetReportPrintModal';
+import { CashAssetStatementModal } from './CashAssetStatementModal';
 
 export interface CashAssetItem {
   id: string;
@@ -233,6 +235,7 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
 
   // Offcanvas Chi tiết
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<CashAssetItem | null>(null);
 
   // Confirm Xóa
@@ -1324,21 +1327,35 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
         icon={<Bank size={24} style={{ color: 'var(--color-primary)' }} />}
         width="400px"
         footer={
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', width: '100%' }}>
-            <Button variant="secondary" onClick={() => setIsDetailOpen(false)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', width: '100%' }}>
+            <Button variant="secondary" size="sm" onClick={() => setIsDetailOpen(false)}>
               Đóng
             </Button>
             {selectedItem && (
-              <Button
-                variant="primary"
-                leftIcon={<Pencil size={14} />}
-                onClick={() => {
-                  setIsDetailOpen(false);
-                  handleOpenEdit(selectedItem);
-                }}
-              >
-                Chỉnh sửa
-              </Button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<FileEarmarkText size={13} />}
+                  onClick={() => {
+                    setIsDetailOpen(false);
+                    setIsStatementOpen(true);
+                  }}
+                >
+                  Chi tiết
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<Pencil size={13} />}
+                  onClick={() => {
+                    setIsDetailOpen(false);
+                    handleOpenEdit(selectedItem);
+                  }}
+                >
+                  Chỉnh sửa
+                </Button>
+              </div>
             )}
           </div>
         }
@@ -1466,6 +1483,13 @@ export const CashAssetsView: React.FC<CashAssetsViewProps> = ({ onShowToast }) =
           </div>
         )}
       </Offcanvas>
+
+      {/* 5b. MODAL FULLSCREEN SAO KÊ TÀI KHOẢN / SỔ CHI TIẾT QUỸ TIỀN MẶT */}
+      <CashAssetStatementModal
+        isOpen={isStatementOpen}
+        onClose={() => setIsStatementOpen(false)}
+        asset={selectedItem}
+      />
 
       {/* 6. CONFIRM DIALOG XÓA TÀI KHOẢN */}
       <ConfirmDialog

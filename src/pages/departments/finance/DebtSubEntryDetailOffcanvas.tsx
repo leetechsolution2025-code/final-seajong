@@ -181,6 +181,7 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
   const [activeTab, setActiveTab] = useState<'info' | 'items'>('info');
   const [items, setItems] = useState<DebtSubEntryItem[]>([]);
   const [loadingItems, setLoadingItems] = useState<boolean>(false);
+  const [priceBreakdown, setPriceBreakdown] = useState<any>(null);
 
   // State cho chức năng Đối soát sửa giá trị tiền đã nhập
   const [isReconciling, setIsReconciling] = useState<boolean>(false);
@@ -220,8 +221,17 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
     setEditingAmountSaving(false);
 
     const entry = selectedSubEntry.entry;
+    setPriceBreakdown(entry?.priceBreakdown || null);
     if (entry?.items && Array.isArray(entry.items) && entry.items.length > 0) {
       setItems(entry.items);
+      if (!entry?.priceBreakdown && entry?.code) {
+        fetch(`/api/debts/order-items/${encodeURIComponent(entry.code)}`)
+          .then((res) => res.json())
+          .then((data) => {
+            if (data?.priceBreakdown) setPriceBreakdown(data.priceBreakdown);
+          })
+          .catch(() => {});
+      }
     } else if (entry?.code) {
       setLoadingItems(true);
       fetch(`/api/debts/order-items/${encodeURIComponent(entry.code)}`)
@@ -231,6 +241,9 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
             setItems(data.items);
           } else {
             setItems([]);
+          }
+          if (data?.priceBreakdown) {
+            setPriceBreakdown(data.priceBreakdown);
           }
         })
         .catch(() => setItems([]))
@@ -1067,6 +1080,86 @@ export const DebtSubEntryDetailOffcanvas: React.FC<DebtSubEntryDetailOffcanvasPr
                 </span>
               </div>
             </div>
+
+            {/* Cấu thành giá trị đơn hàng (Tiền hàng, Chiết khấu, VAT, Chi phí khác / Cước VC) */}
+            {priceBreakdown &&
+              ((priceBreakdown.totalDiscount > 0) ||
+                (priceBreakdown.vatAmount > 0) ||
+                (priceBreakdown.otherFee > 0) ||
+                (priceBreakdown.discountAmount > 0) ||
+                (priceBreakdown.shippingFee > 0)) && (
+                <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8125rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '6px' }}>
+                    Cấu thành giá trị đơn hàng
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#64748b' }}>Tiền hàng (trước chiết khấu):</span>
+                    <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                      {Number(priceBreakdown.grossAmount || 0).toLocaleString('vi-VN')} đ
+                    </span>
+                  </div>
+                  {priceBreakdown.lineDiscount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>Chiết khấu dòng sản phẩm:</span>
+                      <span style={{ fontWeight: 600, color: '#059669' }}>
+                        -{Number(priceBreakdown.lineDiscount).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  {priceBreakdown.orderDiscount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>
+                        Chiết khấu tổng{priceBreakdown.orderDiscountPct > 0 ? ` (${priceBreakdown.orderDiscountPct}%)` : ''}:
+                      </span>
+                      <span style={{ fontWeight: 600, color: '#059669' }}>
+                        -{Number(priceBreakdown.orderDiscount).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  {priceBreakdown.discountAmount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>
+                        Chiết khấu NCC{priceBreakdown.discountPct > 0 ? ` (${priceBreakdown.discountPct}%)` : ''}:
+                      </span>
+                      <span style={{ fontWeight: 600, color: '#059669' }}>
+                        -{Number(priceBreakdown.discountAmount).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  {priceBreakdown.vatAmount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>
+                        Thuế GTGT{priceBreakdown.vatRate > 0 ? ` (${priceBreakdown.vatRate}%)` : ''}:
+                      </span>
+                      <span style={{ fontWeight: 600, color: '#0369a1' }}>
+                        +{Number(priceBreakdown.vatAmount).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  {priceBreakdown.otherFee > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>Chi phí khác:</span>
+                      <span style={{ fontWeight: 600, color: '#b45309' }}>
+                        +{Number(priceBreakdown.otherFee).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  {priceBreakdown.shippingFee > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ color: '#64748b' }}>Cước vận chuyển:</span>
+                      <span style={{ fontWeight: 600, color: '#b45309' }}>
+                        +{Number(priceBreakdown.shippingFee).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed #e2e8f0', paddingTop: '6px' }}>
+                    <span style={{ color: '#0f172a', fontWeight: 700 }}>Tổng giá trị phát sinh:</span>
+                    <span style={{ fontWeight: 800, color: '#0369a1' }}>
+                      {Number(priceBreakdown.netTotal || 0).toLocaleString('vi-VN')} đ
+                    </span>
+                  </div>
+                </div>
+              )}
 
             {/* Nội dung diễn giải */}
             <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

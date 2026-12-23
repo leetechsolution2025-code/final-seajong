@@ -1124,7 +1124,7 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
                     Mẫu số S09-DN
                   </div>
                   <div style={{ fontSize: "0.68rem", fontStyle: "italic", color: "#475569", marginTop: "1px" }}>
-                    (Ban hành theo Thông tư 200/2014/TT-BTC)
+                    (Ban hành theo Thông tư 99/2025/TT-BTC)
                   </div>
                   <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#003087", marginTop: "3px" }}>
                     Số hiệu: {meta.code}
@@ -1604,7 +1604,7 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
                       Mẫu số S12-DN
                     </div>
                     <div style={{ fontSize: "0.68rem", fontStyle: "italic", color: "#475569", marginTop: "1px" }}>
-                      (Ban hành theo TT 200/2014/TT-BTC)
+                      (Ban hành theo TT 99/2025/TT-BTC)
                     </div>
                     <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#003087", marginTop: "3px" }}>
                       Số hiệu: {meta.code}
@@ -2063,7 +2063,7 @@ export const LogisticsReports: React.FC<LogisticsReportsProps> = ({ currentStep 
                     Mẫu số 05 - VT
                   </div>
                   <div style={{ fontSize: "0.68rem", fontStyle: "italic", color: "#475569", marginTop: "1px" }}>
-                    (Ban hành theo Thông tư 200/2014/TT-BTC)
+                    (Ban hành theo Thông tư 99/2025/TT-BTC)
                   </div>
                   <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "#003087", marginTop: "3px" }}>
                     Số: {doc.soChungTu || "PKK-2026"}

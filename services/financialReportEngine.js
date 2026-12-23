@@ -628,7 +628,8 @@ function buildReportFromData(dbData, period, prevReport = null) {
   const journal521Debit = Math.round(
     (journalMap['521']?.debit || 0) +
     (journalMap['5211']?.debit || 0) +
-    (journalMap['5212']?.debit || 0)
+    (journalMap['5212']?.debit || 0) +
+    (journalMap['5213']?.debit || 0)
   );
   const dbContractRevenue = Number(dbData.contracts?.contract_val) || 0;
   const dbQuotationRevenue = Number(dbData.quotations?.rev) || 0;
@@ -749,8 +750,9 @@ function buildReportFromData(dbData, period, prevReport = null) {
   const profitBeforeTax = operatingProfit + otherProfit;
   const prevProfitBeforeTax = 0;
 
-  // Thuế TNDN hiện hành 20% (Mã 51)
-  const incomeTax = Math.round(Math.max(0, profitBeforeTax * 0.20));
+  // Thuế TNDN hiện hành theo Luật 67/2025/QH15 & NĐ 320/2025/NĐ-CP (15% ≤ 3 tỷ | 17% ≤ 50 tỷ | 20% > 50 tỷ)
+  const citRatePct = netRevenue <= 3_000_000_000 ? 15 : netRevenue <= 50_000_000_000 ? 17 : 20;
+  const incomeTax = Math.round(Math.max(0, (profitBeforeTax * citRatePct) / 100));
   const prevIncomeTax = 0;
 
   // Lợi nhuận sau thuế (LNST) (Mã 60 = 50 - 51)
@@ -1672,7 +1674,7 @@ function buildReportFromData(dbData, period, prevReport = null) {
     { code: '32', name: '12. Chi phí khác', note: '', closing: otherExpense, opening: 0, level: 0 },
     { code: '40', name: '13. Lợi nhuận khác (40 = 31 - 32)', note: '', closing: otherProfit, opening: prevOtherProfit, isBold: true, level: 0 },
     { code: '50', name: '14. Tổng lợi nhuận kế toán trước thuế (50 = 30 + 40)', note: '', closing: profitBeforeTax, opening: prevProfitBeforeTax, isBold: true, isHeader: true, level: 0 },
-    { code: '51', name: '15. Chi phí thuế TNDN hiện hành (20%)', note: 'VI.09', closing: incomeTax, opening: prevIncomeTax, level: 0 },
+    { code: '51', name: `15. Chi phí thuế TNDN hiện hành (${citRatePct}%)`, note: 'VI.09', closing: incomeTax, opening: prevIncomeTax, level: 0 },
     { code: '60', name: '16. Lợi nhuận sau thuế thu nhập doanh nghiệp (60 = 50 - 51)', note: '', closing: netProfit, opening: prevNetProfit, isBold: true, isHeader: true, level: 0 },
   ];
 

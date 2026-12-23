@@ -253,6 +253,20 @@ router.post('/api/finance/tax/invoices/:id/post-ledger', async (req, res) => {
       return res.status(400).json({ error: 'Hóa đơn này đã được ghi sổ nhật ký chung trước đó' });
     }
 
+    // Chống ghi trùng bút toán Nợ 1521/156 - Có 331 khi đơn PO liên kết đã được đồng bộ vào Sổ nhật ký chung
+    if (inv.invoice_type === 'input' && inv.linked_order_code && !req.body?.force) {
+      const existingPoEntry = await dbGet(
+        `SELECT id, entry_number FROM accounting_journal_entries WHERE reference_code = ? OR entry_number = ? LIMIT 1`,
+        [inv.linked_order_code, `PKT-MH-${inv.linked_order_code}`]
+      );
+      if (existingPoEntry) {
+        return res.status(400).json({
+          error: `Đơn mua hàng ${inv.linked_order_code} đã có bút toán ${existingPoEntry.entry_number} trên Sổ nhật ký chung. Tránh hạch toán trùng công nợ TK 331.`,
+          existingEntryId: existingPoEntry.id,
+        });
+      }
+    }
+
     const periodKey = String(inv.issue_date || '').slice(0, 7);
     if (/^\d{4}-\d{2}$/.test(periodKey)) {
       const fp = await dbGet(`SELECT status FROM fiscal_periods WHERE period_key = ?`, [periodKey]);
@@ -303,6 +317,177 @@ router.post('/api/finance/tax/invoices/:id/post-ledger', async (req, res) => {
 
     await dbRun(`UPDATE invoices SET journal_entry_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [jeId, inv.id]);
     res.json({ success: true, journalEntryId: jeId, voucherCode });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// ĐỐI SOÁT 3 CHIỀU HÓA ĐƠN ĐIỆN TỬ (INVOICES <-> PO / SO <-> NHẬP/XUẤT KHO)
+// ==========================================
+async function ensureInvoice3WayColumns() {
+  const cols = await dbAll(`PRAGMA table_info("invoices")`).catch(() => []);
+  const names = new Set((cols || []).map((c) => c.name));
+  const toAdd = [
+    ['purchase_order_id', 'TEXT'],
+    ['sale_order_id', 'TEXT'],
+    ['match_status', "TEXT DEFAULT 'UNMATCHED'"],
+    ['match_note', 'TEXT'],
+  ];
+  for (const [col, def] of toAdd) {
+    if (!names.has(col)) {
+      await dbRun(`ALTER TABLE "invoices" ADD COLUMN "${col}" ${def}`).catch(() => {});
+    }
+  }
+}
+ensureInvoice3WayColumns().catch(() => {});
+
+// Tự động đối soát 3 chiều toàn bộ hóa đơn chưa khớp
+router.post('/api/finance/invoices/auto-match', async (req, res) => {
+  try {
+    await ensureInvoice3WayColumns();
+    const [allInvoices, pos, sos, stockInByPo] = await Promise.all([
+      dbAll(`SELECT * FROM invoices WHERE COALESCE(match_status, 'UNMATCHED') != 'MATCHED'`),
+      dbAll(`
+        SELECT po.id, po.code, po.tongTien, po.vat, po.ngayDat, po.trangThai,
+               s.name as supplierName, s.taxCode as supplierTaxCode,
+               (SELECT COALESCE(SUM(soLuong), 0) FROM "PurchaseOrderItem" poi WHERE poi.purchaseOrderId = po.id) as orderedQty
+        FROM "PurchaseOrder" po
+        LEFT JOIN "Supplier" s ON s.id = po.supplierId
+        WHERE COALESCE(po.trangThai, '') != 'cancelled'
+      `),
+      dbAll(`
+        SELECT so.id, so.code, so.tongTien, so.vat, so.ngayDat, so.trangThai,
+               c.name as customerName, c.taxCode as customerTaxCode
+        FROM "SaleOrder" so
+        LEFT JOIN "Customer" c ON c.id = so.customerId
+        WHERE COALESCE(so.trangThai, '') != 'cancelled'
+      `),
+      dbAll(`
+        SELECT purchaseOrderId, COALESCE(SUM(soLuong), 0) as receivedQty
+        FROM "StockMovement"
+        WHERE purchaseOrderId IS NOT NULL AND type IN ('nhap', 'NHAP_KHO', 'inbound')
+        GROUP BY purchaseOrderId
+      `),
+    ]);
+
+    const stockInMap = new Map((stockInByPo || []).map((r) => [r.purchaseOrderId, Number(r.receivedQty) || 0]));
+    let matchedCount = 0;
+    let mismatchCount = 0;
+
+    for (const inv of allInvoices || []) {
+      const invTotal = Math.round(Number(inv.total_amount) || 0);
+      const invTax = String(inv.partner_tax_code || '').trim();
+      const invLinked = String(inv.linked_order_code || '').trim().toUpperCase();
+
+      if (inv.invoice_type === 'input') {
+        const candidate = (pos || []).find((po) => {
+          const codeUp = String(po.code || '').trim().toUpperCase();
+          if (invLinked && codeUp === invLinked) return true;
+          const taxOk = invTax && po.supplierTaxCode && String(po.supplierTaxCode).trim() === invTax;
+          const amtDiff = Math.abs(Math.round(Number(po.tongTien) || 0) - invTotal);
+          return taxOk && amtDiff <= 1000;
+        });
+        if (!candidate) continue;
+
+        const amtDiff = Math.abs(Math.round(Number(candidate.tongTien) || 0) - invTotal);
+        const orderedQty = Number(candidate.orderedQty) || 0;
+        const receivedQty = stockInMap.get(candidate.id) || 0;
+
+        let matchStatus = 'MATCHED';
+        let matchNote = `Khớp 3 chiều với PO ${candidate.code} (Nhập kho ${receivedQty}/${orderedQty})`;
+        if (amtDiff > 1000) {
+          matchStatus = 'MISMATCH_AMT';
+          matchNote = `Lệch tiền so với PO ${candidate.code}: HĐ ${invTotal.toLocaleString('vi-VN')} đ vs PO ${Math.round(candidate.tongTien).toLocaleString('vi-VN')} đ`;
+          mismatchCount++;
+        } else if (orderedQty > 0 && receivedQty + 0.001 < orderedQty) {
+          matchStatus = 'MISMATCH_QTY';
+          matchNote = `Hóa đơn khớp tiền PO ${candidate.code} nhưng kho mới nhập ${receivedQty}/${orderedQty}`;
+          mismatchCount++;
+        } else {
+          matchedCount++;
+        }
+
+        await dbRun(
+          `UPDATE invoices
+           SET purchase_order_id = ?, linked_order_code = ?, match_status = ?, match_note = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [candidate.id, candidate.code, matchStatus, matchNote, inv.id]
+        );
+      } else {
+        const candidate = (sos || []).find((so) => {
+          const codeUp = String(so.code || '').trim().toUpperCase();
+          if (invLinked && codeUp === invLinked) return true;
+          const taxOk = invTax && so.customerTaxCode && String(so.customerTaxCode).trim() === invTax;
+          const amtDiff = Math.abs(Math.round(Number(so.tongTien) || 0) - invTotal);
+          return taxOk && amtDiff <= 1000;
+        });
+        if (!candidate) continue;
+
+        const amtDiff = Math.abs(Math.round(Number(candidate.tongTien) || 0) - invTotal);
+        const matchStatus = amtDiff <= 1000 ? 'MATCHED' : 'MISMATCH_AMT';
+        const matchNote =
+          amtDiff <= 1000
+            ? `Khớp với đơn bán hàng ${candidate.code}`
+            : `Lệch tiền so với đơn bán ${candidate.code}: HĐ ${invTotal.toLocaleString('vi-VN')} đ vs Đơn ${Math.round(candidate.tongTien).toLocaleString('vi-VN')} đ`;
+        if (matchStatus === 'MATCHED') matchedCount++;
+        else mismatchCount++;
+
+        await dbRun(
+          `UPDATE invoices
+           SET sale_order_id = ?, linked_order_code = ?, match_status = ?, match_note = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [candidate.id, candidate.code, matchStatus, matchNote, inv.id]
+        );
+      }
+    }
+
+    res.json({ success: true, scanned: (allInvoices || []).length, matchedCount, mismatchCount });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Ghép / Gỡ liên kết 3 chiều thủ công cho 1 hóa đơn
+router.post('/api/finance/invoices/:id/match', async (req, res) => {
+  try {
+    await ensureInvoice3WayColumns();
+    const { orderCode, orderType } = req.body || {};
+    const inv = await dbGet(`SELECT * FROM invoices WHERE id = ?`, [req.params.id]);
+    if (!inv) return res.status(404).json({ error: 'Không tìm thấy hóa đơn' });
+
+    if (!orderCode) {
+      await dbRun(
+        `UPDATE invoices SET purchase_order_id = NULL, sale_order_id = NULL, linked_order_code = NULL, match_status = 'UNMATCHED', match_note = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [inv.id]
+      );
+      return res.json({ success: true, matchStatus: 'UNMATCHED' });
+    }
+
+    const isInput = (orderType || inv.invoice_type) === 'input' || orderType === 'purchase';
+    if (isInput) {
+      const po = await dbGet(`SELECT id, code, tongTien FROM "PurchaseOrder" WHERE code = ? OR id = ? LIMIT 1`, [orderCode, orderCode]);
+      if (!po) return res.status(404).json({ error: `Không tìm thấy đơn mua hàng ${orderCode}` });
+      const amtDiff = Math.abs(Math.round(Number(po.tongTien) || 0) - Math.round(Number(inv.total_amount) || 0));
+      const status = amtDiff <= 1000 ? 'MATCHED' : 'MISMATCH_AMT';
+      const note = status === 'MATCHED' ? `Đã ghép thủ công với PO ${po.code}` : `Ghép thủ công PO ${po.code} (lệch ${amtDiff.toLocaleString('vi-VN')} đ)`;
+      await dbRun(
+        `UPDATE invoices SET purchase_order_id = ?, linked_order_code = ?, match_status = ?, match_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [po.id, po.code, status, note, inv.id]
+      );
+      return res.json({ success: true, matchStatus: status, matchNote: note });
+    } else {
+      const so = await dbGet(`SELECT id, code, tongTien FROM "SaleOrder" WHERE code = ? OR id = ? LIMIT 1`, [orderCode, orderCode]);
+      if (!so) return res.status(404).json({ error: `Không tìm thấy đơn bán hàng ${orderCode}` });
+      const amtDiff = Math.abs(Math.round(Number(so.tongTien) || 0) - Math.round(Number(inv.total_amount) || 0));
+      const status = amtDiff <= 1000 ? 'MATCHED' : 'MISMATCH_AMT';
+      const note = status === 'MATCHED' ? `Đã ghép thủ công với đơn bán ${so.code}` : `Ghép thủ công đơn bán ${so.code} (lệch ${amtDiff.toLocaleString('vi-VN')} đ)`;
+      await dbRun(
+        `UPDATE invoices SET sale_order_id = ?, linked_order_code = ?, match_status = ?, match_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [so.id, so.code, status, note, inv.id]
+      );
+      return res.json({ success: true, matchStatus: status, matchNote: note });
+    }
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

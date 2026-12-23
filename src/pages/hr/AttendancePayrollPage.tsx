@@ -59,6 +59,8 @@ interface Employee {
   isInsuranceEnrolled?: boolean;
   insuranceDeduction?: number;
   advanceDeduction?: number;
+  totalDisbursedAdvance?: number;
+  remainingAdvanceDebt?: number;
   mealAllowance?: number;
   fuelAllowance?: number;
   phoneAllowance?: number;
@@ -2534,6 +2536,17 @@ export const AttendancePayrollPage: React.FC = () => {
                     -{Math.round(khauTruTamUng).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
+                {Number(emp.remainingAdvanceDebt || 0) > 0 && (
+                  <div className="flex justify-between py-2 border-b border-slate-100">
+                    <span className="text-slate-500">
+                      Tạm ứng đã chi / Chuyển kỳ sau
+                    </span>
+                    <span className="font-semibold text-amber-700">
+                      {Math.round(Number(emp.totalDisbursedAdvance || 0)).toLocaleString('vi-VN')} đ /{' '}
+                      {Math.round(Number(emp.remainingAdvanceDebt || 0)).toLocaleString('vi-VN')} đ
+                    </span>
+                  </div>
+                )}
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between mt-4">
                   <span className="font-bold text-emerald-900 text-[14px]">THỰC LĨNH</span>
                   <span className="font-bold text-emerald-700 text-[18px]">

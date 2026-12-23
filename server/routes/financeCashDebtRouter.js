@@ -13,9 +13,10 @@ import {
 
 const router = express.Router();
 
-function updateCashOrBankBalance(targetDb, { accountId, isCash, delta }) {
+function updateCashOrBankBalance(targetDb, { accountId, isCash, delta }, onDone) {
+  const done = typeof onDone === 'function' ? onDone : () => {};
   const amtDelta = Number(delta) || 0;
-  if (amtDelta === 0) return;
+  if (amtDelta === 0) return done();
   const assetType = isCash ? 'cash' : 'bank';
   const fallbackSql =
     amtDelta < 0
@@ -29,11 +30,13 @@ function updateCashOrBankBalance(targetDb, { accountId, isCash, delta }) {
         : `UPDATE cash_and_bank_assets SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`;
     targetDb.run(exactSql, [amtDelta, String(accountId)], function (err) {
       if (err || !this?.changes) {
-        targetDb.run(fallbackSql, [amtDelta, assetType], () => {});
+        targetDb.run(fallbackSql, [amtDelta, assetType], () => done());
+      } else {
+        done();
       }
     });
   } else {
-    targetDb.run(fallbackSql, [amtDelta, assetType], () => {});
+    targetDb.run(fallbackSql, [amtDelta, assetType], () => done());
   }
 }
 
@@ -96,6 +99,289 @@ router.delete('/api/finance/cash-assets/:id', (req, res) => {
   db.run('DELETE FROM cash_and_bank_assets WHERE id = ?', [req.params.id], function (err) {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ success: true, message: 'Đã xóa tài sản bằng tiền' });
+  });
+});
+
+// Sao kê chi tiết giao dịch theo từng Tài khoản ngân hàng / Quỹ tiền mặt
+router.get('/api/finance/cash-assets/:id/statement', (req, res) => {
+  const { id } = req.params;
+  db.all('SELECT * FROM cash_and_bank_assets ORDER BY balance DESC, created_at ASC', [], (assetErr, allAssets) => {
+    if (assetErr) return res.status(500).json({ error: assetErr.message });
+    const assets = Array.isArray(allAssets) ? allAssets : [];
+    const target = assets.find((a) => String(a.id) === String(id));
+    if (!target) return res.status(404).json({ error: 'Không tìm thấy tài khoản/quỹ tiền mặt' });
+
+    const isCashAsset = target.type === 'cash';
+    const sameTypeAssets = assets.filter((a) => (isCashAsset ? a.type === 'cash' : a.type !== 'cash'));
+    const primaryDefaultAsset =
+      sameTypeAssets.find((a) => a.id === (isCashAsset ? 'cba-1111' : 'cba-1121')) || sameTypeAssets[0];
+    const isPrimaryDefault = primaryDefaultAsset && String(primaryDefaultAsset.id) === String(target.id);
+
+    const accPrefix = isCashAsset ? '111' : '112';
+    const accNumNorm = String(target.account_number || '').trim().toLowerCase();
+    const bankNameNorm = String(target.bank_name || '').trim().toLowerCase();
+    const assetNameNorm = String(target.name || '').trim().toLowerCase();
+
+    const sql = `
+      SELECT v.*,
+             po.bank_name AS po_bank_name,
+             po.bank_account AS po_bank_account,
+             po.order_code AS po_order_code,
+             po.department AS po_department
+      FROM financial_vouchers v
+      LEFT JOIN payment_orders po ON po.voucher_id = v.voucher_code
+      WHERE (v.status IS NULL OR LOWER(v.status) != 'cancelled')
+        AND (v.debit_account LIKE ? OR v.credit_account LIKE ?)
+      ORDER BY v.created_at ASC, v.rowid ASC
+    `;
+
+    db.all('SELECT fullName, departmentName FROM Employee', [], (empErr, empRows) => {
+      const empList = !empErr && Array.isArray(empRows) ? empRows : [];
+      const empDeptMap = new Map();
+      const deptLeadMap = new Map();
+      for (const emp of empList) {
+        const fn = String(emp.fullName || '').trim();
+        const dn = String(emp.departmentName || '').trim();
+        if (fn && dn) {
+          empDeptMap.set(fn.toLowerCase(), { name: fn, department: dn });
+          const dnKey = dn.toLowerCase();
+          if (!deptLeadMap.has(dnKey)) deptLeadMap.set(dnKey, { name: fn, department: dn });
+        }
+      }
+
+      const findEmployeeByDeptKeywords = (keywords) => {
+        for (const emp of empList) {
+          const dn = String(emp.departmentName || '').toLowerCase();
+          if (keywords.some((kw) => dn.includes(kw))) {
+            return { name: String(emp.fullName || '').trim(), department: String(emp.departmentName || '').trim() };
+          }
+        }
+        return null;
+      };
+
+      const isGenericRoleLabel = (s) => {
+        const low = String(s || '').trim().toLowerCase();
+        if (!low) return true;
+        return (
+          low.startsWith('kế toán') ||
+          low.startsWith('phòng ') ||
+          low.startsWith('bộ phận') ||
+          low.startsWith('thủ kho') ||
+          low.startsWith('thủ quỹ') ||
+          low.startsWith('ban giám đốc') ||
+          low.startsWith('hệ thống') ||
+          low.includes('seajong')
+        );
+      };
+
+      const resolveExecutorAndDept = (rawExec, fallbackDept) => {
+        const raw = String(rawExec || '').trim();
+        const parenMatch = raw.match(/^(.*?)\s*\((.*?)\)\s*$/);
+        const cleanName = parenMatch ? parenMatch[1].trim() : raw;
+        const hint = parenMatch ? parenMatch[2].trim() : '';
+
+        // 1. Nếu khớp trực tiếp tên nhân sự thật trong bảng Employee
+        const exactEmp = empDeptMap.get(cleanName.toLowerCase());
+        if (exactEmp) return exactEmp;
+
+        // 2. Nếu là tên người thật (không phải nhãn vai trò/phòng ban chung chung)
+        if (cleanName && !isGenericRoleLabel(cleanName)) {
+          const combined = `${hint} ${fallbackDept || ''}`.toLowerCase();
+          const matchedDeptEmp =
+            combined.includes('kinh doanh') ? findEmployeeByDeptKeywords(['kinh doanh']) :
+            combined.includes('kho') ? findEmployeeByDeptKeywords(['kho']) :
+            combined.includes('sản xuất') ? findEmployeeByDeptKeywords(['sản xuất']) :
+            combined.includes('giám đốc') ? findEmployeeByDeptKeywords(['giám đốc']) :
+            findEmployeeByDeptKeywords(['kế toán', 'tài chính']);
+          return {
+            name: cleanName,
+            department: String(fallbackDept || '').trim() || matchedDeptEmp?.department || 'Tài chính – Kế toán',
+          };
+        }
+
+        // 3. Nếu dữ liệu cũ lưu nhãn vai trò chung (vd: "Kế toán thanh toán", "Phòng Kinh doanh Seajong"), ánh xạ về nhân sự phụ trách thực tế trong bảng Employee
+        const combined = `${raw} ${hint} ${fallbackDept || ''}`.toLowerCase();
+        if (combined.includes('kinh doanh') || combined.includes('sales')) {
+          return findEmployeeByDeptKeywords(['kinh doanh']) || { name: cleanName || 'Kinh doanh', department: 'Kinh doanh' };
+        }
+        if (combined.includes('kho') || combined.includes('vật tư')) {
+          return findEmployeeByDeptKeywords(['kho']) || { name: cleanName || 'Kho vận', department: 'Kho vận' };
+        }
+        if (combined.includes('sản xuất') || combined.includes('xưởng')) {
+          return findEmployeeByDeptKeywords(['sản xuất']) || { name: cleanName || 'Sản xuất', department: 'Sản xuất' };
+        }
+        if (combined.includes('giám đốc')) {
+          return findEmployeeByDeptKeywords(['giám đốc']) || { name: cleanName || 'Ban Giám đốc', department: 'Ban Giám đốc' };
+        }
+        if (combined.includes('marketing')) {
+          return findEmployeeByDeptKeywords(['marketing']) || { name: cleanName || 'Marketing', department: 'Marketing' };
+        }
+        return (
+          findEmployeeByDeptKeywords(['kế toán', 'tài chính']) || {
+            name: cleanName || 'Kế toán thanh toán',
+            department: String(fallbackDept || '').trim() || 'Tài chính – Kế toán',
+          }
+        );
+      };
+
+    db.all(sql, [`${accPrefix}%`, `${accPrefix}%`], (vErr, rows) => {
+      if (vErr) return res.status(500).json({ error: vErr.message });
+
+      const parseDateMs = (dStr, fallbackIso) => {
+        const s = String(dStr || '').trim();
+        const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (dmy) return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])).getTime();
+        const ymd = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (ymd) return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).getTime();
+        const fb = fallbackIso ? new Date(String(fallbackIso).replace(' ', 'T')).getTime() : 0;
+        return Number.isFinite(fb) ? fb : 0;
+      };
+
+      const extractTimeHms = (dStr, fallbackIso) => {
+        const s1 = String(dStr || '').trim();
+        const m1 = s1.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (m1) return `${m1[1].padStart(2, '0')}:${m1[2]}:${m1[3] || '00'}`;
+        const s2 = String(fallbackIso || '').trim();
+        const m2 = s2.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (m2) return `${m2[1].padStart(2, '0')}:${m2[2]}:${m2[3] || '00'}`;
+        return '08:30:00';
+      };
+
+      const matched = [];
+      for (const r of rows || []) {
+        let meta = {};
+        try {
+          if (r.metadata_json) meta = JSON.parse(r.metadata_json);
+        } catch {}
+
+        const metaAssetId = String(meta.cashAssetId || meta.bankAccountId || '').trim();
+        const notesLower = String(r.notes || '').toLowerCase();
+        const poAccLower = String(r.po_bank_account || '').toLowerCase();
+        const poBankLower = String(r.po_bank_name || '').toLowerCase();
+
+        let belongsToTarget = false;
+        let hasExplicitOwner = Boolean(metaAssetId);
+
+        if (metaAssetId) {
+          belongsToTarget = metaAssetId === String(target.id);
+        } else {
+          // Kiểm tra khớp theo số tài khoản hoặc tên ngân hàng trong notes / payment_order
+          const matchedOtherAsset = sameTypeAssets.find((other) => {
+            if (String(other.id) === String(target.id)) return false;
+            const oAcc = String(other.account_number || '').trim().toLowerCase();
+            const oBank = String(other.bank_name || '').trim().toLowerCase();
+            if (oAcc && oAcc.length >= 4 && !oAcc.startsWith('tk-') && (notesLower.includes(oAcc) || poAccLower.includes(oAcc))) {
+              return true;
+            }
+            if (oBank && oBank.length >= 3 && (notesLower.includes(oBank) || poBankLower.includes(oBank))) {
+              return true;
+            }
+            return false;
+          });
+
+          const matchesSelfByAcc =
+            accNumNorm &&
+            accNumNorm.length >= 4 &&
+            !accNumNorm.startsWith('tk-') &&
+            (notesLower.includes(accNumNorm) || poAccLower.includes(accNumNorm));
+          const matchesSelfByBank =
+            bankNameNorm &&
+            bankNameNorm.length >= 3 &&
+            bankNameNorm !== 'nội bộ công ty' &&
+            (notesLower.includes(bankNameNorm) || poBankLower.includes(bankNameNorm));
+          const matchesSelfByName =
+            assetNameNorm && assetNameNorm.length >= 4 && notesLower.includes(assetNameNorm);
+
+          if (matchesSelfByAcc || matchesSelfByBank || matchesSelfByName) {
+            belongsToTarget = true;
+            hasExplicitOwner = true;
+          } else if (matchedOtherAsset) {
+            belongsToTarget = false;
+            hasExplicitOwner = true;
+          } else if (!hasExplicitOwner && isPrimaryDefault) {
+            belongsToTarget = true;
+          }
+        }
+
+        if (!belongsToTarget) continue;
+
+        const amt = Math.abs(Number(r.amount) || 0);
+        if (amt <= 0) continue;
+
+        const debitStr = String(r.debit_account || '').trim();
+        const creditStr = String(r.credit_account || '').trim();
+        const isInflow = debitStr.startsWith(accPrefix);
+        const isOutflow = creditStr.startsWith(accPrefix) && !isInflow;
+
+        const execInfo = resolveExecutorAndDept(r.accountant || r.creator || r.cashier || '', r.po_department || '');
+        matched.push({
+          id: r.id,
+          date: r.date || '',
+          time: extractTimeHms(r.date, r.created_at),
+          sortTs: parseDateMs(r.date, r.created_at),
+          createdAt: r.created_at || '',
+          voucherCode: r.voucher_code || '',
+          voucherType: r.voucher_type || '',
+          referenceCode: r.reference_code || r.po_order_code || '',
+          partnerName: r.partner_name || r.payer_receiver_name || '',
+          executor: execInfo.name,
+          executorDepartment: execInfo.department,
+          description: r.reason || r.stage_title || (isInflow ? 'Thu tiền vào tài khoản' : 'Chi tiền từ tài khoản'),
+          paymentMethod: r.payment_method || (isCashAsset ? 'Tiền mặt' : 'Chuyển khoản'),
+          debitAccount: debitStr,
+          creditAccount: creditStr,
+          counterAccount: isInflow ? creditStr : debitStr,
+          cashIn: isInflow ? amt : 0,
+          cashOut: isOutflow ? amt : 0,
+          notes: r.notes || '',
+        });
+      }
+
+      matched.sort((a, b) => {
+        if (a.sortTs !== b.sortTs) return a.sortTs - b.sortTs;
+        return String(a.createdAt).localeCompare(String(b.createdAt));
+      });
+
+      const currentBalance = Number(target.balance) || 0;
+      const totalIn = matched.reduce((s, t) => s + t.cashIn, 0);
+      const totalOut = matched.reduce((s, t) => s + t.cashOut, 0);
+      const openingBalance = currentBalance - (totalIn - totalOut);
+
+      let running = openingBalance;
+      const transactions = matched.map((t) => {
+        running = running + t.cashIn - t.cashOut;
+        return {
+          ...t,
+          runningBalance: running,
+        };
+      });
+
+      res.json({
+        asset: {
+          id: target.id,
+          code: target.code,
+          name: target.name,
+          type: target.type,
+          bankName: target.bank_name || '',
+          accountNumber: target.account_number || '',
+          branch: target.branch || '',
+          balance: currentBalance,
+          currency: target.currency || 'VND',
+          managerName: target.manager_name || '',
+          status: target.status || 'active',
+          notes: target.notes || '',
+        },
+        summary: {
+          openingBalance,
+          totalIn,
+          totalOut,
+          closingBalance: currentBalance,
+          transactionCount: transactions.length,
+        },
+        transactions,
+      });
+    });
+    });
   });
 });
 
@@ -1203,7 +1489,70 @@ router.get('/api/debts/receivables', (req, res) => {
         entries,
       };
     });
-    res.json(formatted);
+
+    // Đính kèm chi tiết cấu thành đơn bán hàng (Tiền hàng, Chiết khấu, VAT, Chi phí khác) cho chế độ "Xem phụ phí"
+    db.all('SELECT id, code, tongTien, discount, vat, ghiChu FROM "SaleOrder"', [], (_soErr, soRows) => {
+      if (_soErr || !Array.isArray(soRows) || soRows.length === 0) {
+        return res.json(formatted);
+      }
+      db.all('SELECT saleOrderId, soLuong, donGia, thanhTien FROM "SaleOrderItem"', [], (_itErr, itRows) => {
+        const itemsByOrderId = new Map();
+        if (!_itErr && Array.isArray(itRows)) {
+          for (const it of itRows) {
+            if (!itemsByOrderId.has(it.saleOrderId)) itemsByOrderId.set(it.saleOrderId, []);
+            itemsByOrderId.get(it.saleOrderId).push(it);
+          }
+        }
+        const breakdownByCode = new Map();
+        for (const so of soRows) {
+          const codeKey = String(so.code || '').trim();
+          if (!codeKey) continue;
+          const its = itemsByOrderId.get(so.id) || [];
+          const grossAmount = Math.round(its.reduce((s, x) => s + (Number(x.soLuong) || 0) * (Number(x.donGia) || 0), 0));
+          const subtotal = Math.round(
+            its.reduce((s, x) => s + (Number(x.thanhTien) > 0 ? Number(x.thanhTien) : (Number(x.soLuong) || 0) * (Number(x.donGia) || 0)), 0)
+          );
+          const lineDiscount = Math.max(0, grossAmount - subtotal);
+          const orderDiscountPct = Math.min(100, Math.max(0, Number(so.discount) || 0));
+          const orderDiscount = subtotal > 0 && orderDiscountPct > 0 ? Math.round((subtotal * orderDiscountPct) / 100) : 0;
+          const totalDiscount = lineDiscount + orderDiscount;
+          const afterDiscount = Math.max(0, subtotal - orderDiscount);
+          const rawVat = Math.max(0, Number(so.vat) || 0);
+          const vatRate = rawVat > 0 && rawVat <= 100 ? rawVat : 0;
+          const vatAmount =
+            vatRate > 0
+              ? Math.round((afterDiscount * vatRate) / 100)
+              : rawVat > 100
+                ? Math.round(rawVat)
+                : 0;
+          let otherFee = 0;
+          const m = String(so.ghiChu || '').match(/Chi\s*phí\s*khác\s*:\s*([\d.,]+)/i);
+          if (m) otherFee = Math.max(0, Math.round(Number(m[1].replace(/[^\d]/g, '')) || 0));
+
+          breakdownByCode.set(codeKey, {
+            grossAmount: grossAmount || Number(so.tongTien) || 0,
+            lineDiscount,
+            orderDiscountPct,
+            orderDiscount,
+            totalDiscount,
+            vatRate,
+            vatAmount,
+            otherFee,
+            netTotal: Math.round(Number(so.tongTien) || 0),
+          });
+        }
+
+        for (const item of formatted) {
+          if (Array.isArray(item.entries)) {
+            item.entries = item.entries.map((ent) => {
+              const bd = breakdownByCode.get(String(ent.code || '').trim());
+              return bd ? { ...ent, priceBreakdown: bd } : ent;
+            });
+          }
+        }
+        res.json(formatted);
+      });
+    });
   });
 });
 
@@ -1318,7 +1667,49 @@ router.get('/api/debts/order-items/:code', (req, res) => {
   db.all(sql, [code, code], (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     if (rows && rows.length > 0) {
-      return res.json({ success: true, items: rows });
+      return db.get(
+        'SELECT tongTien, discount, vat, ghiChu FROM "SaleOrder" WHERE code = ? OR id = ? LIMIT 1',
+        [code, code],
+        (_soErr, so) => {
+          let priceBreakdown = null;
+          if (so) {
+            const grossAmount = Math.round(
+              rows.reduce((s, x) => s + (Number(x.soLuong) || 0) * (Number(x.donGia) || 0), 0)
+            );
+            const subtotal = Math.round(
+              rows.reduce(
+                (s, x) => s + (Number(x.thanhTien) > 0 ? Number(x.thanhTien) : (Number(x.soLuong) || 0) * (Number(x.donGia) || 0)),
+                0
+              )
+            );
+            const lineDiscount = Math.max(0, grossAmount - subtotal);
+            const orderDiscountPct = Math.min(100, Math.max(0, Number(so.discount) || 0));
+            const orderDiscount =
+              subtotal > 0 && orderDiscountPct > 0 ? Math.round((subtotal * orderDiscountPct) / 100) : 0;
+            const afterDiscount = Math.max(0, subtotal - orderDiscount);
+            const rawVat = Math.max(0, Number(so.vat) || 0);
+            const vatRate = rawVat > 0 && rawVat <= 100 ? rawVat : 0;
+            const vatAmount =
+              vatRate > 0 ? Math.round((afterDiscount * vatRate) / 100) : rawVat > 100 ? Math.round(rawVat) : 0;
+            let otherFee = 0;
+            const m = String(so.ghiChu || '').match(/Chi\s*phí\s*khác\s*:\s*([\d.,]+)/i);
+            if (m) otherFee = Math.max(0, Math.round(Number(m[1].replace(/[^\d]/g, '')) || 0));
+            priceBreakdown = {
+              kind: 'sale',
+              grossAmount: grossAmount || Math.round(Number(so.tongTien) || 0),
+              lineDiscount,
+              orderDiscountPct,
+              orderDiscount,
+              totalDiscount: lineDiscount + orderDiscount,
+              vatRate,
+              vatAmount,
+              otherFee,
+              netTotal: Math.round(Number(so.tongTien) || 0),
+            };
+          }
+          return res.json({ success: true, items: rows, priceBreakdown });
+        }
+      );
     }
 
     // Kiểm tra đơn mua hàng (PurchaseOrderItem / PurchaseOrder) cho Nhà cung cấp
@@ -1342,7 +1733,40 @@ router.get('/api/debts/order-items/:code', (req, res) => {
     `;
     db.all(poSql, [code, code, `%${code}%`, `%${code}%`], (poErr, poRows) => {
       if (!poErr && poRows && poRows.length > 0) {
-        return res.json({ success: true, items: poRows });
+        return db.get(
+          'SELECT tongTien, discount, vat, shippingFee FROM "PurchaseOrder" WHERE code = ? OR id = ? OR code LIKE ? LIMIT 1',
+          [code, code, `%${code}%`],
+          (_pErr, po) => {
+            let priceBreakdown = null;
+            if (po) {
+              const grossAmount = Math.round(
+                poRows.reduce(
+                  (s, x) => s + (Number(x.thanhTien) > 0 ? Number(x.thanhTien) : (Number(x.soLuong) || 0) * (Number(x.donGia) || 0)),
+                  0
+                )
+              );
+              const discountPct = Math.min(100, Math.max(0, Number(po.discount) || 0));
+              const discountAmount =
+                grossAmount > 0 && discountPct > 0 ? Math.round((grossAmount * discountPct) / 100) : 0;
+              const afterDiscount = Math.max(0, grossAmount - discountAmount);
+              const vatRate = Math.min(100, Math.max(0, Number(po.vat) || 0));
+              const vatAmount =
+                afterDiscount > 0 && vatRate > 0 ? Math.round((afterDiscount * vatRate) / 100) : 0;
+              const shippingFee = Math.max(0, Math.round(Number(po.shippingFee) || 0));
+              priceBreakdown = {
+                kind: 'purchase',
+                grossAmount: grossAmount || Math.round(Number(po.tongTien) || 0),
+                discountPct,
+                discountAmount,
+                vatRate,
+                vatAmount,
+                shippingFee,
+                netTotal: Math.round(Number(po.tongTien) || 0),
+              };
+            }
+            return res.json({ success: true, items: poRows, priceBreakdown });
+          }
+        );
       }
 
       // Kiểm tra bản sao bất biến debt_order_snapshots (khi đơn hàng gốc đã bị xóa)
@@ -1670,13 +2094,15 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
     stageCode,
     debitAccount,
     creditAccount,
+    bankAccountId,
+    cashAssetId,
     bankAccount,
     bankRef,
     payerName,
     payerAddress,
     accountant,
     originalDocsCount,
-  } = req.body;
+  } = req.body || {};
   const payAmt = Number(amount) || 0;
   const actualMethod = paymentMethod || method || 'Chuyển khoản';
   const actualNote = paymentNote || note || '';
@@ -1712,53 +2138,105 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
     }
 
     const explicitTxType = String(req.body.txType || '').trim().toLowerCase();
+    const NON_CASH_REC_TYPES = [
+      'trade_discount',
+      'price_reduction',
+      'return_deduction',
+      'payment_discount',
+      'sales_bonus',
+      'discount',
+      'bonus',
+      'adjustment',
+    ];
+    const isNonCashAdjustment =
+      Boolean(req.body.isNonCash) ||
+      NON_CASH_REC_TYPES.includes(explicitTxType) ||
+      (Boolean(debitAccount) && !String(debitAccount).startsWith('111') && !String(debitAccount).startsWith('112'));
     const isCustomerAdvance =
-      explicitTxType === 'advance' ||
-      Boolean(req.body.isAdvance) ||
-      Number(row.contract_value || 0) === 0 ||
-      entries.length === 0;
-    const resolvedTxType =
-      ['payment', 'advance', 'discount', 'bonus', 'adjustment', 'return_deduction', 'reconciliation'].includes(explicitTxType)
-        ? explicitTxType
-        : isCustomerAdvance
-          ? 'advance'
-          : 'payment';
+      !isNonCashAdjustment &&
+      (explicitTxType === 'advance' ||
+        Boolean(req.body.isAdvance) ||
+        Number(row.contract_value || 0) === 0 ||
+        entries.length === 0);
+    const resolvedTxType = [
+      'payment',
+      'advance',
+      'trade_discount',
+      'price_reduction',
+      'payment_discount',
+      'sales_bonus',
+      'discount',
+      'bonus',
+      'adjustment',
+      'return_deduction',
+      'reconciliation',
+    ].includes(explicitTxType)
+      ? explicitTxType
+      : isCustomerAdvance
+        ? 'advance'
+        : 'payment';
     const txTypeLabelMap = {
       payment: 'Phiếu thu',
       advance: 'Khách trả trước',
-      discount: 'Chiết khấu bổ sung',
+      trade_discount: 'Chiết khấu thương mại',
+      price_reduction: 'Giảm giá hàng bán',
+      return_deduction: 'Hàng bán bị trả lại / Giảm trừ nợ',
+      payment_discount: 'Chiết khấu thanh toán',
+      sales_bonus: 'Thưởng hỗ trợ bán hàng',
+      discount: 'Chiết khấu thương mại',
       bonus: 'Thưởng doanh số',
       adjustment: 'Điều chỉnh công nợ',
-      return_deduction: 'Giảm trừ công nợ',
       reconciliation: 'Đối soát',
     };
 
-    const resolvedVCode = receiptCode || `PT-${Date.now().toString().slice(-6)}`;
+    const defaultPrefix = isNonCashAdjustment
+      ? resolvedTxType.includes('bonus')
+        ? 'TH'
+        : resolvedTxType.includes('discount')
+          ? 'CK'
+          : 'GT'
+      : 'PT';
+    const resolvedVCode = receiptCode || `${defaultPrefix}-${Date.now().toString().slice(-6)}`;
+    const vatRateVal = Math.max(0, Number(req.body.vatRate || 0));
+    const vatAmtVal = Math.max(0, Math.round(Number(req.body.vatAmount || 0)));
+    const netAmtVal =
+      vatAmtVal > 0 && vatAmtVal < payAmt
+        ? payAmt - vatAmtVal
+        : Math.max(0, Math.round(Number(req.body.netAmount || payAmt)));
+
     const payRecord = {
       id: `PAY-${Date.now()}`,
       code: resolvedVCode,
       receiptCode: resolvedVCode,
       title:
         actualNote ||
-        (isCustomerAdvance
-          ? `Khách hàng trả tiền trước (Ứng trước) - ${row.customer_name || ''}`
-          : `Thu tiền khách hàng theo phiếu ${resolvedVCode}`),
+        (isNonCashAdjustment
+          ? `${txTypeLabelMap[resolvedTxType] || 'Giảm trừ công nợ'} - ${row.customer_name || ''}`
+          : isCustomerAdvance
+            ? `Khách hàng trả tiền trước (Ứng trước) - ${row.customer_name || ''}`
+            : `Thu tiền khách hàng theo phiếu ${resolvedVCode}`),
       date: actualDate,
       time: actualTime,
       amount: payAmt,
-      method: actualMethod,
+      netAmount: netAmtVal,
+      vatRate: vatRateVal,
+      vatAmount: vatAmtVal,
+      method: isNonCashAdjustment ? 'Bù trừ công nợ' : actualMethod,
       note: actualNote,
       isAdvance: isCustomerAdvance,
+      isNonCash: isNonCashAdjustment,
       txType: resolvedTxType,
-      type: 'receipt',
+      type: isNonCashAdjustment ? 'adjustment' : 'receipt',
       typeLabel: txTypeLabelMap[resolvedTxType] || 'Phiếu thu',
       debitAccount: actualDebit,
       creditAccount: actualCredit,
-      bankAccount: bankAccount || '',
-      bankRef: bankRef || '',
+      bankAccountId: isNonCashAdjustment ? '' : bankAccountId || cashAssetId || '',
+      bankAccount: isNonCashAdjustment ? '' : bankAccount || '',
+      bankRef: isNonCashAdjustment ? '' : bankRef || '',
       payerName: payerName || row.customer_name || '',
       payerAddress: payerAddress || row.customer_address || '',
-      accountant: accountant || 'Phạm Thu Hằng (Kế toán thanh toán)',
+      accountant: accountant || 'Kế toán công nợ',
+      adjustmentInvoiceNo: String(req.body.adjustmentInvoiceNo || '').trim(),
       originalDocsCount: originalDocsCount || '',
     };
 
@@ -1848,13 +2326,19 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
           actualNote ? `Ghi chú: ${actualNote}` : '',
         ].filter(Boolean).join(' | ');
 
+        const voucherMetaJson = JSON.stringify({
+          cashAssetId: bankAccountId || cashAssetId || payRecord.bankAccountId || '',
+          bankAccountId: bankAccountId || cashAssetId || payRecord.bankAccountId || '',
+          bankAccount: bankAccount || '',
+          bankRef: bankRef || '',
+        });
         const vSql = `
           INSERT INTO financial_vouchers (
             id, voucher_code, voucher_type, date, partner_type, partner_name, partner_code,
             payer_receiver_name, address, amount, reason, payment_method, debit_account,
             credit_account, reference_code, stage_title, notes, creator, accountant,
-            cashier, director, has_stamp, status, updated_at
-          ) VALUES (?, ?, 'receipt', ?, 'customer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP)
+            cashier, director, has_stamp, status, metadata_json, updated_at
+          ) VALUES (?, ?, 'receipt', ?, 'customer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', ?, CURRENT_TIMESTAMP)
           ON CONFLICT(voucher_code) DO UPDATE SET
             date = excluded.date,
             amount = excluded.amount,
@@ -1869,6 +2353,7 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
             stage_title = excluded.stage_title,
             notes = excluded.notes,
             accountant = excluded.accountant,
+            metadata_json = excluded.metadata_json,
             updated_at = CURRENT_TIMESTAMP
         `;
         db.run(
@@ -1893,47 +2378,232 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
             payRecord.accountant || 'Phòng Tài chính - Kế toán',
             '',
             'Lê Công Vụ',
+            voucherMetaJson,
           ],
           (vErr) => {
             if (vErr) console.warn('Lỗi ghi financial_vouchers từ thu nợ:', vErr.message);
           }
         );
 
-        // Đồng bộ tăng số dư quỹ tiền mặt (TK 1111) hoặc ngân hàng (TK 1121) tương ứng với phiếu thu
-        if (payAmt > 0 && (actualDebit === '1111' || actualDebit === '1121')) {
-          updateCashOrBankBalance(db, {
-            accountId: b.bankAccountId || b.cashAssetId || payRecord.bankAccountId || null,
-            isCash: actualDebit === '1111',
-            delta: payAmt,
+        const sendResponse = () => {
+          res.json({
+            id,
+            code: row.code,
+            customerId: row.customer_id,
+            customerName: row.customer_name,
+            customerAddress: row.customer_address || '',
+            customerCode: row.customer_code || '',
+            customerPhone: row.customer_phone || '',
+            projectName: row.project_name || '',
+            contractValue: contractVal,
+            paidAmount: newPaid,
+            remainingAmount: newRemaining,
+            dueDate: row.due_date || '',
+            managerName: row.manager_name || '',
+            status: newStatus,
+            statusLabel: newStatusLabel,
+            notes: row.notes || '',
+            entries,
+            success: true,
+            newPaid,
+            newRemaining,
+            message: 'Đã ghi nhận thanh toán công nợ thành công'
           });
-        }
+          syncAllSubledgersToJournal(db).catch((e) => console.warn('Lỗi auto-sync journal sau khi thu nợ:', e.message));
+        };
 
-        res.json({
-          id,
-          code: row.code,
-          customerId: row.customer_id,
-          customerName: row.customer_name,
-          customerAddress: row.customer_address || '',
-          customerCode: row.customer_code || '',
-          customerPhone: row.customer_phone || '',
-          projectName: row.project_name || '',
-          contractValue: contractVal,
-          paidAmount: newPaid,
-          remainingAmount: newRemaining,
-          dueDate: row.due_date || '',
-          managerName: row.manager_name || '',
-          status: newStatus,
-          statusLabel: newStatusLabel,
-          notes: row.notes || '',
-          entries,
-          success: true,
-          newPaid,
-          newRemaining,
-          message: 'Đã ghi nhận thanh toán công nợ thành công'
-        });
-        syncAllSubledgersToJournal(db).catch((e) => console.warn('Lỗi auto-sync journal sau khi thu nợ:', e.message));
+        // Đồng bộ tăng số dư quỹ tiền mặt (TK 1111) hoặc ngân hàng (TK 1121) chỉ khi là phiếu thu tiền thật (không phải bù trừ công nợ)
+        if (!isNonCashAdjustment && payAmt > 0 && (actualDebit === '1111' || actualDebit === '1121')) {
+          updateCashOrBankBalance(
+            db,
+            {
+              accountId: bankAccountId || cashAssetId || payRecord.bankAccountId || null,
+              isCash: actualDebit === '1111',
+              delta: payAmt,
+            },
+            sendResponse
+          );
+        } else {
+          sendResponse();
+        }
       }
     );
+  });
+});
+
+// Tự động tính gợi ý thưởng doanh số / chiết khấu thương mại theo Tháng / Quý / Năm dựa trên chính sách đại lý
+router.get('/api/debts/receivables/:id/bonus-suggestion', (req, res) => {
+  const { id } = req.params;
+  const period = ['month', 'quarter', 'year'].includes(String(req.query.period || '').toLowerCase())
+    ? String(req.query.period).toLowerCase()
+    : 'quarter';
+  const now = new Date();
+  const year = Number(req.query.year) || now.getFullYear();
+  const defaultIdx = period === 'month' ? now.getMonth() + 1 : Math.floor(now.getMonth() / 3) + 1;
+  const periodIndex = Number(req.query.periodIndex) || defaultIdx;
+
+  let startMonth = 1;
+  let endMonth = 12;
+  let periodLabel = `Năm ${year}`;
+  if (period === 'month') {
+    startMonth = Math.min(12, Math.max(1, periodIndex));
+    endMonth = startMonth;
+    periodLabel = `Tháng ${String(startMonth).padStart(2, '0')}/${year}`;
+  } else if (period === 'quarter') {
+    const q = Math.min(4, Math.max(1, periodIndex));
+    startMonth = (q - 1) * 3 + 1;
+    endMonth = q * 3;
+    periodLabel = `Quý ${q}/${year}`;
+  }
+
+  const startMs = new Date(year, startMonth - 1, 1, 0, 0, 0).getTime();
+  const endMs = new Date(year, endMonth, 0, 23, 59, 59, 999).getTime();
+
+  const extractPct = (text, fallback) => {
+    const m = String(text || '').match(/(\d+(?:[.,]\d+)?)\s*%/);
+    if (!m) return fallback;
+    const n = parseFloat(m[1].replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+
+  db.get('SELECT * FROM debt_receivables WHERE id = ? OR code = ?', [id, id], (err, recRow) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!recRow) return res.status(404).json({ error: 'Không tìm thấy công nợ khách hàng' });
+
+    const customerQuery = recRow.customer_id
+      ? 'SELECT * FROM "Customer" WHERE id = ? OR LOWER(name) = LOWER(?) LIMIT 1'
+      : 'SELECT * FROM "Customer" WHERE LOWER(name) = LOWER(?) LIMIT 1';
+    const customerParams = recRow.customer_id
+      ? [recRow.customer_id, recRow.customer_name || '']
+      : [recRow.customer_name || ''];
+
+    db.get(customerQuery, customerParams, (_cErr, custRow) => {
+      const targetCustomerId = custRow?.id || recRow.customer_id || '';
+      const saleSql = targetCustomerId
+        ? `SELECT id, code, ngayDat, tongTien, trangThai FROM "SaleOrder" WHERE customerId = ? AND LOWER(COALESCE(trangThai, '')) NOT IN ('cancelled', 'draft', 'rejected', 'huy')`
+        : `SELECT id, code, ngayDat, tongTien, trangThai FROM "SaleOrder" WHERE 1=0`;
+
+      db.all(saleSql, targetCustomerId ? [targetCustomerId] : [], (_oErr, orders) => {
+        const orderList = Array.isArray(orders) ? orders : [];
+        let periodRevenue = 0;
+        let orderCount = 0;
+
+        for (const o of orderList) {
+          const ts = typeof o.ngayDat === 'number' ? o.ngayDat : new Date(o.ngayDat || 0).getTime();
+          if (Number.isFinite(ts) && ts >= startMs && ts <= endMs) {
+            periodRevenue += Math.max(0, Number(o.tongTien) || 0);
+            orderCount++;
+          }
+        }
+
+        // Nếu không có SaleOrder khớp trực tiếp, tính bổ sung từ entries_json của công nợ trong kỳ
+        let entries = [];
+        try { entries = JSON.parse(recRow.entries_json || '[]'); } catch {}
+        let alreadyAwarded = 0;
+        const parseDateToMs = (dStr) => {
+          const s = String(dStr || '').trim();
+          const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (dmy) return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])).getTime();
+          const ymd = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+          if (ymd) return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).getTime();
+          return 0;
+        };
+
+        if (periodRevenue === 0) {
+          for (const ent of entries) {
+            if (ent.isOpening || ent.entryKind === 'advance') continue;
+            const eMs = parseDateToMs(ent.date);
+            if (eMs >= startMs && eMs <= endMs) {
+              const v = Math.max(0, Number(ent.contractValue || ent.amount || 0));
+              if (v > 0) {
+                periodRevenue += v;
+                orderCount++;
+              }
+            }
+          }
+        }
+
+        for (const ent of entries) {
+          const pays = Array.isArray(ent.payments) ? ent.payments : [];
+          for (const p of pays) {
+            if (['trade_discount', 'sales_bonus', 'bonus', 'discount'].includes(String(p.txType || '').toLowerCase())) {
+              const pMs = parseDateToMs(p.date);
+              if (pMs >= startMs && pMs <= endMs) {
+                alreadyAwarded += Math.max(0, Number(p.netAmount || p.amount || 0));
+              }
+            }
+          }
+        }
+
+        // Đọc chính sách thưởng của đại lý từ Customer
+        const annualCommitment = Number(String(custRow?.doanhSoCamKet || '').replace(/[^\d]/g, '')) || 0;
+        const periodTarget =
+          annualCommitment > 0
+            ? period === 'year'
+              ? annualCommitment
+              : period === 'quarter'
+                ? Math.round(annualCommitment / 4)
+                : Math.round(annualCommitment / 12)
+            : period === 'year'
+              ? 1_000_000_000
+              : period === 'quarter'
+                ? 250_000_000
+                : 80_000_000;
+
+        const baseRate = extractPct(custRow?.thuongDoanhSoNam, period === 'year' ? 2 : period === 'quarter' ? 1.5 : 1);
+        const exceedRate = extractPct(custRow?.thuongVuotDoanhSo, 3);
+        const paymentBonusRate = extractPct(custRow?.thuongThanhToan, 2);
+
+        const achievementPct = periodTarget > 0 ? Math.round((periodRevenue / periodTarget) * 1000) / 10 : 0;
+        let grossSuggestedBonus = 0;
+        let policySummary = '';
+
+        if (periodRevenue <= 0) {
+          policySummary = `Chưa có doanh số phát sinh trong ${periodLabel}`;
+        } else if (periodRevenue >= periodTarget) {
+          const basePart = Math.round((periodTarget * baseRate) / 100);
+          const exceedPart = Math.round(((periodRevenue - periodTarget) * exceedRate) / 100);
+          grossSuggestedBonus = basePart + exceedPart;
+          policySummary =
+            exceedPart > 0
+              ? `Đạt ${achievementPct}% chỉ tiêu (${baseRate}% định mức + ${exceedRate}% phần vượt)`
+              : `Đạt ${achievementPct}% chỉ tiêu (${baseRate}% doanh số)`;
+        } else {
+          // Chưa đạt 100% chỉ tiêu: gợi ý mức chiết khấu thương mại bậc cơ bản nếu >= 50% chỉ tiêu
+          if (achievementPct >= 50) {
+            const partialRate = Math.round((baseRate / 2) * 10) / 10;
+            grossSuggestedBonus = Math.round((periodRevenue * partialRate) / 100);
+            policySummary = `Đạt ${achievementPct}% chỉ tiêu (gợi ý bậc khuyến khích ${partialRate}%)`;
+          } else {
+            policySummary = `Đạt ${achievementPct}% chỉ tiêu ${periodLabel} (chưa đạt ngưỡng thưởng 50%)`;
+          }
+        }
+
+        const suggestedBonus = Math.max(0, grossSuggestedBonus - alreadyAwarded);
+
+        res.json({
+          success: true,
+          period,
+          year,
+          periodIndex,
+          periodLabel,
+          customerName: recRow.customer_name || custRow?.name || '',
+          orderCount,
+          periodRevenue,
+          periodTarget,
+          annualCommitment,
+          achievementPct,
+          baseRate,
+          exceedRate,
+          paymentBonusRate,
+          grossSuggestedBonus,
+          alreadyAwarded,
+          suggestedBonus,
+          policySummary,
+          hasCustomPolicy: Boolean(annualCommitment > 0 || custRow?.thuongDoanhSoNam),
+        });
+      });
+    });
   });
 });
 
@@ -2374,7 +3044,56 @@ router.get('/api/debts/payables', (req, res) => {
         entries,
       };
     });
-    res.json(formatted);
+
+    // Đính kèm chi tiết cấu thành đơn mua hàng (Tiền hàng, Chiết khấu NCC, Thuế GTGT, Cước vận chuyển) cho chế độ "Xem phụ phí"
+    db.all('SELECT id, code, tongTien, discount, vat, shippingFee FROM "PurchaseOrder"', [], (_poErr, poRows) => {
+      if (_poErr || !Array.isArray(poRows) || poRows.length === 0) {
+        return res.json(formatted);
+      }
+      db.all('SELECT purchaseOrderId, soLuong, donGia, thanhTien FROM "PurchaseOrderItem"', [], (_itErr, itRows) => {
+        const itemsByPoId = new Map();
+        if (!_itErr && Array.isArray(itRows)) {
+          for (const it of itRows) {
+            if (!itemsByPoId.has(it.purchaseOrderId)) itemsByPoId.set(it.purchaseOrderId, []);
+            itemsByPoId.get(it.purchaseOrderId).push(it);
+          }
+        }
+        const breakdownByCode = new Map();
+        for (const po of poRows) {
+          const codeKey = String(po.code || '').trim();
+          if (!codeKey) continue;
+          const its = itemsByPoId.get(po.id) || [];
+          const grossAmount = Math.round(
+            its.reduce((s, x) => s + (Number(x.thanhTien) > 0 ? Number(x.thanhTien) : (Number(x.soLuong) || 0) * (Number(x.donGia) || 0)), 0)
+          );
+          const discountPct = Math.min(100, Math.max(0, Number(po.discount) || 0));
+          const discountAmount = grossAmount > 0 && discountPct > 0 ? Math.round((grossAmount * discountPct) / 100) : 0;
+          const afterDiscount = Math.max(0, grossAmount - discountAmount);
+          const vatRate = Math.min(100, Math.max(0, Number(po.vat) || 0));
+          const vatAmount = afterDiscount > 0 && vatRate > 0 ? Math.round((afterDiscount * vatRate) / 100) : 0;
+          const shippingFee = Math.max(0, Math.round(Number(po.shippingFee) || 0));
+          breakdownByCode.set(codeKey, {
+            grossAmount: grossAmount || Math.round(Number(po.tongTien) || 0),
+            discountPct,
+            discountAmount,
+            vatRate,
+            vatAmount,
+            shippingFee,
+            netTotal: Math.round(Number(po.tongTien) || 0),
+          });
+        }
+
+        for (const item of formatted) {
+          if (Array.isArray(item.entries)) {
+            item.entries = item.entries.map((ent) => {
+              const bd = breakdownByCode.get(String(ent.code || '').trim());
+              return bd ? { ...ent, priceBreakdown: bd } : ent;
+            });
+          }
+        }
+        res.json(formatted);
+      });
+    });
   });
 });
 
@@ -2859,6 +3578,187 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
       });
     }
     proceedPayment(assetRow.id);
+  });
+});
+
+// Ghi nhận chiết khấu, thưởng, giảm trừ công nợ phải trả NCC (phi tiền mặt - không qua Quỹ/Ngân hàng)
+router.post('/api/debts/payables/:id/adjustments', (req, res) => {
+  const { id } = req.params;
+  const b = req.body || {};
+  const totalAmt = Math.round(Number(b.amount) || 0);
+  if (totalAmt <= 0) {
+    return res.status(400).json({ error: 'Số tiền điều chỉnh/giảm trừ phải lớn hơn 0' });
+  }
+
+  const rawTxType = String(b.txType || 'trade_discount').trim().toLowerCase();
+  const txTypeLabelMap = {
+    trade_discount: 'Chiết khấu thương mại NCC',
+    payment_discount: 'Chiết khấu thanh toán được hưởng',
+    supplier_bonus: 'Thưởng doanh số / Hỗ trợ từ NCC',
+    return_deduction: 'Giảm trừ hàng lỗi / Trả lại hàng mua',
+    adjustment: 'Điều chỉnh giảm công nợ NCC',
+  };
+  const defaultCreditMap = {
+    trade_discount: '632',
+    payment_discount: '515',
+    supplier_bonus: '711',
+    return_deduction: '156',
+    adjustment: '711',
+  };
+  const resolvedTxType = txTypeLabelMap[rawTxType] ? rawTxType : 'trade_discount';
+  const creditAccount = String(b.creditAccount || defaultCreditMap[resolvedTxType] || '632').trim();
+  const debitAccount = '331';
+  const vatRate = Math.max(0, Number(b.vatRate || 0));
+  const vatAmount = Math.max(0, Math.round(Number(b.vatAmount || 0)));
+  const netAmount = vatAmount > 0 && vatAmount < totalAmt ? totalAmt - vatAmount : totalAmt;
+  const prefix = resolvedTxType === 'supplier_bonus' ? 'TH' : resolvedTxType.includes('discount') ? 'CK' : 'GT';
+  const voucherCode = String(b.voucherCode || '').trim() || `${prefix}-NCC-${Date.now().toString().slice(-6)}`;
+  const parsedDate = parseAccountingDateTime(b.date || b.paymentDate);
+  const dateStr = parsedDate.dateStr;
+  const timeStr = parsedDate.timeStr;
+  const noteStr = String(b.note || b.paymentNote || '').trim();
+  const accountantName = String(b.accountant || b.creator || 'Kế toán công nợ').trim();
+
+  db.get('SELECT * FROM debt_payables WHERE id = ? OR code = ?', [id, id], (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy khoản công nợ nhà cung cấp' });
+
+    let entries = [];
+    try { entries = JSON.parse(row.entries_json || '[]'); } catch {}
+
+    const newPaid = (Number(row.paid_amount) || 0) + totalAmt;
+    const totalVal = Number(row.total_amount) || 0;
+    const newRemaining = Math.max(0, totalVal - newPaid);
+    const newStatus = newRemaining <= 0 ? 'completed' : (newPaid > 0 ? 'pending' : row.status);
+    const newStatusLabel = newRemaining <= 0 ? 'Đã hoàn tất' : (newPaid > 0 ? 'Thanh toán một phần' : row.status_label);
+
+    const adjEntry = {
+      id: `ENTRY-AP-ADJ-${Date.now()}`,
+      code: voucherCode,
+      title: noteStr || `${txTypeLabelMap[resolvedTxType]} - ${row.supplier_name}`,
+      date: dateStr,
+      time: timeStr,
+      totalAmount: totalAmt,
+      paidAmount: totalAmt,
+      amount: totalAmt,
+      netAmount,
+      vatRate,
+      vatAmount,
+      remainingAmount: 0,
+      status: 'completed',
+      statusLabel: txTypeLabelMap[resolvedTxType],
+      debitAccount,
+      creditAccount,
+      paymentMethod: 'Bù trừ công nợ',
+      accountant: accountantName,
+      adjustmentInvoiceNo: String(b.adjustmentInvoiceNo || '').trim(),
+      entryKind: 'adjustment',
+      isNonCash: true,
+      txType: resolvedTxType,
+      typeLabel: txTypeLabelMap[resolvedTxType],
+      type: 'adjustment',
+    };
+    entries.push(adjEntry);
+
+    const nowEpoch = Date.now();
+    const recordEpoch = parsedDate.epochMs;
+    const isTransporter = row.partner_type === 'transporter' || row.code?.startsWith('CNVC');
+    db.get(
+      isTransporter
+        ? 'SELECT id FROM Carrier WHERE name = ? COLLATE NOCASE'
+        : 'SELECT id FROM Supplier WHERE name = ? COLLATE NOCASE',
+      [row.supplier_name],
+      (_lookupErr, partnerRow) => {
+        const resolvedCarrierId = isTransporter ? (partnerRow?.id || null) : null;
+        const resolvedSupplierId = !isTransporter ? (partnerRow?.id || null) : null;
+        db.run(
+          `INSERT OR REPLACE INTO "Debt" (
+            "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
+            "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
+          ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
+          [
+            `debt-pay-adj-${voucherCode}`,
+            resolvedCarrierId,
+            resolvedSupplierId,
+            row.supplier_name || 'Nhà cung cấp',
+            totalAmt,
+            recordEpoch,
+            adjEntry.title,
+            voucherCode,
+            recordEpoch,
+            nowEpoch,
+          ],
+          () => {}
+        );
+      }
+    );
+
+    db.run(
+      'UPDATE debt_payables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [newPaid, newRemaining, newStatus, newStatusLabel, JSON.stringify(entries), row.id],
+      function (updateErr) {
+        if (updateErr) return res.status(500).json({ error: updateErr.message });
+        res.json({
+          success: true,
+          voucherCode,
+          newPaid,
+          newRemaining,
+          entry: adjEntry,
+          message: `Đã ghi nhận ${txTypeLabelMap[resolvedTxType]} và tự động đồng bộ Sổ nhật ký chung`,
+        });
+        syncAllSubledgersToJournal(db).catch((e) =>
+          console.warn('Lỗi auto-sync journal sau khi điều chỉnh công nợ NCC:', e.message)
+        );
+      }
+    );
+  });
+});
+
+// Xóa / Hoàn tác chứng từ Chiết khấu, Thưởng, Giảm trừ công nợ NCC
+router.delete('/api/debts/payables/:id/adjustments/:code', (req, res) => {
+  const { id } = req.params;
+  const targetCode = decodeURIComponent(String(req.params.code || '')).trim();
+  if (!targetCode) return res.status(400).json({ error: 'Thiếu mã chứng từ cần xóa' });
+
+  db.get('SELECT * FROM debt_payables WHERE id = ? OR code = ?', [id, id], (err, row) => {
+    if (err) return res.status(500).json({ error: err.message });
+    if (!row) return res.status(404).json({ error: 'Không tìm thấy khoản công nợ nhà cung cấp' });
+
+    let entries = [];
+    try { entries = JSON.parse(row.entries_json || '[]'); } catch {}
+
+    let removedAmt = 0;
+    const nextEntries = entries.filter((e) => {
+      const c = String(e.code || '').trim();
+      if (c === targetCode) {
+        removedAmt += Math.abs(Number(e.paidAmount ?? e.amount ?? e.totalAmount) || 0);
+        return false;
+      }
+      return true;
+    });
+
+    if (nextEntries.length === entries.length) {
+      return res.status(404).json({ error: `Không tìm thấy chứng từ ${targetCode}` });
+    }
+
+    const newPaid = Math.max(0, (Number(row.paid_amount) || 0) - removedAmt);
+    const totalVal = Number(row.total_amount) || 0;
+    const newRemaining = Math.max(0, totalVal - newPaid);
+    const newStatus = newRemaining <= 0 ? 'completed' : newPaid > 0 ? 'pending' : 'pending';
+    const newStatusLabel = newRemaining <= 0 ? 'Đã hoàn tất' : newPaid > 0 ? 'Thanh toán một phần' : 'Chưa thanh toán';
+
+    db.run('DELETE FROM "Debt" WHERE "referenceId" = ? OR "id" = ?', [targetCode, `debt-pay-adj-${targetCode}`], () => {});
+    db.run(
+      'UPDATE debt_payables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [newPaid, newRemaining, newStatus, newStatusLabel, JSON.stringify(nextEntries), row.id],
+      function (uErr) {
+        if (uErr) return res.status(500).json({ error: uErr.message });
+        res.json({ success: true, removedCode: targetCode, removedAmt, newPaid, newRemaining });
+        syncAllSubledgersToJournal(db).catch((e) =>
+          console.warn('Lỗi auto-sync journal sau khi xóa điều chỉnh công nợ NCC:', e.message)
+        );
+      }
+    );
   });
 });
 
@@ -3729,6 +4629,13 @@ router.post('/api/debts/expenses', (req, res) => {
   const id = b.id || `EXP-${Date.now()}`;
   const code = b.code || `PC-${Date.now().toString().slice(-4)}`;
   const amt = Number(b.amount) || 0;
+  // Kiểm soát Điều 26 NĐ 181/2025 & NĐ 320/2025: chi tiền mặt (1111) >= 5.000.000 đ không đủ ĐK khấu trừ GTGT & chi phí được trừ TNDN
+  const violatesCash5M = String(b.creditAccount || '').startsWith('111') && amt >= 5_000_000;
+  const rawNotes = String(b.notes || '').trim();
+  const complianceTag = '[LOAI_TRU_TNDN_TIEN_MAT_5TR]';
+  const finalNotes = violatesCash5M && !rawNotes.includes(complianceTag)
+    ? `${rawNotes ? `${rawNotes} | ` : ''}${complianceTag} Chi tiền mặt ≥ 5.000.000 đ (NĐ 181/2025 & NĐ 320/2025)`
+    : rawNotes;
 
   const sql = `
     INSERT OR REPLACE INTO financial_expenses (
@@ -3753,7 +4660,7 @@ router.post('/api/debts/expenses', (req, res) => {
       b.spender || '',
       b.status || 'approved',
       b.statusLabel || 'Đã chi tiền',
-      b.notes || '',
+      finalNotes,
       b.debitAccount || '',
       b.debitAccountName || '',
       b.creditAccount || '',

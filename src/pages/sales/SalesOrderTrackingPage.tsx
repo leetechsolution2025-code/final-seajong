@@ -6,6 +6,7 @@ import { Pagination } from '../../components/common/Pagination';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { RejectReasonModal } from '../../components/common/RejectReasonModal';
 import { EventOffcanvas } from '../../components/common/EventOffcanvas';
 import { Offcanvas } from '../../components/common/Offcanvas';
 import { DataRetentionOffcanvas } from '../../components/common/DataRetentionOffcanvas';
@@ -917,16 +918,22 @@ export const SalesOrderTrackingPage: React.FC = () => {
     }
   };
 
-  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+  const [rejectOrderTarget, setRejectOrderTarget] = useState<{ id: string; code?: string | null; customerName?: string } | null>(null);
+
+  const handleUpdateOrderStatus = async (orderId: string, newStatus: string, rejectionReason?: string) => {
     setUpdatingOrderStatus(true);
     try {
       const res = await fetch(`/api/plan-finance/sales/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trangThai: newStatus }),
+        body: JSON.stringify({
+          trangThai: newStatus,
+          ...(rejectionReason ? { rejectionReason, ghiChu: rejectionReason } : {}),
+        }),
       });
       if (res.ok) {
         setSelectedOrder((prev) => (prev && prev.id === orderId ? { ...prev, trangThai: newStatus } : prev));
+        setRejectOrderTarget(null);
         fetchDealerOrders();
         fetchOrders();
       }
@@ -2987,7 +2994,13 @@ export const SalesOrderTrackingPage: React.FC = () => {
                     variant="danger"
                     size="sm"
                     disabled={updatingOrderStatus}
-                    onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'rejected')}
+                    onClick={() =>
+                      setRejectOrderTarget({
+                        id: selectedOrder.id,
+                        code: selectedOrder.code,
+                        customerName: selectedOrder.customer?.name || selectedOrder.nguoiNhan || undefined,
+                      })
+                    }
                     className="text-[13px] font-semibold"
                   >
                     Từ chối
@@ -3424,6 +3437,19 @@ export const SalesOrderTrackingPage: React.FC = () => {
         <EventOffcanvas
           isOpen={isEventCalendarOpen}
           onClose={() => setIsEventCalendarOpen(false)}
+        />
+
+        <RejectReasonModal
+          isOpen={!!rejectOrderTarget}
+          onClose={() => setRejectOrderTarget(null)}
+          title="Từ chối đơn hàng"
+          itemTitle={rejectOrderTarget?.code ? `Đơn hàng ${rejectOrderTarget.code}` : undefined}
+          itemSubtitle={rejectOrderTarget?.customerName || undefined}
+          isLoading={updatingOrderStatus}
+          onConfirm={async (reason) => {
+            if (!rejectOrderTarget) return;
+            await handleUpdateOrderStatus(rejectOrderTarget.id, 'rejected', reason);
+          }}
         />
       </StepPage>
     </div>

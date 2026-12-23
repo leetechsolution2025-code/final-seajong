@@ -939,8 +939,18 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
     setFormTitle('');
     setFormContent('');
     setFormNote('');
+    setLeaveDays('1');
+    setHandoverPerson('');
+    setAdvanceAmount('');
+    setAdvancePurpose('');
     setDeductFromSalary(true);
     setAdvanceDueDate(getPlusDaysDmy(5));
+    setAdvanceRefCode('');
+    setInitialAdvanceAmount('');
+    setActualSpentAmount('');
+    setTripDestination('');
+    setTripPurpose('');
+    setTripEstimatedCost('');
     const firstOpt = relevantApproverGroups[0]?.options?.[0]?.value || 'Lê Công Vụ - Ban Giám đốc';
     setFormApprover(firstOpt);
     setFormPriority('medium');
@@ -1083,11 +1093,85 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
       }
     }
 
+    // Chỉ đóng gói đúng các trường dữ liệu của loại phiếu đang chọn (tránh trộn chéo Xin nghỉ với Tạm ứng)
+    const buildTypeSpecificFields = (): Partial<MyRequestItem> => {
+      if (selectedCreateType === 'late_early') {
+        return {
+          lateEarlyType,
+          lateEarlyMinutes: parseInt(lateEarlyMinutes, 10) || 30,
+          lateEarlyDate,
+          lateEarlyTargetTime,
+        };
+      }
+      if (selectedCreateType === 'leave') {
+        return {
+          leaveCategory,
+          leaveSession,
+          leaveFromDate,
+          leaveToDate,
+          leaveDays: parseFloat(leaveDays) || 1,
+          handoverPerson,
+        };
+      }
+      if (selectedCreateType === 'advance') {
+        return {
+          advanceAmount: parseFloat(advanceAmount.replace(/[^0-9]/g, '')) || 0,
+          advancePurpose,
+          advanceDueDate,
+          deductFromSalary,
+          deductSalaryMonth: deductFromSalary ? deductSalaryMonth : '',
+          paymentMethod: advancePaymentMethod,
+          bankAccount,
+          bankName,
+        };
+      }
+      if (selectedCreateType === 'refund') {
+        const initAmt = parseFloat(initialAdvanceAmount.replace(/[^0-9]/g, '')) || 0;
+        const spentAmt = parseFloat(actualSpentAmount.replace(/[^0-9]/g, '')) || 0;
+        return {
+          advanceRefCode,
+          initialAdvanceAmount: initAmt,
+          actualSpentAmount: spentAmt,
+          refundDifference: initAmt - spentAmt,
+          invoiceList,
+        };
+      }
+      if (selectedCreateType === 'business_trip') {
+        return {
+          tripDestination,
+          tripPurpose,
+          tripFromDate,
+          tripToDate,
+          tripTransport,
+          tripEstimatedCost: parseFloat(tripEstimatedCost.replace(/[^0-9]/g, '')) || 0,
+        };
+      }
+      if (selectedCreateType === 'overtime') {
+        return {
+          overtimeDate,
+          otSession,
+          otHours: parseFloat(otHours) || 8,
+        };
+      }
+      return {};
+    };
+
+    const typeSpecificFields = buildTypeSpecificFields();
+
     // Nếu đang ở chế độ chỉnh sửa (Edit mode)
     if (editingRequest) {
       const isMoney = isMoneyRequest(selectedCreateType);
       const updatedItem: MyRequestItem = {
-        ...editingRequest,
+        id: editingRequest.id,
+        code: editingRequest.code,
+        createdAt: editingRequest.createdAt,
+        department: editingRequest.department,
+        applicantName: editingRequest.applicantName,
+        applicantRole: editingRequest.applicantRole,
+        status: editingRequest.status,
+        statusLabel: editingRequest.statusLabel,
+        userId: editingRequest.userId,
+        userEmail: editingRequest.userEmail,
         type: selectedCreateType,
         targetDepartment: isMoney ? 'finance' : 'hr',
         targetDepartmentName: isMoney ? 'Phòng Tài chính – Kế toán' : 'Phòng Hành chính - Nhân sự',
@@ -1095,43 +1179,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
         content: computedContent,
         approver: formApprover,
         note: formNote.trim() || undefined,
-
-        lateEarlyType,
-        lateEarlyMinutes: parseInt(lateEarlyMinutes, 10) || 30,
-        lateEarlyDate,
-        lateEarlyTargetTime,
-
-        leaveCategory,
-        leaveSession,
-        leaveFromDate,
-        leaveToDate,
-        leaveDays: parseFloat(leaveDays) || 1,
-        handoverPerson,
-
-        advanceAmount: parseFloat(advanceAmount.replace(/[^0-9]/g, '')) || 0,
-        advancePurpose,
-        advanceDueDate,
-        deductFromSalary,
-        deductSalaryMonth: deductFromSalary ? deductSalaryMonth : '',
-        paymentMethod: advancePaymentMethod,
-        bankAccount,
-        bankName,
-
-        advanceRefCode,
-        initialAdvanceAmount: parseFloat(initialAdvanceAmount.replace(/[^0-9]/g, '')) || 0,
-        actualSpentAmount: parseFloat(actualSpentAmount.replace(/[^0-9]/g, '')) || 0,
-        refundDifference: (parseFloat(initialAdvanceAmount.replace(/[^0-9]/g, '')) || 0) - (parseFloat(actualSpentAmount.replace(/[^0-9]/g, '')) || 0),
-        invoiceList,
-
-        tripDestination,
-        tripPurpose,
-        tripFromDate,
-        tripToDate,
-        tripTransport,
-        tripEstimatedCost: parseFloat(tripEstimatedCost.replace(/[^0-9]/g, '')) || 0,
-        overtimeDate,
-        otSession,
-        otHours: parseFloat(otHours) || 8,
+        ...typeSpecificFields,
         priority: formPriority,
         priorityLabel:
           formPriority === 'urgent'
@@ -1223,43 +1271,7 @@ export const MyRequestsView: React.FC<MyRequestsViewProps> = ({
       note: formNote.trim() || undefined,
       userId,
       userEmail,
-
-      lateEarlyType,
-      lateEarlyMinutes: parseInt(lateEarlyMinutes, 10) || 30,
-      lateEarlyDate,
-      lateEarlyTargetTime,
-
-      leaveCategory,
-      leaveSession,
-      leaveFromDate,
-      leaveToDate,
-      leaveDays: parseFloat(leaveDays) || 1,
-      handoverPerson,
-
-      advanceAmount: parseFloat(advanceAmount.replace(/[^0-9]/g, '')) || 0,
-      advancePurpose,
-      advanceDueDate,
-      deductFromSalary,
-      deductSalaryMonth: deductFromSalary ? deductSalaryMonth : '',
-      paymentMethod: advancePaymentMethod,
-      bankAccount,
-      bankName,
-
-      advanceRefCode,
-      initialAdvanceAmount: parseFloat(initialAdvanceAmount.replace(/[^0-9]/g, '')) || 0,
-      actualSpentAmount: parseFloat(actualSpentAmount.replace(/[^0-9]/g, '')) || 0,
-      refundDifference: (parseFloat(initialAdvanceAmount.replace(/[^0-9]/g, '')) || 0) - (parseFloat(actualSpentAmount.replace(/[^0-9]/g, '')) || 0),
-      invoiceList,
-
-      tripDestination,
-      tripPurpose,
-      tripFromDate,
-      tripToDate,
-      tripTransport,
-      tripEstimatedCost: parseFloat(tripEstimatedCost.replace(/[^0-9]/g, '')) || 0,
-      overtimeDate,
-      otSession,
-      otHours: parseFloat(otHours) || 8,
+      ...typeSpecificFields,
       priority: formPriority,
       priorityLabel:
         formPriority === 'urgent'

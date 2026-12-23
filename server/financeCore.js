@@ -261,6 +261,7 @@ const perfIndexes = [
   'CREATE INDEX IF NOT EXISTS idx_prisma_msg_created ON "Message"(createdAt)',
 ];
 perfIndexes.forEach((sql) => db.run(sql, () => {}));
+db.run('ALTER TABLE "PurchaseOrder" ADD COLUMN "discount" REAL DEFAULT 0', () => {});
 
 syncPrismaFinanceToAccountingTables(db)
   .then((res) => {

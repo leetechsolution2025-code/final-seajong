@@ -20,6 +20,7 @@ import { TableToolbar, type TableToolbarFilter } from '../../../components/commo
 import { Pagination } from '../../../components/common/Pagination';
 import { Offcanvas } from '../../../components/common/Offcanvas';
 import { DataRetentionOffcanvas } from '../../../components/common/DataRetentionOffcanvas';
+import { RejectReasonModal } from '../../../components/common/RejectReasonModal';
 import { Input } from '../../../components/common/Input';
 import { Select } from '../../../components/common/Select';
 import {
@@ -453,8 +454,13 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
   };
 
   // Hành động Từ chối
-  const handleReject = async (item: AdvancePaymentItem, reason?: string) => {
-    const finalReason = reason || 'Hồ sơ tạm ứng chưa cung cấp đủ dự toán chi tiết hoặc hóa đơn đính kèm';
+  const [rejectTargetPayment, setRejectTargetPayment] = useState<AdvancePaymentItem | null>(null);
+  const [isRejectingPayment, setIsRejectingPayment] = useState<boolean>(false);
+
+  const handleReject = async (item: AdvancePaymentItem, reason: string) => {
+    const finalReason = reason.trim();
+    if (!finalReason) return;
+    setIsRejectingPayment(true);
     const approverName = user?.name ? `${user.name} (Từ chối)` : 'Phạm Thanh Thảo (Kế toán trưởng)';
     const d = new Date();
     const today = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
@@ -492,11 +498,14 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
       }
     } catch (e) {
       onShowToast?.('error', 'Lỗi mạng', 'Không thể kết nối đến máy chủ.');
+    } finally {
+      setIsRejectingPayment(false);
     }
 
     if (selectedPayment?.id === item.id) {
       setSelectedPayment(null);
     }
+    setRejectTargetPayment(null);
   };
 
   // Hành động Trình Giám đốc phê duyệt (khi số tiền vượt mức quy định trong Nội quy lao động)
@@ -1400,7 +1409,7 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
                     variant="danger"
                     size="sm"
                     leftIcon={<XLg size={13} />}
-                    onClick={() => handleReject(selectedPayment)}
+                    onClick={() => setRejectTargetPayment(selectedPayment)}
                   >
                     Từ chối
                   </Button>
@@ -1635,6 +1644,23 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
         description="Cấu hình tự động dọn dẹp phiếu tạm ứng quá thời hạn lưu trữ"
         entityLabel="phiếu"
         onCleanedUp={() => fetchPayments(true)}
+      />
+
+      <RejectReasonModal
+        isOpen={!!rejectTargetPayment}
+        onClose={() => setRejectTargetPayment(null)}
+        title="Từ chối phiếu tạm ứng"
+        itemTitle={rejectTargetPayment ? `[${rejectTargetPayment.code}] ${rejectTargetPayment.purpose}` : undefined}
+        itemSubtitle={
+          rejectTargetPayment
+            ? `${rejectTargetPayment.employeeName} • ${rejectTargetPayment.department}`
+            : undefined
+        }
+        isLoading={isRejectingPayment}
+        onConfirm={async (reason) => {
+          if (!rejectTargetPayment) return;
+          await handleReject(rejectTargetPayment, reason);
+        }}
       />
     </div>
   );

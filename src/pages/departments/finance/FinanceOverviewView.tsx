@@ -237,21 +237,34 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
       }
       return true;
     });
-    const parseSortTs = (it: any) => {
-      if (Number(it._sortTs) > 0) return Number(it._sortTs);
+    const parseDateDayTs = (it: any) => {
+      const raw = String(it.dueDate || it.paymentOrder?.approvedDate || '').trim();
+      const dmy = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (dmy) {
+        const t = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])).getTime();
+        if (Number.isFinite(t)) return t;
+      }
+      const ymd = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (ymd) {
+        const t = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).getTime();
+        if (Number.isFinite(t)) return t;
+      }
+      return 0;
+    };
+    const parseCreatedTs = (it: any) => {
       if (it.createdAt) {
         const s = String(it.createdAt).trim();
         const t = new Date(s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s).getTime();
         if (Number.isFinite(t) && t > 0) return t;
       }
-      const dmy = String(it.dueDate || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-      if (dmy) {
-        const t = new Date(`${dmy[3]}-${dmy[2]}-${dmy[1]}T00:00:00`).getTime();
-        if (Number.isFinite(t)) return t;
-      }
+      if (Number(it._sortTs) > 0) return Number(it._sortTs);
       return 0;
     };
-    return [...filtered].sort((a: any, b: any) => parseSortTs(b) - parseSortTs(a));
+    return [...filtered].sort((a: any, b: any) => {
+      const dayDiff = parseDateDayTs(b) - parseDateDayTs(a);
+      if (dayDiff !== 0) return dayDiff;
+      return parseCreatedTs(b) - parseCreatedTs(a);
+    });
   }, [cashflowNotices]);
 
   const loadRealStats = (
@@ -1559,6 +1572,8 @@ export const FinanceOverviewView: React.FC<FinanceOverviewViewProps> = ({
               flex: 1,
               minHeight: 0,
               overflowY: 'auto',
+              paddingTop: '6px',
+              paddingBottom: '4px',
               paddingRight: '2px',
             }}
           >

@@ -74,7 +74,7 @@ export async function exportStandardReportExcel(options: ExportReportOptions) {
 
   rows.push([companyName.toUpperCase(), ...Array(Math.max(0, colCount - 2)).fill(""), formCode || ""]);
   if (companyAddress) {
-    rows.push([companyAddress, ...Array(Math.max(0, colCount - 2)).fill(""), formCode ? "(Ban hành theo TT 200/2014/TT-BTC)" : ""]);
+    rows.push([companyAddress, ...Array(Math.max(0, colCount - 2)).fill(""), formCode ? "(Ban hành theo TT 99/2025/TT-BTC)" : ""]);
   }
   if (companyTax) {
     rows.push([companyTax]);

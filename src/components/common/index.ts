@@ -9,6 +9,7 @@ export * from './Button';
 export * from './Offcanvas';
 export * from './Toggle';
 export * from './ConfirmDialog';
+export * from './RejectReasonModal';
 export * from './ModernStepper';
 export * from './StepPage';
 export * from './SignaturePad';

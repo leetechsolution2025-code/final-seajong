@@ -1720,7 +1720,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           db,
           `SELECT * FROM payment_orders
            WHERE status = 'completed'
-             AND (ref_type IN ('payable_payment', 'advance_supplier', 'purchase_order_deposit') OR ref_code LIKE 'YCCHI-%' OR ref_code LIKE 'YCU-%')`
+             AND (ref_type IN ('payable_payment', 'advance_supplier', 'purchase_order_deposit', 'purchase_order_payment') OR ref_code LIKE 'YCCHI-%' OR ref_code LIKE 'YCU-%')`
         );
         if (completedSupplierOrders.length > 0) {
           const currentPayables = await dbAll(db, 'SELECT * FROM debt_payables');

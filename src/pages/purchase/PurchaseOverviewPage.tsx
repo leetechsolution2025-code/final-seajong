@@ -29,6 +29,7 @@ import { FullWidthTable, SwipeableTableRow } from '@/components/common/FullWidth
 import { Pagination } from '@/components/common/Pagination';
 import { Offcanvas } from '@/components/common/Offcanvas';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { RejectReasonModal } from '@/components/common/RejectReasonModal';
 import { Button } from '@/components/common/Button';
 import { EventOffcanvas } from '@/components/common/EventOffcanvas';
 import { DataRetentionOffcanvas } from '@/components/common/DataRetentionOffcanvas';
@@ -847,17 +848,27 @@ export const PurchaseOverviewPage: React.FC = () => {
                       badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
                     };
                     const isChecked = selectedOrderIds.has(ord.id);
+                    const canDeleteOrd = !['received', 'completed', 'Hoàn thành'].includes(ord.trangThai);
                     return (
                       <SwipeableTableRow
                         key={ord.id}
                         rowId={`pur-ord-${ord.id}`}
                         onEdit={() => setSelectedOrder(ord)}
-                        onDelete={async () => {
-                          await fetch(`/api/plan-finance/purchasing/${ord.id}`, { method: 'DELETE' });
-                          fetchOrders();
-                        }}
+                        onDelete={
+                          canDeleteOrd
+                            ? async () => {
+                                const res = await fetch(`/api/plan-finance/purchasing/${ord.id}`, { method: 'DELETE' });
+                                if (!res.ok) {
+                                  const errData = await res.json().catch(() => ({}));
+                                  alert(errData?.error || 'Không thể xóa đơn mua hàng này.');
+                                  return;
+                                }
+                                fetchOrders();
+                              }
+                            : undefined
+                        }
                         deleteConfirmTitle="Xác nhận xóa đơn mua hàng"
-                        deleteConfirmMessage={`Bạn có chắc chắn muốn xóa đơn mua hàng "${ord.code || ord.id}"? Hành động này không thể hoàn tác.`}
+                        deleteConfirmMessage={`Bạn có chắc chắn muốn xóa đơn mua hàng "${ord.code || ord.id}"? Công nợ và lệnh chi chưa giải ngân liên quan cũng sẽ được xóa đồng bộ.`}
                         onClick={() => setSelectedOrder(ord)}
                         className={`cursor-pointer transition-colors hover:bg-sky-50/40 group ${isChecked ? 'bg-blue-50/60' : ''
                           }`}
@@ -1421,6 +1432,7 @@ function PurchaseReqDetailOffcanvas({
   const [reactivating, setReactivating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
 
   useEffect(() => {
     if (!req) {
@@ -1448,17 +1460,21 @@ function PurchaseReqDetailOffcanvas({
     0
   );
 
-  const handleStatusUpdate = async (newStatus: string) => {
+  const handleStatusUpdate = async (newStatus: string, rejectionReason?: string) => {
     if (newStatus === 'tu-choi') setRejecting(true);
     else setReactivating(true);
     try {
       const res = await fetch(`/api/plan-finance/purchase-requests/${req.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trangThai: newStatus }),
+        body: JSON.stringify({
+          trangThai: newStatus,
+          ...(rejectionReason ? { rejectionReason, ghiChu: rejectionReason } : {}),
+        }),
       });
       if (res.ok) {
         setDetail((prev: any) => (prev ? { ...prev, trangThai: newStatus } : prev));
+        setShowRejectModal(false);
         onChanged?.();
       }
     } finally {
@@ -1522,7 +1538,7 @@ function PurchaseReqDetailOffcanvas({
                     variant="secondary"
                     size="sm"
                     leftIcon={<XCircle size={14} />}
-                    onClick={() => handleStatusUpdate('tu-choi')}
+                    onClick={() => setShowRejectModal(true)}
                     isLoading={rejecting}
                   >
                     Từ chối
@@ -1670,6 +1686,17 @@ function PurchaseReqDetailOffcanvas({
         isLoading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDel(false)}
+      />
+
+      <RejectReasonModal
+        isOpen={showRejectModal}
+        onClose={() => setShowRejectModal(false)}
+        title="Từ chối yêu cầu mua hàng"
+        itemTitle={`Yêu cầu mua hàng ${req.code || req.id}`}
+        isLoading={rejecting}
+        onConfirm={async (reason) => {
+          await handleStatusUpdate('tu-choi', reason);
+        }}
       />
     </>
   );
@@ -1909,6 +1936,7 @@ function PurchaseOrderDetailOffcanvas({
             supplierId: activeOrder.supplierId,
             supplierName: supName,
             ngayDat: activeOrder.ngayDat,
+            thueVAT: Number(activeOrder.vat) || 0,
             tongCong: Number(activeOrder.tongTien) || 0,
             items: (activeOrder.items || []).map((x: any) => ({
               id: x.id,
@@ -1942,11 +1970,17 @@ function PurchaseOrderDetailOffcanvas({
         setConfirmDeleteOpen(false);
         onChanged?.();
         onClose();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setConfirmDeleteOpen(false);
+        alert(errData?.error || 'Không thể xóa đơn mua hàng này.');
       }
     } finally {
       setDeleting(false);
     }
   };
+
+  const canDeleteCurrentOrder = !['received', 'completed', 'Hoàn thành'].includes(currentStatus);
 
   const items = activeOrder.items || [];
   const supplier = activeOrder.supplier;
@@ -1967,16 +2001,18 @@ function PurchaseOrderDetailOffcanvas({
         icon={<CartCheck size={18} />}
         footer={
           <div className="flex items-center justify-between gap-2 w-full">
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => setConfirmDeleteOpen(true)}
-              disabled={deleting}
-              title="Xoá đơn hàng"
-              className="!px-2.5 shrink-0"
-            >
-              <Trash size={15} />
-            </Button>
+            {canDeleteCurrentOrder && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setConfirmDeleteOpen(true)}
+                disabled={deleting}
+                title="Xoá đơn hàng"
+                className="!px-2.5 shrink-0"
+              >
+                <Trash size={15} />
+              </Button>
+            )}
 
             <div className="flex items-center gap-2 ml-auto">
               <Button

@@ -42,6 +42,19 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
         ...init,
         headers,
         credentials: init?.credentials || 'same-origin',
+      }).then((res) => {
+        if (
+          res.status === 401 &&
+          token &&
+          !urlStr.includes('/api/auth/login') &&
+          !urlStr.includes('/api/auth/me') &&
+          window.location.pathname !== '/login'
+        ) {
+          sessionStorage.removeItem('seajong_token');
+          localStorage.removeItem('seajong_token');
+          window.location.href = '/login';
+        }
+        return res;
       });
     }
     return originalFetch(input, init);

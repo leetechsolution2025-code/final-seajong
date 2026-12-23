@@ -217,7 +217,7 @@ const TABLE_VI_LABELS: Record<string, string> = {
   BranchWifi: 'Cấu hình mạng WiFi chấm công',
   BranchDevice: 'Thiết bị máy chấm công vân tay/AI',
   MasterYearlyPlan: 'Kế hoạch tổng thể Ban Giám đốc',
-  accounting_chart_of_accounts: 'Hệ thống tài khoản kế toán (TT200)',
+  accounting_chart_of_accounts: 'Hệ thống tài khoản kế toán (TT 99/2025)',
   accounting_journal_entries: 'Sổ nhật ký chung kế toán',
   accounting_journal_lines: 'Chi tiết định khoản nhật ký chung',
   accounting_opening_balances: 'Số dư đầu kỳ tài khoản kế toán',
@@ -660,6 +660,7 @@ export const DataManagementPage: React.FC = () => {
   useEffect(() => {
     fetchBackups(false);
     const timer = setInterval(() => {
+      if (document.hidden) return;
       fetchBackups(true);
     }, 15000);
     return () => clearInterval(timer);

@@ -42,6 +42,7 @@ import { SectionTitle } from '../../components/ui/SectionTitle';
 import { Table, type TableColumn } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { RejectReasonModal } from '../../components/common/RejectReasonModal';
 import { PrintPreviewModal, printDocumentById } from '../../components/common/PrintPreviewModal';
 import { SignaturePad } from '../../components/common/SignaturePad';
 import { Offcanvas } from '../../components/common/Offcanvas';
@@ -2223,15 +2224,26 @@ export const MarketingPlanPage: React.FC = () => {
     }
   };
 
-  const handleRejectPlan = async () => {
+  const [showRejectPlanModal, setShowRejectPlanModal] = useState(false);
+  const [rejectingPlan, setRejectingPlan] = useState(false);
+
+  const handleRejectPlan = async (reason: string) => {
+    setRejectingPlan(true);
     try {
-      const res = await fetch(`/api/plan-finance/master-plan/${selectedYear}/reject`, { method: 'POST' });
+      const res = await fetch(`/api/plan-finance/master-plan/${selectedYear}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason, rejectionReason: reason }),
+      });
       if (res.ok) {
         setPlanStatus('draft');
-        toast.info('Từ chối', 'Đã chuyển trạng thái kế hoạch về bản thảo.');
+        setShowRejectPlanModal(false);
+        toast.info('Từ chối', `Đã chuyển trạng thái kế hoạch về bản thảo. Lý do: ${reason}`);
       }
     } catch {
       toast.error('Lỗi', 'Lỗi khi từ chối.');
+    } finally {
+      setRejectingPlan(false);
     }
   };
 
@@ -2331,7 +2343,7 @@ export const MarketingPlanPage: React.FC = () => {
                     <Button variant="success" size="sm" icon={<Check size={14} />} onClick={handleApprovePlan} className="h-7 text-xs">
                       Phê duyệt
                     </Button>
-                    <Button variant="danger" size="sm" icon={<X size={14} />} onClick={handleRejectPlan} className="h-7 text-xs">
+                    <Button variant="danger" size="sm" icon={<X size={14} />} onClick={() => setShowRejectPlanModal(true)} className="h-7 text-xs">
                       Từ chối
                     </Button>
                   </div>
@@ -3832,6 +3844,15 @@ export const MarketingPlanPage: React.FC = () => {
           }
         }
       `}</style>
+
+      <RejectReasonModal
+        isOpen={showRejectPlanModal}
+        onClose={() => setShowRejectPlanModal(false)}
+        title="Từ chối kế hoạch Marketing"
+        itemTitle={`Kế hoạch Marketing năm ${selectedYear}`}
+        isLoading={rejectingPlan}
+        onConfirm={handleRejectPlan}
+      />
     </div>
   );
 };

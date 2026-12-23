@@ -80,6 +80,9 @@ function _runSyncAllSubledgersToJournal(db) {
         stockExportDocs,
         approvedExpenses,
         existing627Rows,
+        poAccountMetaRows,
+        fixedAssetRows,
+        lockedFiscalYearsRows,
       ] = await Promise.all([
         dbAllAsync('SELECT * FROM debt_receivables'),
         dbAllAsync('SELECT * FROM debt_payables'),
@@ -96,7 +99,7 @@ function _runSyncAllSubledgersToJournal(db) {
         dbAllAsync(
           `SELECT * FROM payment_orders
            WHERE status = 'completed'
-             AND (ref_type IN ('advance_supplier', 'purchase_order_deposit', 'payable_payment')
+             AND (ref_type IN ('advance_supplier', 'purchase_order_deposit', 'purchase_order_payment', 'payable_payment')
                   OR ref_code LIKE 'YCU-%'
                   OR ref_code LIKE 'YCCHI-%'
                   OR order_code LIKE 'LC-COC-%'
@@ -255,7 +258,44 @@ function _runSyncAllSubledgersToJournal(db) {
              AND e.entry_date IS NOT NULL
            GROUP BY substr(e.entry_date, 1, 7)`
         ),
+        dbAllAsync(
+          `SELECT po.code,
+                  COALESCE(po.vat, 0) as vat,
+                  COALESCE(po.discount, 0) as discount,
+                  COALESCE(po.tongTien, 0) as tongTien,
+                  SUM(CASE WHEN COALESCE(ii.loai, '') = 'vat-tu' THEN COALESCE(poi.thanhTien, poi.soLuong * poi.donGia, 0) ELSE 0 END) as materialVal,
+                  SUM(CASE WHEN COALESCE(ii.loai, '') != 'vat-tu' THEN COALESCE(poi.thanhTien, poi.soLuong * poi.donGia, 0) ELSE 0 END) as goodsVal
+           FROM "PurchaseOrder" po
+           LEFT JOIN "PurchaseOrderItem" poi ON poi.purchaseOrderId = po.id
+           LEFT JOIN "InventoryItem" ii ON ii.id = poi.inventoryItemId
+           WHERE po.code IS NOT NULL AND po.code != ''
+           GROUP BY po.id`
+        ),
+        dbAllAsync(
+          `SELECT id, code, name, original_price, depreciation_months, depreciation_start_date,
+                  department, department_key, status, depreciation_account_code
+           FROM fixed_assets
+           WHERE COALESCE(original_price, 0) > 0
+             AND COALESCE(depreciation_months, 0) > 0
+             AND COALESCE(status, 'active') NOT IN ('disposed', 'liquidated', 'thanh-ly', 'cancelled')`
+        ),
+        dbAllAsync('SELECT from_year FROM fiscal_year_rollovers'),
       ]);
+      const lockedFiscalYears = new Set(
+        (lockedFiscalYearsRows || [])
+          .map((r) => String(r?.from_year || '').trim())
+          .filter((y) => /^\d{4}$/.test(y))
+      );
+      const lockedYearsSqlList =
+        lockedFiscalYears.size > 0
+          ? Array.from(lockedFiscalYears)
+              .map((y) => `'${y}'`)
+              .join(', ')
+          : '';
+      const poMetaByCode = new Map();
+      (poAccountMetaRows || []).forEach((r) => {
+        if (r?.code) poMetaByCode.set(String(r.code).trim(), r);
+      });
       const recordedReceiptVoucherCodes = new Set(
         (receiptVoucherRows || []).map((r) => String(r.voucher_code || '').trim()).filter(Boolean)
       );
@@ -301,13 +341,23 @@ function _runSyncAllSubledgersToJournal(db) {
           )
         `);
 
-        // 1. Xóa sạch toàn bộ các bút toán JE-% tự sinh cũ (trừ các bút toán MANUAL do người dùng tự lập)
+        // 1. Xóa sạch các bút toán JE-% tự sinh cũ trong KỲ ĐANG MỞ (bảo vệ tuyệt đối bút toán MANUAL và các năm tài chính đã khóa sổ trong fiscal_year_rollovers)
+        const openPeriodFilterEntries = lockedYearsSqlList
+          ? ` AND substr(COALESCE(entry_date, ''), 1, 4) NOT IN (${lockedYearsSqlList})`
+          : '';
+        const openPeriodFilterLines = lockedYearsSqlList
+          ? ` AND entry_id NOT IN (SELECT id FROM accounting_journal_entries WHERE substr(COALESCE(entry_date, ''), 1, 4) IN (${lockedYearsSqlList}))`
+          : '';
+
         db.run(`
           DELETE FROM accounting_journal_lines
-          WHERE (id LIKE 'JE-%' OR entry_id LIKE 'JE-%')
+          WHERE (
+            (id LIKE 'JE-%' OR entry_id LIKE 'JE-%')
             AND entry_id NOT IN (
               SELECT id FROM accounting_journal_entries WHERE source_module = 'MANUAL'
             )
+            ${openPeriodFilterLines}
+          )
              OR entry_id IN (
                SELECT id FROM accounting_journal_entries
                WHERE description LIKE '%cửa công trình%'
@@ -318,7 +368,7 @@ function _runSyncAllSubledgersToJournal(db) {
 
         db.run(`
           DELETE FROM accounting_journal_entries
-          WHERE (id LIKE 'JE-%' AND COALESCE(source_module, '') != 'MANUAL')
+          WHERE (id LIKE 'JE-%' AND COALESCE(source_module, '') != 'MANUAL'${openPeriodFilterEntries})
              OR description LIKE '%cửa công trình%'
              OR description LIKE '%cửa gỗ%'
              OR description LIKE '%Gỗ sấy%'
@@ -363,26 +413,50 @@ function _runSyncAllSubledgersToJournal(db) {
               if (!txErr) txStarted = true;
             });
 
-            const insertEntryStmt = db.prepare(`
+            const rawInsertEntryStmt = db.prepare(`
               INSERT OR REPLACE INTO accounting_journal_entries (
                 id, entry_number, entry_date, document_date, reference_code,
                 source_module, source_label, description, total_amount,
                 status, status_label, created_by, created_at, updated_at
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', 'Đã ghi sổ', ?, ?, ?)
             `);
-            insertEntryStmt.on('error', (stmtErr) => {
+            rawInsertEntryStmt.on('error', (stmtErr) => {
               console.warn('⚠️ [journalSyncService] insertEntryStmt error:', stmtErr.message);
             });
 
-            const insertLineStmt = db.prepare(`
+            const rawInsertLineStmt = db.prepare(`
               INSERT OR REPLACE INTO accounting_journal_lines (
                 id, entry_id, line_number, account_id, account_code,
                 account_name, type, amount, description, partner, created_at
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             `);
-            insertLineStmt.on('error', (stmtErr) => {
+            rawInsertLineStmt.on('error', (stmtErr) => {
               console.warn('⚠️ [journalSyncService] insertLineStmt error:', stmtErr.message);
             });
+
+            // Wrapper Open-Period Sync: chặn tuyệt đối ghi đè / chèn mới vào các năm tài chính đã chốt sổ
+            const skippedLockedEntryIds = new Set();
+            const insertEntryStmt = {
+              run: (...args) => {
+                const entryId = args[0];
+                const entryDate = String(args[2] || '').trim();
+                const entryYear = entryDate.slice(0, 4);
+                if (lockedFiscalYears.size > 0 && lockedFiscalYears.has(entryYear)) {
+                  if (entryId) skippedLockedEntryIds.add(entryId);
+                  return;
+                }
+                return rawInsertEntryStmt.run(...args);
+              },
+              finalize: (...args) => rawInsertEntryStmt.finalize(...args),
+            };
+            const insertLineStmt = {
+              run: (...args) => {
+                const entryId = args[1];
+                if (entryId && skippedLockedEntryIds.has(entryId)) return;
+                return rawInsertLineStmt.run(...args);
+              },
+              finalize: (...args) => rawInsertLineStmt.finalize(...args),
+            };
 
             let syncedCount = 0;
 
@@ -484,8 +558,19 @@ function _runSyncAllSubledgersToJournal(db) {
                       p.type === 'return_deduction' ||
                       pCode.startsWith('ERR-') ||
                       pCode.startsWith('WR-'));
+                  const isNonCashAdj =
+                    !isRecon &&
+                    !isReturnEntry &&
+                    (Boolean(p.isNonCash) ||
+                      ['trade_discount', 'price_reduction', 'payment_discount', 'sales_bonus', 'discount', 'bonus', 'adjustment'].includes(
+                        String(p.txType || '').toLowerCase()
+                      ) ||
+                      (p.debitAccount &&
+                        !String(p.debitAccount).startsWith('111') &&
+                        !String(p.debitAccount).startsWith('112')));
                   const isCustomerAdvance =
                     !isReturnEntry &&
+                    !isNonCashAdj &&
                     (p.txType === 'advance' ||
                       ent.entryKind === 'advance' ||
                       Boolean(p.isAdvance || ent.isAdvance) ||
@@ -499,7 +584,7 @@ function _runSyncAllSubledgersToJournal(db) {
                   if (dbhMatch && existingOrderPrepaymentCodes.has(dbhMatch) && isCustomerAdvance) return;
 
                   const pDate = normalizeDate(p.date || ent.date, pCode);
-                  if (!isRecon && !isReturnEntry && !isCustomerAdvance && !recordedReceiptVoucherCodes.has(pCode) && pDate < '2026-11-11') return;
+                  if (!isRecon && !isReturnEntry && !isNonCashAdj && !isCustomerAdvance && !recordedReceiptVoucherCodes.has(pCode) && pDate < '2026-11-11') return;
 
                   const rawAmt = Math.round(Number(p.amount ?? p.paidAmount) || 0);
                   const absAmt = Math.abs(rawAmt);
@@ -512,6 +597,9 @@ function _runSyncAllSubledgersToJournal(db) {
                   const createdAtStr = pTime.length === 5 ? `${pDate} ${pTime}:00` : `${pDate} ${pTime}`;
 
                   if (isReturnEntry) {
+                    const retAcc = String(p.debitAccount || '5213').trim() || '5213';
+                    const retVat = Math.max(0, Math.round(Number(p.vatAmount || 0)));
+                    const retNet = retVat > 0 && retVat < absAmt ? absAmt - retVat : absAmt;
                     const retDesc = p.title || `Giảm trừ doanh thu / công nợ do trả lại hàng theo ${pCode} - ${rec.customer_name}`;
                     insertEntryStmt.run(
                       payEntryId,
@@ -520,10 +608,10 @@ function _runSyncAllSubledgersToJournal(db) {
                       pDate,
                       entCode || pCode,
                       'SALES',
-                      'Bán hàng',
+                      'Giảm trừ doanh thu',
                       retDesc,
                       absAmt,
-                      rec.manager_name || 'Kế toán công nợ',
+                      p.accountant || rec.manager_name || 'Kế toán công nợ',
                       createdAtStr,
                       createdAtStr
                     );
@@ -531,24 +619,116 @@ function _runSyncAllSubledgersToJournal(db) {
                       `${payEntryId}-L1`,
                       payEntryId,
                       1,
-                      '5212',
-                      '5212',
-                      'Hàng bán bị trả lại',
+                      retAcc,
+                      retAcc,
+                      retAcc === '5212' ? 'Giảm giá hàng bán' : 'Hàng bán bị trả lại',
                       'DEBIT',
-                      absAmt,
+                      retNet,
                       retDesc,
                       rec.customer_name
                     );
+                    if (retVat > 0 && retVat < absAmt) {
+                      insertLineStmt.run(
+                        `${payEntryId}-L2`,
+                        payEntryId,
+                        2,
+                        '3331',
+                        '3331',
+                        'Thuế GTGT đầu ra điều chỉnh giảm',
+                        'DEBIT',
+                        retVat,
+                        `Điều chỉnh giảm thuế GTGT - ${retDesc}`,
+                        rec.customer_name
+                      );
+                    }
                     insertLineStmt.run(
-                      `${payEntryId}-L2`,
+                      `${payEntryId}-L3`,
                       payEntryId,
-                      2,
+                      retVat > 0 && retVat < absAmt ? 3 : 2,
                       '131',
                       '131',
                       'Phải thu của khách hàng',
                       'CREDIT',
                       absAmt,
                       retDesc,
+                      rec.customer_name
+                    );
+                    syncedCount++;
+                  } else if (isNonCashAdj) {
+                    const adjDebitMap = {
+                      '5211': 'Chiết khấu thương mại',
+                      '5212': 'Giảm giá hàng bán',
+                      '5213': 'Hàng bán bị trả lại',
+                      '635': 'Chi phí tài chính (Chiết khấu thanh toán)',
+                      '641': 'Chi phí bán hàng (Thưởng / Hỗ trợ bán hàng)',
+                      '811': 'Chi phí khác (Điều chỉnh công nợ)',
+                    };
+                    const defaultAccByTx =
+                      p.txType === 'payment_discount'
+                        ? '635'
+                        : p.txType === 'sales_bonus'
+                          ? '641'
+                          : p.txType === 'price_reduction'
+                            ? '5212'
+                            : '5211';
+                    const adjDebitAcc = String(p.debitAccount || defaultAccByTx).trim() || defaultAccByTx;
+                    const adjDebitName = adjDebitMap[adjDebitAcc] || 'Chiết khấu thương mại / Giảm trừ doanh thu';
+                    const adjVat = Math.max(0, Math.round(Number(p.vatAmount || 0)));
+                    const adjNet = adjVat > 0 && adjVat < absAmt ? absAmt - adjVat : absAmt;
+                    const invRefSuffix = p.adjustmentInvoiceNo ? ` (HĐĐC: ${p.adjustmentInvoiceNo})` : '';
+                    const adjDesc = (p.title || `${p.typeLabel || adjDebitName} (${pCode}) - ${rec.customer_name}`) + invRefSuffix;
+                    const isRevDed = adjDebitAcc.startsWith('521');
+
+                    insertEntryStmt.run(
+                      payEntryId,
+                      pCode,
+                      pDate,
+                      pDate,
+                      entCode || rec.code,
+                      'SALES',
+                      isRevDed ? 'Giảm trừ doanh thu' : 'Điều chỉnh công nợ',
+                      adjDesc,
+                      absAmt,
+                      p.accountant || rec.manager_name || 'Kế toán công nợ',
+                      createdAtStr,
+                      createdAtStr
+                    );
+                    insertLineStmt.run(
+                      `${payEntryId}-L1`,
+                      payEntryId,
+                      1,
+                      adjDebitAcc,
+                      adjDebitAcc,
+                      adjDebitName,
+                      'DEBIT',
+                      adjNet,
+                      adjDesc,
+                      rec.customer_name
+                    );
+                    if (adjVat > 0 && adjVat < absAmt) {
+                      insertLineStmt.run(
+                        `${payEntryId}-L2`,
+                        payEntryId,
+                        2,
+                        '3331',
+                        '3331',
+                        'Thuế GTGT đầu ra điều chỉnh giảm',
+                        'DEBIT',
+                        adjVat,
+                        `Điều chỉnh giảm thuế GTGT - ${adjDesc}`,
+                        rec.customer_name
+                      );
+                    }
+                    insertLineStmt.run(
+                      `${payEntryId}-L3`,
+                      payEntryId,
+                      adjVat > 0 && adjVat < absAmt ? 3 : 2,
+                      '131',
+                      '131',
+                      'Phải thu của khách hàng',
+                      'CREDIT',
+                      absAmt,
+                      adjDesc,
                       rec.customer_name
                     );
                     syncedCount++;
@@ -733,12 +913,37 @@ function _runSyncAllSubledgersToJournal(db) {
                   if (billAmt <= 0) return;
                   existingBillCodes.add(peCode);
                   existingCodes.add(`PKT-MH-${peCode}`);
-                  existingCodes.add(`${peCode}-VC`);
+                  if (peCode.endsWith('-VC')) {
+                    existingCodes.add(peCode);
+                  }
 
                   const billEntryId = `JE-PAY-BILL-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
                   const isTransporter = pay.partner_type === 'transporter';
-                  const debitAcc = isTransporter ? '641' : '156';
-                  const debitName = isTransporter ? 'Chi phí bán hàng (Vận chuyển)' : 'Hàng hóa';
+                  const poBaseCode = peCode.replace(/-VC$/i, '');
+                  const poMeta = poMetaByCode.get(peCode) || poMetaByCode.get(poBaseCode) || null;
+                  const isMaterialPo = Boolean(
+                    poMeta && Number(poMeta.materialVal || 0) > 0 && Number(poMeta.materialVal || 0) >= Number(poMeta.goodsVal || 0)
+                  );
+
+                  let debitAcc = '156';
+                  let debitName = 'Hàng hóa';
+                  if (isTransporter) {
+                    if (peCode.endsWith('-VC') && poMeta) {
+                      // Chi phí vận chuyển hàng mua nhập kho -> vốn hóa vào 1521/156 theo TT 99/2025
+                      debitAcc = isMaterialPo ? '1521' : '156';
+                      debitName = isMaterialPo ? 'Nguyên liệu, vật liệu (Chi phí thu mua)' : 'Hàng hóa (Chi phí thu mua)';
+                    } else {
+                      debitAcc = '641';
+                      debitName = 'Chi phí bán hàng (Vận chuyển)';
+                    }
+                  } else if (isMaterialPo) {
+                    debitAcc = '1521';
+                    debitName = 'Nguyên liệu, vật liệu';
+                  }
+
+                  const vatRate = !isTransporter ? Math.min(100, Math.max(0, Number(poMeta?.vat) || 0)) : 0;
+                  const netBillAmt = vatRate > 0 ? Math.round(billAmt / (1 + vatRate / 100)) : billAmt;
+                  const vatBillAmt = vatRate > 0 ? Math.max(0, billAmt - netBillAmt) : 0;
                   const billTitle = pe.title || `Mua hàng nhập kho theo đơn ${peCode} - NCC: ${pay.supplier_name}`;
 
                   insertEntryStmt.run(
@@ -764,15 +969,32 @@ function _runSyncAllSubledgersToJournal(db) {
                     debitAcc,
                     debitName,
                     'DEBIT',
-                    billAmt,
+                    netBillAmt,
                     billTitle,
                     pay.supplier_name
                   );
 
+                  let creditLineNum = 2;
+                  if (vatBillAmt > 0) {
+                    insertLineStmt.run(
+                      `${billEntryId}-LVAT`,
+                      billEntryId,
+                      2,
+                      '1331',
+                      '1331',
+                      'Thuế GTGT được khấu trừ của hàng hóa, dịch vụ',
+                      'DEBIT',
+                      vatBillAmt,
+                      `Thuế GTGT đầu vào (${vatRate}%) đơn ${peCode}`,
+                      pay.supplier_name
+                    );
+                    creditLineNum = 3;
+                  }
+
                   insertLineStmt.run(
                     `${billEntryId}-L2`,
                     billEntryId,
-                    2,
+                    creditLineNum,
                     '331',
                     '331',
                     'Phải trả cho người bán (Nhà cung cấp)',
@@ -830,6 +1052,97 @@ function _runSyncAllSubledgersToJournal(db) {
                     );
                     syncedCount++;
                   }
+                  return;
+                }
+
+                const isPayableAdjustment =
+                  Boolean(pe.isNonCash) ||
+                  pe.entryKind === 'adjustment' ||
+                  ['trade_discount', 'payment_discount', 'supplier_bonus', 'discount', 'bonus', 'adjustment'].includes(
+                    String(pe.txType || '').toLowerCase()
+                  );
+
+                if (isPayableAdjustment) {
+                  if (existingCodes.has(peCode)) return;
+                  const adjAmt = Math.round(Number(pe.paidAmount ?? pe.amount ?? pe.totalAmount) || 0);
+                  if (adjAmt <= 0) return;
+                  existingCodes.add(peCode);
+                  const adjEntryId = `JE-PAY-ADJ-${peCode.replace(/[^a-zA-Z0-9-]/g, '')}-${pIdx}`;
+                  const adjCreditMap = {
+                    '632': 'Giá vốn hàng bán (Chiết khấu thương mại NCC)',
+                    '156': 'Hàng hóa (Giảm giá hàng mua / Trả lại)',
+                    '1521': 'Nguyên liệu, vật liệu (Giảm giá mua / Trả lại)',
+                    '515': 'Doanh thu hoạt động tài chính (Chiết khấu thanh toán)',
+                    '711': 'Thu nhập khác (Thưởng / Hỗ trợ từ NCC)',
+                  };
+                  const defaultCreditByTx =
+                    pe.txType === 'payment_discount'
+                      ? '515'
+                      : pe.txType === 'supplier_bonus' || pe.txType === 'bonus'
+                        ? '711'
+                        : pe.txType === 'return_deduction'
+                          ? '156'
+                          : '632';
+                  const adjCreditAcc = String(pe.creditAccount || defaultCreditByTx).trim() || defaultCreditByTx;
+                  const adjCreditName = adjCreditMap[adjCreditAcc] || 'Giảm trừ công nợ nhà cung cấp';
+                  const adjVat = Math.max(0, Math.round(Number(pe.vatAmount || 0)));
+                  const adjNet = adjVat > 0 && adjVat < adjAmt ? adjAmt - adjVat : adjAmt;
+                  const invRefSuffix = pe.adjustmentInvoiceNo ? ` (HĐĐC: ${pe.adjustmentInvoiceNo})` : '';
+                  const adjTitle = (pe.title || `${pe.typeLabel || adjCreditName} (${peCode}) - ${pay.supplier_name}`) + invRefSuffix;
+
+                  insertEntryStmt.run(
+                    adjEntryId,
+                    peCode,
+                    pDate,
+                    pDate,
+                    pe.refVoucherCode || pay.code,
+                    'PURCHASE',
+                    'Điều chỉnh công nợ NCC',
+                    adjTitle,
+                    adjAmt,
+                    pe.accountant || pay.accountant || 'Kế toán công nợ',
+                    peCreatedAtStr,
+                    peCreatedAtStr
+                  );
+                  insertLineStmt.run(
+                    `${adjEntryId}-L1`,
+                    adjEntryId,
+                    1,
+                    '331',
+                    '331',
+                    'Phải trả cho người bán (Nhà cung cấp)',
+                    'DEBIT',
+                    adjAmt,
+                    adjTitle,
+                    pay.supplier_name
+                  );
+                  insertLineStmt.run(
+                    `${adjEntryId}-L2`,
+                    adjEntryId,
+                    2,
+                    adjCreditAcc,
+                    adjCreditAcc,
+                    adjCreditName,
+                    'CREDIT',
+                    adjNet,
+                    adjTitle,
+                    pay.supplier_name
+                  );
+                  if (adjVat > 0 && adjVat < adjAmt) {
+                    insertLineStmt.run(
+                      `${adjEntryId}-L3`,
+                      adjEntryId,
+                      3,
+                      '1331',
+                      '1331',
+                      'Thuế GTGT đầu vào điều chỉnh giảm',
+                      'CREDIT',
+                      adjVat,
+                      `Điều chỉnh giảm thuế GTGT đầu vào - ${adjTitle}`,
+                      pay.supplier_name
+                    );
+                  }
+                  syncedCount++;
                   return;
                 }
 
@@ -2566,6 +2879,91 @@ function _runSyncAllSubledgersToJournal(db) {
                 existingCodes.add(refCode);
                 syncedCount++;
               });
+
+            // ==========================================
+            // N3. TỰ ĐỘNG TRÍCH KHẤU HAO TSCĐ HÀNG THÁNG (TT 45/2013/TT-BTC & TT 99/2025/TT-BTC)
+            //     Nợ TK 6274 (Xưởng SX) hoặc 6424 (QLDN) / Có TK 2141 (Hao mòn TSCĐ hữu hình)
+            // ==========================================
+            const nowDepr = new Date();
+            const curDeprYm = `${nowDepr.getFullYear()}-${String(nowDepr.getMonth() + 1).padStart(2, '0')}`;
+            (fixedAssetRows || []).forEach((fa) => {
+              const origPrice = Math.round(Number(fa.original_price) || 0);
+              const totalMonths = Math.max(1, Math.round(Number(fa.depreciation_months) || 0));
+              if (origPrice <= 0 || totalMonths <= 0) return;
+
+              const startIso = normalizeDate(fa.depreciation_start_date, fa.code || fa.id);
+              const startParts = String(startIso || '').split('-').map(Number);
+              if (startParts.length < 2 || !startParts[0] || !startParts[1]) return;
+
+              const monthlyAmt = Math.round(origPrice / totalMonths);
+              if (monthlyAmt <= 0) return;
+
+              const deptText = `${fa.department_key || ''} ${fa.department || ''}`.toLowerCase();
+              const isProdAsset = deptText.includes('production') || deptText.includes('xưởng') || deptText.includes('sản xuất');
+              const debitAcc = isProdAsset ? '6274' : '6424';
+              const debitName = isProdAsset ? 'Chi phí khấu hao TSCĐ (Sản xuất chung)' : 'Chi phí khấu hao TSCĐ (QLDN)';
+              const creditAcc = String(fa.depreciation_account_code || '2141').trim() || '2141';
+
+              let y = startParts[0];
+              let m = startParts[1];
+              let accDepr = 0;
+              for (let k = 0; k < totalMonths; k++) {
+                const ym = `${y}-${String(m).padStart(2, '0')}`;
+                if (ym > curDeprYm) break;
+                const refCode = `KH-${fa.code || fa.id}-${ym}`;
+                const amt = k === totalMonths - 1 ? Math.max(0, origPrice - accDepr) : Math.min(monthlyAmt, Math.max(0, origPrice - accDepr));
+                accDepr += amt;
+                if (amt > 0 && !existingCodes.has(refCode)) {
+                  const lastDay = new Date(y, m, 0).getDate();
+                  const entryDate = `${ym}-${String(lastDay).padStart(2, '0')}`;
+                  const entryId = `JE-DEPR-${String(fa.id || fa.code).replace(/[^a-zA-Z0-9-]/g, '')}-${ym}`;
+                  const desc = `Trích khấu hao TSCĐ kỳ ${String(m).padStart(2, '0')}/${y}: ${fa.name || fa.code} (${fa.code || fa.id})`;
+
+                  insertEntryStmt.run(
+                    entryId,
+                    `PKT-${refCode}`,
+                    entryDate,
+                    entryDate,
+                    refCode,
+                    'FIXED_ASSETS',
+                    'Khấu hao TSCĐ (TT 45/2013)',
+                    desc,
+                    amt,
+                    'Kế toán TSCĐ',
+                    `${entryDate} 23:30:00`,
+                    `${entryDate} 23:30:00`
+                  );
+                  insertLineStmt.run(
+                    `${entryId}-L1`,
+                    entryId,
+                    1,
+                    debitAcc,
+                    debitAcc,
+                    debitName,
+                    'DEBIT',
+                    amt,
+                    desc,
+                    fa.department || 'Ban Quản trị'
+                  );
+                  insertLineStmt.run(
+                    `${entryId}-L2`,
+                    entryId,
+                    2,
+                    creditAcc,
+                    creditAcc,
+                    'Hao mòn TSCĐ hữu hình',
+                    'CREDIT',
+                    amt,
+                    desc,
+                    fa.code || fa.name || 'TSCĐ'
+                  );
+                  existingCodes.add(refCode);
+                  syncedCount++;
+                }
+                m++;
+                if (m > 12) { m = 1; y++; }
+              }
+            });
 
             // ==========================================
             // L. ĐỒNG BỘ NHẬP KHO THÀNH PHẨM SẢN XUẤT ĐẠT CHUẨN QC (Nợ TK 155 / Có TK 154)

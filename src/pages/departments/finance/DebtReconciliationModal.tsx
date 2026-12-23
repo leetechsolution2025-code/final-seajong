@@ -489,7 +489,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
   // Trạng thái mở modal PrintPreview in biên bản đối chiếu
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   // Thứ tự sắp xếp giao dịch trên biên bản in: 'asc' (Cũ → Mới, Đầu kỳ ở trên) | 'desc' (Mới → Cũ, Đầu kỳ ở dưới)
-  const [printSortOrder, setPrintSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [printSortOrder, setPrintSortOrder] = useState<'asc' | 'desc'>('desc');
   const [printTemplateMode, setPrintTemplateMode] = useState<'reconciliation' | 'confirmation' | 'ledger' | 'items'>('reconciliation');
 
   // Chế độ xem: 'timeline' (Theo trình tự thời gian) | 'by_stage' (Nhóm các phiếu thu của từng đợt nợ)
@@ -531,6 +531,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
 
   // Cache danh sách hàng hoá theo mã chứng từ (DBH-..., ERR-...)
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, any[]>>({});
+  const [orderBreakdownMap, setOrderBreakdownMap] = useState<Record<string, any>>({});
 
   useEffect(() => {
     setMounted(true);
@@ -699,17 +700,44 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         }
 
         const isSubReturn = !isRecon && isReturnDeductionEntry(p);
+        const rawTxType = String(p.txType || '').toLowerCase();
+        const isNonCashAdj =
+          !isRecon &&
+          !isSubReturn &&
+          (Boolean(p.isNonCash) ||
+            ['trade_discount', 'price_reduction', 'payment_discount', 'sales_bonus', 'supplier_bonus', 'discount', 'bonus', 'adjustment'].includes(rawTxType));
+        const adjLabelMap: Record<string, string> = {
+          trade_discount: 'Chiết khấu TM',
+          price_reduction: 'Giảm giá HB',
+          return_deduction: 'Giảm trừ nợ',
+          payment_discount: 'CK thanh toán',
+          sales_bonus: 'Thưởng hỗ trợ',
+          supplier_bonus: 'Thưởng NCC',
+          discount: 'Chiết khấu TM',
+          bonus: 'Thưởng doanh số',
+          adjustment: 'Điều chỉnh nợ',
+        };
+        const resolvedTypeLabel = isRecon
+          ? 'Đối soát'
+          : isSubReturn
+            ? 'Giảm trừ nợ'
+            : isNonCashAdj
+              ? (adjLabelMap[rawTxType] || p.typeLabel || 'Chiết khấu / Giảm trừ')
+              : isReceivable
+                ? 'Phiếu thu'
+                : 'Phiếu chi';
         const pIsoDate = parseToIsoDateTime(
           p.date || p.dateTime || parentEntry?.date,
           p.time || parentEntry?.time || '08:30'
         );
-        const pCode = rawCode || (isRecon ? `DS-${pIdx + 1}` : isSubReturn ? `ERR-${pIdx + 1}` : isReceivable ? `PT-${pIdx + 1}` : `PC-${pIdx + 1}`);
+        const pCode = rawCode || (isRecon ? `DS-${pIdx + 1}` : isSubReturn ? `ERR-${pIdx + 1}` : isNonCashAdj ? `CK-${pIdx + 1}` : isReceivable ? `PT-${pIdx + 1}` : `PC-${pIdx + 1}`);
         const parentCode = parentEntry?.code || (source === 'opening' ? 'DK' : debt.code);
         const parentTitle = parentEntry?.title || (source === 'opening' ? 'Dư nợ đầu kỳ' : '');
 
         // Với đối soát: delta < 0 nghĩa là giảm số đã thanh toán -> làm TĂNG công nợ; delta > 0 -> làm GIẢM công nợ
         const txIncrease = isRecon && pAmount < 0 ? Math.abs(pAmount) : 0;
         const txDecrease = isRecon ? (pAmount > 0 ? pAmount : 0) : pAmount;
+        const invNoSuffix = p.adjustmentInvoiceNo ? ` • HĐĐC: ${p.adjustmentInvoiceNo}` : '';
 
         const payTx = {
           id: `PAY_${source || 'ENTRY'}_${parentEntry?.id || 'root'}_${p.id || pIdx}`,
@@ -717,21 +745,24 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
           stageCode: parentCode,
           isStagePayment: true,
           isReturn: isSubReturn,
+          isNonCashAdjustment: isNonCashAdj,
           isReconciliation: isRecon,
           parentStageCode: parentCode,
           parentStageTitle: parentTitle,
           date: pIsoDate,
           ref: pCode,
-          type: isRecon ? 'Đối soát' : isSubReturn ? 'Giảm trừ nợ' : isReceivable ? 'Phiếu thu' : 'Phiếu chi',
+          type: resolvedTypeLabel,
           increase: txIncrease,
           decrease: txDecrease,
-          note: p.title || p.note || (isRecon
+          note: (p.title || p.note || (isRecon
             ? `Đối soát công nợ chứng từ ${p.refVoucherCode || parentCode}`
             : isSubReturn
             ? `Giảm trừ công nợ do trả lại hàng theo ${pCode}`
+            : isNonCashAdj
+            ? `${resolvedTypeLabel} theo chứng từ ${pCode}`
             : isReceivable
               ? `Khách hàng thanh toán qua ${p.method || 'chuyển khoản'}`
-              : `Thanh toán cho nhà cung cấp qua ${p.method || 'chuyển khoản'}`),
+              : `Thanh toán cho nhà cung cấp qua ${p.method || 'chuyển khoản'}`)) + invNoSuffix,
           orderIdx: orderSeq++,
           rawPayment: p,
           rawEntry: parentEntry,
@@ -1017,7 +1048,9 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
       list.forEach((item) => {
         const code = item.ref || item.code || item.stageCode;
         if (code && typeof code === 'string' && !code.endsWith('-VC') && (code.startsWith('DBH-') || code.startsWith('ERR-') || code.startsWith('DH-') || code.startsWith('PO-'))) {
-          if (!orderItemsMap[code] && !initialMap[code] && !codesToFetch.includes(code)) {
+          const needsItems = !orderItemsMap[code] && !initialMap[code];
+          const needsBreakdown = (code.startsWith('DBH-') || code.startsWith('DH-') || code.startsWith('PO-')) && !orderBreakdownMap[code];
+          if ((needsItems || needsBreakdown) && !codesToFetch.includes(code)) {
             codesToFetch.push(code);
           }
         }
@@ -1027,8 +1060,13 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
     scanList(transactions.timelineTransactions);
     if (Array.isArray(debt.entries)) {
       debt.entries.forEach((e: any) => {
-        if (e.code && !String(e.code).endsWith('-VC') && !orderItemsMap[e.code] && !initialMap[e.code] && !codesToFetch.includes(e.code)) {
-          codesToFetch.push(e.code);
+        if (e.code && !String(e.code).endsWith('-VC')) {
+          const c = String(e.code);
+          const needsItems = !orderItemsMap[c] && !initialMap[c];
+          const needsBreakdown = (c.startsWith('DBH-') || c.startsWith('DH-') || c.startsWith('PO-')) && !orderBreakdownMap[c];
+          if ((needsItems || needsBreakdown) && !codesToFetch.includes(c)) {
+            codesToFetch.push(c);
+          }
         }
         if (Array.isArray(e.payments)) {
           e.payments.forEach((p: any) => {
@@ -1047,8 +1085,12 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
       codesToFetch.map((code) =>
         fetch(`/api/debts/order-items/${encodeURIComponent(code)}`)
           .then((res) => res.json())
-          .then((data) => ({ code, items: data.success && Array.isArray(data.items) ? data.items : [] }))
-          .catch(() => ({ code, items: [] }))
+          .then((data) => ({
+            code,
+            items: data.success && Array.isArray(data.items) ? data.items : [],
+            priceBreakdown: data.success && data.priceBreakdown ? data.priceBreakdown : null,
+          }))
+          .catch(() => ({ code, items: [], priceBreakdown: null }))
       )
     ).then((results) => {
       setOrderItemsMap((prev) => {
@@ -1057,6 +1099,17 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         results.forEach(({ code, items }) => {
           if (items.length > 0) {
             next[code] = items;
+            hasNew = true;
+          }
+        });
+        return hasNew ? next : prev;
+      });
+      setOrderBreakdownMap((prev) => {
+        const next = { ...prev };
+        let hasNew = false;
+        results.forEach(({ code, priceBreakdown }) => {
+          if (priceBreakdown) {
+            next[code] = priceBreakdown;
             hasNew = true;
           }
         });
@@ -2037,6 +2090,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                 {(() => {
                                   const isReturnDeduction = tx.isReturn || tx.type === 'Giảm trừ nợ' || String(tx.type || '').includes('Giảm trừ');
                                   const isReconTx = tx.isReconciliation || tx.type === 'Đối soát';
+                                  const isAdjTx = Boolean(tx.isNonCashAdjustment);
                                   return (
                                     <span
                                       style={{
@@ -2048,9 +2102,9 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         width: 'fit-content',
                                         flexShrink: 0,
                                         whiteSpace: 'nowrap',
-                                        backgroundColor: isReconTx ? '#f5f3ff' : isReturnDeduction ? '#fef3c7' : '#dcfce7',
-                                        color: isReconTx ? '#6d28d9' : isReturnDeduction ? '#b45309' : '#15803d',
-                                        border: `1px solid ${isReconTx ? '#ddd6fe' : isReturnDeduction ? '#fde68a' : '#86efac'}`,
+                                        backgroundColor: isReconTx ? '#f5f3ff' : isAdjTx ? '#eff6ff' : isReturnDeduction ? '#fef3c7' : '#dcfce7',
+                                        color: isReconTx ? '#6d28d9' : isAdjTx ? '#1d4ed8' : isReturnDeduction ? '#b45309' : '#15803d',
+                                        border: `1px solid ${isReconTx ? '#ddd6fe' : isAdjTx ? '#bfdbfe' : isReturnDeduction ? '#fde68a' : '#86efac'}`,
                                       }}
                                     >
                                       {stripParentheses(tx.type)}
@@ -2083,9 +2137,48 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                 )}
                               </div>
                               {tx.rawPayment?.method && (
-                                <span style={{ fontSize: '0.675rem', color: '#64748b', fontStyle: 'italic', paddingLeft: '4px' }}>
-                                  Phương thức: {tx.rawPayment.method}
-                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: '4px' }}>
+                                  <span style={{ fontSize: '0.675rem', color: '#64748b', fontStyle: 'italic' }}>
+                                    Phương thức: {tx.rawPayment.method}
+                                    {tx.rawPayment?.debitAccount && tx.rawPayment?.creditAccount
+                                      ? ` • Nợ ${tx.rawPayment.debitAccount} / Có ${tx.rawPayment.creditAccount}`
+                                      : ''}
+                                  </span>
+                                  {tx.isNonCashAdjustment && (
+                                    <button
+                                      type="button"
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if (!window.confirm(`Xóa chứng từ ${tx.ref} và hoàn tác công nợ?`)) return;
+                                        try {
+                                          const url = isReceivable
+                                            ? `/api/debts/receipts/${encodeURIComponent(tx.ref)}`
+                                            : `/api/debts/payables/${encodeURIComponent(debt.id)}/adjustments/${encodeURIComponent(tx.ref)}`;
+                                          const res = await fetch(url, {
+                                            method: 'DELETE',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ parentId: debt.id, parentCode: debt.code, entryId: tx.rawPayment?.id }),
+                                          });
+                                          if (res.ok) {
+                                            window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
+                                            onClose();
+                                          }
+                                        } catch {}
+                                      }}
+                                      style={{
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: '#dc2626',
+                                        fontSize: '0.675rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        padding: 0,
+                                      }}
+                                    >
+                                      Hoàn tác / Xóa
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -3069,11 +3162,35 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                         acc + (Number(item.thanhTien ?? item.total) || (Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0)),
                       0
                     );
-                    return { id: tx.id, refCode, displayDate, itemsList, blockTotal };
+                    const breakdown = orderBreakdownMap[refCode] || orderBreakdownMap[tx.ref] || null;
+                    const orderDiscountPct = Number(breakdown?.orderDiscountPct || 0);
+                    const orderDiscount = Number(breakdown?.orderDiscount || 0);
+                    const afterDiscount = Math.max(0, blockTotal - orderDiscount);
+                    const vatRate = Number(breakdown?.vatRate || 0);
+                    const vatAmount = Number(breakdown?.vatAmount || 0);
+                    const otherFee = Number(breakdown?.otherFee || 0);
+                    const finalOrderTotal =
+                      breakdown && Number(breakdown.netTotal) > 0
+                        ? Number(breakdown.netTotal)
+                        : afterDiscount + vatAmount + otherFee;
+                    return {
+                      id: tx.id,
+                      refCode,
+                      displayDate,
+                      itemsList,
+                      blockTotal,
+                      orderDiscountPct,
+                      orderDiscount,
+                      afterDiscount,
+                      vatRate,
+                      vatAmount,
+                      otherFee,
+                      finalOrderTotal,
+                    };
                   })
                   .filter((b: any) => b.itemsList.length > 0);
 
-                const grandItemsTotal = orderBlocks.reduce((acc: number, b: any) => acc + b.blockTotal, 0);
+                const grandItemsTotal = orderBlocks.reduce((acc: number, b: any) => acc + b.finalOrderTotal, 0);
 
                 return (
                   <>
@@ -3107,7 +3224,7 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                 <th style={{ padding: '6px 8px', textAlign: 'left', fontWeight: 700, border: '1px solid #cbd5e1' }}>Mã hàng / Tên hàng hoá</th>
                                 <th style={{ padding: '6px 6px', width: '48px', textAlign: 'center', fontWeight: 700, border: '1px solid #cbd5e1' }}>SL</th>
                                 <th style={{ padding: '6px 8px', width: '92px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Giá niêm yết</th>
-                                <th style={{ padding: '6px 6px', width: '54px', textAlign: 'center', fontWeight: 700, border: '1px solid #cbd5e1' }}>CK</th>
+                                <th style={{ padding: '6px 6px', width: '54px', textAlign: 'center', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>CK (%)</th>
                                 <th style={{ padding: '6px 8px', width: '88px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Giá bán</th>
                                 <th style={{ padding: '6px 8px', width: '104px', textAlign: 'right', fontWeight: 700, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>Thành tiền</th>
                               </tr>
@@ -3156,12 +3273,60 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                   </tr>
                                 );
                               })}
-                              <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
+                              <tr style={{ backgroundColor: '#f8fafc', fontWeight: 600 }}>
+                                <td colSpan={5} style={{ padding: '5px 8px', textAlign: 'left', color: '#475569', border: '1px solid #cbd5e1' }}>
+                                  Cộng tiền hàng
+                                </td>
+                                <td style={{ padding: '5px 8px', textAlign: 'right', color: '#0f172a', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                  {isTransporter ? '******' : formatCurrency(block.blockTotal)}
+                                </td>
+                              </tr>
+                              {(block.orderDiscount > 0 || block.orderDiscountPct > 0) && (
+                                <>
+                                  <tr style={{ backgroundColor: '#ffffff' }}>
+                                    <td colSpan={5} style={{ padding: '5px 8px', textAlign: 'left', color: '#475569', border: '1px solid #cbd5e1' }}>
+                                      Chiết khấu tổng{block.orderDiscountPct > 0 ? ` (${block.orderDiscountPct}%)` : ''}
+                                    </td>
+                                    <td style={{ padding: '5px 8px', textAlign: 'right', color: '#dc2626', fontWeight: 600, border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                      {isTransporter ? '******' : `-${formatCurrency(block.orderDiscount)}`}
+                                    </td>
+                                  </tr>
+                                  <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700 }}>
+                                    <td colSpan={5} style={{ padding: '5px 8px', textAlign: 'left', color: '#0f172a', border: '1px solid #cbd5e1' }}>
+                                      Số tiền sau chiết khấu
+                                    </td>
+                                    <td style={{ padding: '5px 8px', textAlign: 'right', color: '#003087', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                      {isTransporter ? '******' : formatCurrency(block.afterDiscount)}
+                                    </td>
+                                  </tr>
+                                </>
+                              )}
+                              {block.vatAmount > 0 && (
+                                <tr style={{ backgroundColor: '#ffffff' }}>
+                                  <td colSpan={5} style={{ padding: '5px 8px', textAlign: 'left', color: '#475569', border: '1px solid #cbd5e1' }}>
+                                    Thuế GTGT{block.vatRate > 0 ? ` (${block.vatRate}%)` : ''}
+                                  </td>
+                                  <td style={{ padding: '5px 8px', textAlign: 'right', color: '#0f172a', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                    {isTransporter ? '******' : `+${formatCurrency(block.vatAmount)}`}
+                                  </td>
+                                </tr>
+                              )}
+                              {block.otherFee > 0 && (
+                                <tr style={{ backgroundColor: '#ffffff' }}>
+                                  <td colSpan={5} style={{ padding: '5px 8px', textAlign: 'left', color: '#475569', border: '1px solid #cbd5e1' }}>
+                                    Chi phí khác
+                                  </td>
+                                  <td style={{ padding: '5px 8px', textAlign: 'right', color: '#0f172a', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
+                                    {isTransporter ? '******' : `+${formatCurrency(block.otherFee)}`}
+                                  </td>
+                                </tr>
+                              )}
+                              <tr style={{ backgroundColor: '#f1f5f9', fontWeight: 700 }}>
                                 <td colSpan={5} style={{ padding: '6px 8px', textAlign: 'left', color: '#0f172a', border: '1px solid #cbd5e1' }}>
                                   Tổng giá trị đơn hàng
                                 </td>
                                 <td style={{ padding: '6px 8px', textAlign: 'right', color: '#003087', border: '1px solid #cbd5e1', whiteSpace: 'nowrap' }}>
-                                  {isTransporter ? '******' : formatCurrency(block.blockTotal)}
+                                  {isTransporter ? '******' : formatCurrency(block.finalOrderTotal)}
                                 </td>
                               </tr>
                             </React.Fragment>
@@ -3404,15 +3569,38 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                   </div>
 
                                   {/* Bảng chi tiết hàng hoá Full chiều ngang */}
+                                  {(() => {
+                                    const itemsSubtotal = itemsList.reduce(
+                                      (acc: number, item: any) =>
+                                        acc +
+                                        (Number(item.thanhTien ?? item.total) ||
+                                          (Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0)),
+                                      0
+                                    );
+                                    const bd = orderBreakdownMap[refCode] || orderBreakdownMap[tx.ref] || null;
+                                    const orderDiscPct = Number(bd?.orderDiscountPct || 0);
+                                    const orderDiscAmt = Number(bd?.orderDiscount || 0);
+                                    const afterDiscAmt = Math.max(0, itemsSubtotal - orderDiscAmt);
+                                    const vatRateVal = Number(bd?.vatRate || 0);
+                                    const vatAmtVal = Number(bd?.vatAmount || 0);
+                                    const otherFeeVal = Number(bd?.otherFee || 0);
+                                    const hasExtraSummary = orderDiscAmt > 0 || orderDiscPct > 0 || vatAmtVal > 0 || otherFeeVal > 0;
+                                    const finalOrderAmt =
+                                      bd && Number(bd.netTotal) > 0
+                                        ? Number(bd.netTotal)
+                                        : afterDiscAmt + vatAmtVal + otherFeeVal;
+
+                                    return (
                                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.72rem' }}>
                                     <thead>
                                       <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                                        <th style={{ padding: '5px 8px', width: '38px', textAlign: 'center', fontWeight: 600 }}>#</th>
+                                        <th style={{ padding: '5px 8px', width: '36px', textAlign: 'center', fontWeight: 600 }}>#</th>
                                         <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600 }}>Tên hàng hoá / Quy cách sản phẩm</th>
-                                        <th style={{ padding: '5px 8px', width: '65px', textAlign: 'center', fontWeight: 600 }}>ĐVT</th>
-                                        <th style={{ padding: '5px 8px', width: '70px', textAlign: 'center', fontWeight: 600 }}>Số lượng</th>
+                                        <th style={{ padding: '5px 6px', width: '56px', textAlign: 'center', fontWeight: 600 }}>ĐVT</th>
+                                        <th style={{ padding: '5px 6px', width: '62px', textAlign: 'center', fontWeight: 600 }}>Số lượng</th>
                                         <th style={{ padding: '5px 8px', width: '84px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>Đơn giá (đ)</th>
-                                        <th style={{ padding: '5px 12px', width: '130px', textAlign: 'right', fontWeight: 600 }}>Thành tiền (đ)</th>
+                                        <th style={{ padding: '5px 6px', width: '56px', textAlign: 'center', fontWeight: 600, whiteSpace: 'nowrap' }}>CK (%)</th>
+                                        <th style={{ padding: '5px 12px', width: '122px', textAlign: 'right', fontWeight: 600 }}>Thành tiền (đ)</th>
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -3420,8 +3608,8 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         const itName = it.tenHang || it.productName || 'Sản phẩm';
                                         const itQty = Number(it.soLuong || it.quantity) || 1;
                                         const itUnit = it.donViTinh || it.donVi || 'Bộ';
-                                        const itPrice = Number(it.donGia || it.price) || 0;
-                                        const itTotal = Number(it.thanhTien || it.total) || (itQty * itPrice);
+                                        const itPrice = Number(it.giaNiemYet ?? it.donGia ?? it.price) || 0;
+                                        const itTotal = Number(it.thanhTien ?? it.total) || (itQty * itPrice);
                                         let parsedNote: any = {};
                                         if (it.ghiChu && typeof it.ghiChu === 'string' && it.ghiChu.trim().startsWith('{')) {
                                           try {
@@ -3429,6 +3617,14 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                           } catch { }
                                         }
                                         const itCode = it.inventoryCode || it.productCode || parsedNote.code || '';
+                                        const explicitCk = Number(it.chietKhau ?? it.discount ?? parsedNote.chietKhau ?? parsedNote.discount);
+                                        const grossLine = itQty * itPrice;
+                                        const itemCkPct =
+                                          !Number.isNaN(explicitCk) && explicitCk > 0
+                                            ? explicitCk
+                                            : grossLine > 0 && itTotal < grossLine
+                                              ? Math.round(((grossLine - itTotal) / grossLine) * 1000) / 10
+                                              : 0;
 
                                         return (
                                           <tr
@@ -3449,16 +3645,19 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                                 </span>
                                               )}
                                             </td>
-                                            <td style={{ padding: '5px 8px', textAlign: 'center', color: '#475569' }}>
+                                            <td style={{ padding: '5px 6px', textAlign: 'center', color: '#475569' }}>
                                               {itUnit}
                                             </td>
-                                            <td style={{ padding: '5px 8px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                                            <td style={{ padding: '5px 6px', textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
                                               {itQty}
                                             </td>
                                             <td style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', whiteSpace: 'nowrap' }}>
                                               {isTransporter ? '******' : formatCurrency(itPrice)}
                                             </td>
-                                            <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087' }}>
+                                            <td style={{ padding: '5px 6px', textAlign: 'center', color: itemCkPct > 0 ? '#0284c7' : '#94a3b8', fontWeight: itemCkPct > 0 ? 700 : 400, whiteSpace: 'nowrap' }}>
+                                              {itemCkPct > 0 ? `${itemCkPct}%` : '0%'}
+                                            </td>
+                                            <td style={{ padding: '5px 12px', textAlign: 'right', fontWeight: 700, color: '#003087', whiteSpace: 'nowrap' }}>
                                               {isTransporter ? '******' : formatCurrency(itTotal)}
                                             </td>
                                           </tr>
@@ -3470,20 +3669,68 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
                                         <td colSpan={3} style={{ padding: '5px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem' }}>
                                           Cộng tiền hàng:
                                         </td>
-                                        <td style={{ padding: '5px 8px', textAlign: 'center', color: '#0f172a', fontSize: '0.72rem' }}>
+                                        <td style={{ padding: '5px 6px', textAlign: 'center', color: '#0f172a', fontSize: '0.72rem' }}>
                                           {itemsList.reduce((acc: number, item: any) => acc + (Number(item.soLuong || item.quantity) || 1), 0)}
                                         </td>
-                                        <td style={{ padding: '5px 10px' }} />
-                                        <td style={{ padding: '5px 12px', textAlign: 'right', color: '#003087', fontSize: '0.75rem' }}>
-                                          {isTransporter
-                                            ? '******'
-                                            : `${formatCurrency(
-                                                itemsList.reduce((acc: number, item: any) => acc + (Number(item.thanhTien || item.total) || ((Number(item.soLuong || item.quantity) || 1) * (Number(item.donGia || item.price) || 0))), 0)
-                                              )} đ`}
+                                        <td colSpan={2} style={{ padding: '5px 8px' }} />
+                                        <td style={{ padding: '5px 12px', textAlign: 'right', color: '#003087', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+                                          {isTransporter ? '******' : `${formatCurrency(itemsSubtotal)} đ`}
                                         </td>
                                       </tr>
+                                      {(orderDiscAmt > 0 || orderDiscPct > 0) && (
+                                        <>
+                                          <tr style={{ backgroundColor: '#ffffff', borderTop: '1px dashed #e2e8f0' }}>
+                                            <td colSpan={6} style={{ padding: '4px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem', fontWeight: 600 }}>
+                                              Chiết khấu tổng{orderDiscPct > 0 ? ` (${orderDiscPct}%)` : ''}:
+                                            </td>
+                                            <td style={{ padding: '4px 12px', textAlign: 'right', color: '#dc2626', fontSize: '0.73rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                              {isTransporter ? '******' : `-${formatCurrency(orderDiscAmt)} đ`}
+                                            </td>
+                                          </tr>
+                                          <tr style={{ backgroundColor: '#f8fafc', borderTop: '1px dashed #e2e8f0' }}>
+                                            <td colSpan={6} style={{ padding: '4px 8px', textAlign: 'right', color: '#0f172a', fontSize: '0.71rem', fontWeight: 700 }}>
+                                              Số tiền sau chiết khấu:
+                                            </td>
+                                            <td style={{ padding: '4px 12px', textAlign: 'right', color: '#003087', fontSize: '0.74rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                              {isTransporter ? '******' : `${formatCurrency(afterDiscAmt)} đ`}
+                                            </td>
+                                          </tr>
+                                        </>
+                                      )}
+                                      {vatAmtVal > 0 && (
+                                        <tr style={{ backgroundColor: '#ffffff', borderTop: '1px dashed #e2e8f0' }}>
+                                          <td colSpan={6} style={{ padding: '4px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem' }}>
+                                            Thuế GTGT{vatRateVal > 0 ? ` (${vatRateVal}%)` : ''}:
+                                          </td>
+                                          <td style={{ padding: '4px 12px', textAlign: 'right', color: '#0f172a', fontSize: '0.72rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                            {isTransporter ? '******' : `+${formatCurrency(vatAmtVal)} đ`}
+                                          </td>
+                                        </tr>
+                                      )}
+                                      {otherFeeVal > 0 && (
+                                        <tr style={{ backgroundColor: '#ffffff', borderTop: '1px dashed #e2e8f0' }}>
+                                          <td colSpan={6} style={{ padding: '4px 8px', textAlign: 'right', color: '#475569', fontSize: '0.7rem' }}>
+                                            Chi phí khác:
+                                          </td>
+                                          <td style={{ padding: '4px 12px', textAlign: 'right', color: '#0f172a', fontSize: '0.72rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                            {isTransporter ? '******' : `+${formatCurrency(otherFeeVal)} đ`}
+                                          </td>
+                                        </tr>
+                                      )}
+                                      {hasExtraSummary && (
+                                        <tr style={{ backgroundColor: '#eff6ff', borderTop: '1px solid #cbd5e1', fontWeight: 700 }}>
+                                          <td colSpan={6} style={{ padding: '5px 8px', textAlign: 'right', color: '#1e3a8a', fontSize: '0.72rem' }}>
+                                            Tổng thanh toán đơn hàng:
+                                          </td>
+                                          <td style={{ padding: '5px 12px', textAlign: 'right', color: '#1e3a8a', fontSize: '0.76rem', whiteSpace: 'nowrap' }}>
+                                            {isTransporter ? '******' : `${formatCurrency(finalOrderAmt)} đ`}
+                                          </td>
+                                        </tr>
+                                      )}
                                     </tfoot>
                                   </table>
+                                    );
+                                  })()}
                                 </div>
                               </td>
                             </tr>

@@ -4,6 +4,7 @@ import { Button } from '../../components/common/Button';
 import { Offcanvas } from '../../components/common/Offcanvas';
 import { DepartmentActionMenu } from '../../components/common/DepartmentActionMenu';
 import { EventOffcanvas } from '../../components/common/EventOffcanvas';
+import { RejectReasonModal } from '../../components/common/RejectReasonModal';
 import type { TickerItem } from '../../components/layout/DynamicTicker';
 import { EmployeesPage } from './EmployeesPage';
 import type { ModernStepItem } from '../../types';
@@ -256,11 +257,26 @@ export const HrOverviewPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Chỉ lọc các yêu cầu của nhân viên có trạng thái "pending" (Chờ duyệt)
-  const pendingRequests = useMemo(
-    () => requests.filter((r) => String(r.status || '').toLowerCase() === 'pending'),
-    [requests]
-  );
+  // Chỉ lọc các yêu cầu Nhân sự (tách biệt hoàn toàn khỏi phiếu Tạm ứng / Hoàn ứng thuộc Kế toán & Ban Giám đốc)
+  const pendingRequests = useMemo(() => {
+    const FINANCE_REQ_TYPES = new Set([
+      'advance',
+      'salary-advance',
+      'salary_advance',
+      'advance_payment',
+      'refund',
+      'advance-refund',
+      'advance_refund',
+      'expense',
+    ]);
+    return requests.filter((r) => {
+      if (String(r.status || '').toLowerCase() !== 'pending') return false;
+      const t = String(r.type || '').toLowerCase().trim();
+      if (FINANCE_REQ_TYPES.has(t) || t.includes('tạm ứng') || t.includes('hoàn ứng')) return false;
+      if (String((r as any).targetDepartment || '').toLowerCase() === 'finance') return false;
+      return true;
+    });
+  }, [requests]);
 
   // Department summary for the bottom feed bar (from real DB employees)
   const departmentSummaries = useMemo(() => {
@@ -368,20 +384,29 @@ export const HrOverviewPage: React.FC = () => {
     return monthlyChartData;
   }, [monthlyChartData, chartRange]);
 
+  const [rejectTargetRequest, setRejectTargetRequest] = useState<PersonalRequestItem | null>(null);
+
   const handleApproveOrReject = async (
     reqItem: PersonalRequestItem,
-    nextStatus: 'approved' | 'rejected'
+    nextStatus: 'approved' | 'rejected',
+    rejectionReason?: string
   ) => {
     try {
       setProcessingRequestId(reqItem.id);
       const res = await fetch(`/api/personal-requests/${reqItem.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          status: nextStatus,
+          ...(nextStatus === 'rejected' && rejectionReason
+            ? { note: rejectionReason, rejectionReason, reviewNote: rejectionReason }
+            : {}),
+        }),
       });
       if (res.ok) {
         await fetchHrData();
         setSelectedRequest(null);
+        setRejectTargetRequest(null);
       }
     } catch (err) {
       console.error('Lỗi cập nhật trạng thái yêu cầu:', err);
@@ -1500,7 +1525,7 @@ export const HrOverviewPage: React.FC = () => {
                         variant="danger"
                         size="sm"
                         disabled={processingRequestId === selectedRequest.id}
-                        onClick={() => handleApproveOrReject(selectedRequest, 'rejected')}
+                        onClick={() => setRejectTargetRequest(selectedRequest)}
                         leftIcon={<XCircle size={14} />}
                         className="rounded-xl px-4 py-2 text-xs font-bold"
                       >
@@ -1540,15 +1565,17 @@ export const HrOverviewPage: React.FC = () => {
                   <div>
                     <span className="text-slate-400 block mb-0.5">Thời gian áp dụng</span>
                     <span className="font-mono font-bold text-slate-800">
-                      {selectedRequest.leaveFromDate ||
-                        selectedRequest.lateEarlyDate ||
-                        selectedRequest.tripFromDate ||
-                        selectedRequest.createdAt ||
-                        '—'}
-                      {selectedRequest.leaveToDate &&
-                      selectedRequest.leaveToDate !== selectedRequest.leaveFromDate
-                        ? ` → ${selectedRequest.leaveToDate}`
-                        : ''}
+                      {selectedRequest.type === 'leave'
+                        ? `${selectedRequest.leaveFromDate || selectedRequest.createdAt || '—'}${
+                            selectedRequest.leaveToDate && selectedRequest.leaveToDate !== selectedRequest.leaveFromDate
+                              ? ` → ${selectedRequest.leaveToDate}`
+                              : ''
+                          }`
+                        : selectedRequest.type === 'late_early'
+                          ? selectedRequest.lateEarlyDate || selectedRequest.createdAt || '—'
+                          : selectedRequest.type === 'business_trip'
+                            ? selectedRequest.tripFromDate || selectedRequest.createdAt || '—'
+                            : selectedRequest.createdAt || '—'}
                     </span>
                   </div>
                   <div>
@@ -1682,6 +1709,23 @@ export const HrOverviewPage: React.FC = () => {
       <EventOffcanvas
         isOpen={isEventCalendarOpen}
         onClose={() => setIsEventCalendarOpen(false)}
+      />
+
+      <RejectReasonModal
+        isOpen={!!rejectTargetRequest}
+        onClose={() => setRejectTargetRequest(null)}
+        title="Từ chối yêu cầu nhân sự"
+        itemTitle={rejectTargetRequest ? `[${rejectTargetRequest.code}] ${rejectTargetRequest.title}` : undefined}
+        itemSubtitle={
+          rejectTargetRequest
+            ? `${rejectTargetRequest.applicantName || 'Nhân viên'} • ${rejectTargetRequest.department || 'Khối văn phòng'}`
+            : undefined
+        }
+        isLoading={Boolean(rejectTargetRequest && processingRequestId === rejectTargetRequest.id)}
+        onConfirm={async (reason) => {
+          if (!rejectTargetRequest) return;
+          await handleApproveOrReject(rejectTargetRequest, 'rejected', reason);
+        }}
       />
     </StepPage>
   );

@@ -816,6 +816,8 @@ model PurchaseOrder {
   ngayDat           DateTime?
   ngayNhan          DateTime?
   trangThai         String                  @default("draft")
+  discount          Float                   @default(0)
+  vat               Float                   @default(0)
   tongTien          Float                   @default(0)
   daThanhToan       Float                   @default(0)
   ghiChu            String?

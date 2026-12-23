@@ -1,6 +1,7 @@
 import React from 'react';
 import { StandardPage } from '../../components/layout/StandardPage';
 import { FinanceOverviewView } from '../departments/finance/FinanceOverviewView';
+import { useToast } from '../../components/ui/Toast';
 
 export interface FinanceOverviewPageProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
@@ -11,6 +12,16 @@ export const FinanceOverviewPage: React.FC<FinanceOverviewPageProps> = ({
   onShowToast,
   onNavigate,
 }) => {
+  const toastCtx = useToast();
+  const handleShowToast = (
+    type: 'success' | 'error' | 'warning' | 'info',
+    title: string,
+    message: string
+  ) => {
+    if (onShowToast) onShowToast(type, title, message);
+    else toastCtx[type]?.(title, message);
+  };
+
   return (
     <div className="finance-overview-page h-full">
       <StandardPage
@@ -24,7 +35,7 @@ export const FinanceOverviewPage: React.FC<FinanceOverviewPageProps> = ({
         useCard={true}
       >
         <FinanceOverviewView
-          onShowToast={onShowToast}
+          onShowToast={handleShowToast}
           onNavigate={onNavigate}
         />
       </StandardPage>

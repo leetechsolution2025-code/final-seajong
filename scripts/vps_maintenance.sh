@@ -16,18 +16,25 @@ echo "[INFO] $(date '+%Y-%m-%d %H:%M:%S') Bắt đầu bảo trì định kỳ S
 # 1. Sao lưu DB an toàn có nén gzip + xoay vòng
 bash "${SCRIPT_DIR}/backup_db.sh"
 
-# 2. Dọn thông báo đã đọc quá NOTIF_RETENTION_DAYS ngày & tối ưu thống kê index
+# 2. Dọn thông báo đã đọc quá NOTIF_RETENTION_DAYS ngày (hỗ trợ cả epoch ms của Prisma và chuỗi ISO) & tối ưu thống kê index
 if [ -f "${DB_PATH}" ]; then
+  CUTOFF_MS="$(( ($(date +%s) - NOTIF_RETENTION_DAYS * 86400) * 1000 ))"
   PRUNED="$(sqlite3 "${DB_PATH}" "
     PRAGMA busy_timeout = 10000;
     BEGIN IMMEDIATE;
     DELETE FROM NotificationRecipient
       WHERE isRead = 1
         AND readAt IS NOT NULL
-        AND datetime(readAt) < datetime('now', '-${NOTIF_RETENTION_DAYS} days');
+        AND (
+          (typeof(readAt) IN ('integer', 'real') AND readAt < ${CUTOFF_MS})
+          OR (typeof(readAt) = 'text' AND datetime(readAt) < datetime('now', '-${NOTIF_RETENTION_DAYS} days'))
+        );
     SELECT changes();
     DELETE FROM Notification
-      WHERE datetime(createdAt) < datetime('now', '-${NOTIF_RETENTION_DAYS} days')
+      WHERE (
+          (typeof(createdAt) IN ('integer', 'real') AND createdAt < ${CUTOFF_MS})
+          OR (typeof(createdAt) = 'text' AND datetime(createdAt) < datetime('now', '-${NOTIF_RETENTION_DAYS} days'))
+        )
         AND id NOT IN (SELECT DISTINCT notificationId FROM NotificationRecipient);
     COMMIT;
     PRAGMA optimize;

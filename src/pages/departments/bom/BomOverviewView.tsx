@@ -1837,7 +1837,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
               </h3>
               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0 }}>
                 {activeRightCardTab === 'ratios'
-                  ? 'Thanh toán, hiệu quả hoạt động, đòn bẩy và sinh lời (Chuẩn TT 200)'
+                  ? 'Thanh toán, hiệu quả hoạt động, đòn bẩy và sinh lời (Chuẩn TT 99/2025)'
                   : 'Tỷ trọng đóng góp doanh thu giữa các nhóm sản phẩm'}
               </p>
             </div>

@@ -42,6 +42,7 @@ import {
   PencilSquare,
 } from 'react-bootstrap-icons';
 import { TableToolbar, type TableToolbarFilter, type TableToolbarMenuItem } from '../../../components/common/TableToolbar';
+import { RejectReasonModal } from '../../../components/common/RejectReasonModal';
 import { FullWidthTable, SwipeableTableRow } from '../../../components/common/FullWidthTable';
 import { Pagination } from '../../../components/common/Pagination';
 import { Button } from '../../../components/common/Button';
@@ -1348,7 +1349,9 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
     }
   };
 
-  const handleRejectOrder = async (orderId: string) => {
+  const [rejectOrderTarget, setRejectOrderTarget] = useState<{ id: string; code?: string; customerName?: string } | null>(null);
+
+  const handleRejectOrder = async (orderId: string, rejectionReason: string) => {
     setIsSubmittingOrderAction(true);
     try {
       const res = await fetch(`/api/plan-finance/sales/${encodeURIComponent(orderId)}`, {
@@ -1357,6 +1360,8 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
         body: JSON.stringify({
           keToanDuyet: 'rejected',
           trangThai: 'cancelled',
+          rejectionReason,
+          ghiChu: rejectionReason,
         }),
       });
       if (!res.ok) {
@@ -1369,12 +1374,13 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
         )
       );
       setSelectedOrder(null);
+      setRejectOrderTarget(null);
       notifyFinanceUpdated();
       loadBackendData();
       onShowToast?.(
         'warning',
         'Đã từ chối đơn hàng',
-        `Đơn hàng ${selectedOrder?.code || ''} đã chuyển sang trạng thái Từ chối.`
+        `Đơn hàng ${selectedOrder?.code || ''} đã chuyển sang trạng thái Từ chối. Lý do: ${rejectionReason}`
       );
     } catch (err: any) {
       console.error('Lỗi từ chối đơn hàng:', err);
@@ -1514,6 +1520,8 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           executedBy: payoutExecutor,
           executedDate: payoutExecutionDate,
           paymentMethod: payoutMethod,
+          bankAccountId: payoutBankAccountId || '',
+          cashAssetId: payoutBankAccountId || '',
           accountDebit: payoutDebitAccount || outflowItem.accountDebit,
           accountCredit: payoutCreditAccount || outflowItem.accountCredit,
         }),
@@ -2747,7 +2755,13 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                       variant="danger"
                       size="sm"
                       disabled={isSubmittingOrderAction}
-                      onClick={() => handleRejectOrder(selectedOrder.id)}
+                      onClick={() =>
+                        setRejectOrderTarget({
+                          id: selectedOrder.id,
+                          code: selectedOrder.code,
+                          customerName: selectedOrder.customerName,
+                        })
+                      }
                     >
                       Từ chối
                     </Button>
@@ -3456,7 +3470,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           isOpen={true}
           onClose={() => setSelectedOutflow(null)}
           icon={<Receipt size={22} className="text-blue-600" />}
-          title={`Lệnh chi tiền: ${selectedOutflow.code}`}
+          title={`Xác nhận chi tiền: ${selectedOutflow.code}`}
           description={
             selectedOutflow.status === 'da_chi'
               ? 'Đã giải ngân và hạch toán Sổ nhật ký chung'
@@ -3582,6 +3596,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
                         onClick={async () => {
                           const currentOutflow = selectedOutflow;
                           const voucherNum = await handleExecutePayout(currentOutflow);
+                          if (!voucherNum) return;
                           if (isPrintVoucherToggle) {
                             setPrintPreviewItem({
                               voucherCode: voucherNum,
@@ -3695,7 +3710,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               </div>
 
               <div className="text-[10.5px] text-slate-500 italic leading-snug">
-                * Hạch toán kép vào Sổ nhật ký chung theo chế độ kế toán doanh nghiệp (TT 200).
+                * Hạch toán kép vào Sổ nhật ký chung theo chế độ kế toán doanh nghiệp (TT 99/2025).
               </div>
             </div>
 
@@ -3879,7 +3894,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           isOpen={true}
           onClose={() => setSelectedInflow(null)}
           icon={<Receipt size={22} className="text-emerald-600" />}
-          title={`Phiếu thu tiền: ${selectedInflow.code}`}
+          title={`Xác nhận thu nợ: ${selectedInflow.code}`}
           description={
             selectedInflow.status !== 'cho_thu'
               ? 'Đã thu vào quỹ và hạch toán Sổ nhật ký chung'
@@ -4122,7 +4137,7 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
               </div>
 
               <div className="text-[10.5px] text-slate-500 italic leading-snug">
-                * Hạch toán kép vào Sổ nhật ký chung theo chế độ kế toán doanh nghiệp (TT 200).
+                * Hạch toán kép vào Sổ nhật ký chung theo chế độ kế toán doanh nghiệp (TT 99/2025).
               </div>
             </div>
 
@@ -5604,6 +5619,19 @@ export const CashflowTrackingView: React.FC<CashflowTrackingViewProps> = ({
           </PrintPreview>
         );
       })()}
+
+      <RejectReasonModal
+        isOpen={!!rejectOrderTarget}
+        onClose={() => setRejectOrderTarget(null)}
+        title="Từ chối duyệt đơn hàng"
+        itemTitle={rejectOrderTarget?.code ? `Đơn hàng ${rejectOrderTarget.code}` : undefined}
+        itemSubtitle={rejectOrderTarget?.customerName || undefined}
+        isLoading={isSubmittingOrderAction}
+        onConfirm={async (reason) => {
+          if (!rejectOrderTarget) return;
+          await handleRejectOrder(rejectOrderTarget.id, reason);
+        }}
+      />
     </div>
   );
 };

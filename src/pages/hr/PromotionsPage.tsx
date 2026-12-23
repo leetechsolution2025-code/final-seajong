@@ -24,6 +24,7 @@ import { Badge } from '../../components/common/Badge';
 import { Select, type SelectOption } from '../../components/common/Select';
 import { Offcanvas } from '../../components/common/Offcanvas';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { RejectReasonModal } from '../../components/common/RejectReasonModal';
 import { SuggestionInput, type SuggestionItem } from '../../components/common/SuggestionInput';
 import type { ModernStepItem } from '../../types';
 
@@ -723,6 +724,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
   // Conclusion fields
   const [decisionNumber, setDecisionNumber] = useState<string>('');
   const [effectiveDate, setEffectiveDate] = useState<string>('');
+  const [showRejectModal, setShowRejectModal] = useState<boolean>(false);
 
   useEffect(() => {
     if (data) {
@@ -765,7 +767,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => onUpdate(data.id, { hrApproved: false, status: 'CONCLUSION' })}
+              onClick={() => setShowRejectModal(true)}
               isLoading={loading}
             >
               Từ chối
@@ -824,6 +826,7 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
   );
 
   return (
+    <>
     <Offcanvas
       isOpen={isOpen}
       onClose={onClose}
@@ -991,6 +994,24 @@ const PromotionDetailOffcanvas: React.FC<DetailProps> = ({
         )}
       </div>
     </Offcanvas>
+
+    <RejectReasonModal
+      isOpen={showRejectModal}
+      onClose={() => setShowRejectModal(false)}
+      title="Từ chối đề xuất điều chuyển / thăng chức"
+      itemTitle={data.employeeName || 'Nhân sự'}
+      itemSubtitle={`${data.currentPos} → ${data.targetPos}`}
+      isLoading={loading}
+      onConfirm={async (reason) => {
+        await onUpdate(data.id, {
+          hrApproved: false,
+          status: 'CONCLUSION',
+          interviewNote: reason,
+        });
+        setShowRejectModal(false);
+      }}
+    />
+    </>
   );
 };
 

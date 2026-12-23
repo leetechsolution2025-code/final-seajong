@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   ThreeDotsVertical,
@@ -30,6 +31,9 @@ import {
   BagCheck,
   CreditCard,
   Gear,
+  Percent,
+  Gift,
+  DashCircle,
 } from 'react-bootstrap-icons';
 import {
   TableToolbar,
@@ -54,6 +58,12 @@ import { ReceiptVoucherPrintModal, type ReceiptVoucherData } from './ReceiptVouc
 import { DebtAgingConfigOffcanvas, type DebtAgingConfig, DEFAULT_DEBT_AGING_CONFIG } from './DebtAgingConfigOffcanvas';
 import { DebtCostReportPrintModal } from './DebtCostReportPrintModal';
 import { DebtSubEntryDetailOffcanvas, formatDebtDetailTitle } from './DebtSubEntryDetailOffcanvas';
+import {
+  DebtAdjustmentOffcanvas,
+  type DebtAdjustmentMode,
+  type DebtAdjustmentTarget,
+  type DebtAdjustmentType,
+} from './DebtAdjustmentOffcanvas';
 import type { TickerItem } from '../../../components/layout/DynamicTicker';
 import { useAuth } from '../../../context/AuthContext';
 
@@ -1369,7 +1379,19 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
 
   // Dropdown ba cham tren tung dong va co che tinh toan vi tri thong minh chong che khuat
   const [activeRowMenuId, setActiveRowMenuId] = useState<string | null>(null);
-  const [menuOpenUp, setMenuOpenUp] = useState<boolean>(false);
+  const [showOrderExtras, setShowOrderExtras] = useState<boolean>(false);
+  const [debtAdjustmentState, setDebtAdjustmentState] = useState<{
+    isOpen: boolean;
+    mode: DebtAdjustmentMode;
+    target: DebtAdjustmentTarget | null;
+    initialType?: DebtAdjustmentType;
+  }>({ isOpen: false, mode: 'receivable', target: null });
+  const [rowMenuPos, setRowMenuPos] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+    maxHeight: number;
+  }>({ top: 0, right: 16, maxHeight: 360 });
 
   const handleToggleRowMenu = (id: string, e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -1377,10 +1399,19 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
       setActiveRowMenuId(null);
     } else {
       const rect = e.currentTarget.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      // Dropdown menu cao ~220-260px. Neu khoang trong phia duoi < 280px va phia tren du cho, tu dong mo nguoc len tren
-      const openUp = spaceBelow < 280 && rect.top > 200;
-      setMenuOpenUp(openUp);
+      const viewportH = window.innerHeight;
+      const viewportW = window.innerWidth;
+      const spaceBelow = viewportH - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      // Ưu tiên mở xuống dưới nếu đủ chỗ (~360px) hoặc khoảng trống bên dưới >= bên trên
+      const openUp = spaceBelow < 360 && spaceAbove > spaceBelow;
+      const right = Math.max(8, viewportW - rect.right);
+      const maxHeight = Math.max(160, Math.floor((openUp ? spaceAbove : spaceBelow) - 8));
+      setRowMenuPos(
+        openUp
+          ? { bottom: Math.max(8, viewportH - rect.top + 4), right, maxHeight }
+          : { top: Math.max(8, rect.bottom + 4), right, maxHeight }
+      );
       setActiveRowMenuId(id);
     }
   };
@@ -3253,6 +3284,36 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
         }}
         searchPlaceholder={searchPlaceholder}
         filters={toolbarFilters}
+        customFilters={
+          (currentStep === 1 || currentStep === 2) ? (
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                height: '34px',
+                padding: '0 10px',
+                borderRadius: '6px',
+                border: `1px solid ${showOrderExtras ? 'var(--color-primary)' : 'var(--border-subtle)'}`,
+                backgroundColor: showOrderExtras ? 'rgba(14, 165, 233, 0.08)' : 'var(--bg-surface-1)',
+                color: showOrderExtras ? 'var(--color-primary)' : 'var(--text-primary)',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                userSelect: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={showOrderExtras}
+                onChange={(e) => setShowOrderExtras(e.target.checked)}
+                style={{ cursor: 'pointer', accentColor: 'var(--color-primary)' }}
+              />
+              <span>Xem phụ phí</span>
+            </label>
+          ) : undefined
+        }
         style={{ marginBottom: 0, paddingBottom: '8px' }}
         onExportExcel={handleExportExcel}
         showMenu={true}
@@ -3824,24 +3885,28 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                       >
                                         <ThreeDotsVertical size={14} />
                                       </button>
-                                      {activeRowMenuId === item.id && (
-                                        <div
-                                          style={{
-                                            position: 'absolute',
-                                            right: 0,
-                                            ...(menuOpenUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
-                                            minWidth: item.isAutoDepreciation ? '220px' : '160px',
-                                            backgroundColor: '#ffffff',
-                                            borderRadius: '8px',
-                                            border: '1px solid #cbd5e1',
-                                            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)',
-                                            zIndex: 999,
-                                            overflow: 'hidden',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            textAlign: 'left',
-                                          }}
-                                        >
+                                      {activeRowMenuId === item.id &&
+                                        createPortal(
+                                          <div
+                                            onClick={(e) => e.stopPropagation()}
+                                            style={{
+                                              position: 'fixed',
+                                              right: `${rowMenuPos.right}px`,
+                                              ...(rowMenuPos.top !== undefined ? { top: `${rowMenuPos.top}px` } : {}),
+                                              ...(rowMenuPos.bottom !== undefined ? { bottom: `${rowMenuPos.bottom}px` } : {}),
+                                              maxHeight: `${rowMenuPos.maxHeight}px`,
+                                              minWidth: item.isAutoDepreciation ? '220px' : '160px',
+                                              backgroundColor: '#ffffff',
+                                              borderRadius: '8px',
+                                              border: '1px solid #cbd5e1',
+                                              boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.18)',
+                                              zIndex: 9999,
+                                              overflowY: 'auto',
+                                              display: 'flex',
+                                              flexDirection: 'column',
+                                              textAlign: 'left',
+                                            }}
+                                          >
                                           {item.isAutoDepreciation ? (
                                             <button
                                               type="button"
@@ -3903,8 +3968,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                               </button>
                                             </>
                                           )}
-                                        </div>
-                                      )}
+                                        </div>,
+                                          document.body
+                                        )}
                                     </td>
                                   </tr>
                                 ))}
@@ -4259,25 +4325,29 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                       <ThreeDotsVertical size={14} />
                                     </button>
 
-                                    {activeRowMenuId === item.id && (
-                                      <div
-                                        style={{
-                                          position: 'absolute',
-                                          right: 0,
-                                          ...(menuOpenUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
-                                          minWidth: '190px',
-                                          backgroundColor: '#ffffff',
-                                          borderRadius: '8px',
-                                          border: '1px solid #cbd5e1',
-                                          boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)',
-                                          zIndex: 999,
-                                          overflow: 'hidden',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          textAlign: 'left',
-                                        }}
-                                      >
-                                        {/* 1. Ghi nhận thanh toán (Khoá khi khách hàng đã hết nợ) */}
+                                    {activeRowMenuId === item.id &&
+                                      createPortal(
+                                        <div
+                                          onClick={(e) => e.stopPropagation()}
+                                          style={{
+                                            position: 'fixed',
+                                            right: `${rowMenuPos.right}px`,
+                                            ...(rowMenuPos.top !== undefined ? { top: `${rowMenuPos.top}px` } : {}),
+                                            ...(rowMenuPos.bottom !== undefined ? { bottom: `${rowMenuPos.bottom}px` } : {}),
+                                            maxHeight: `${rowMenuPos.maxHeight}px`,
+                                            minWidth: '205px',
+                                            backgroundColor: '#ffffff',
+                                            borderRadius: '8px',
+                                            border: '1px solid #cbd5e1',
+                                            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.18)',
+                                            zIndex: 9999,
+                                            overflowY: 'auto',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            textAlign: 'left',
+                                          }}
+                                        >
+                                          {/* 1. Ghi nhận thanh toán (Khoá khi khách hàng đã hết nợ) */}
                                         <button
                                           type="button"
                                           disabled={isReceivableZero}
@@ -4339,6 +4409,136 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           <Wallet2 size={14} style={{ color: '#64748b' }} />
                                           <span>Thu tiền ứng trước</span>
                                         </button>
+
+                                        <div style={{ borderTop: '1px solid #e2e8f0', margin: '2px 0' }} />
+
+                                        {/* 2b. Chiết khấu thương mại / Thưởng doanh số (TK 5211) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'receivable',
+                                              initialType: 'trade_discount',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.customerName,
+                                                subtitle: item.projectName,
+                                                totalAmount: Number(item.contractValue) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <Percent size={14} style={{ color: '#059669' }} />
+                                          <span>Chiết khấu TM / Thưởng DT</span>
+                                        </button>
+
+                                        {/* 2c. Chiết khấu thanh toán / Thưởng hỗ trợ (TK 635 / 641) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'receivable',
+                                              initialType: 'payment_discount',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.customerName,
+                                                subtitle: item.projectName,
+                                                totalAmount: Number(item.contractValue) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <Gift size={14} style={{ color: '#2563eb' }} />
+                                          <span>CK thanh toán / Thưởng hỗ trợ</span>
+                                        </button>
+
+                                        {/* 2d. Giảm giá hàng bán / Giảm trừ công nợ (TK 5212 / 5213) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'receivable',
+                                              initialType: 'price_reduction',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.customerName,
+                                                subtitle: item.projectName,
+                                                totalAmount: Number(item.contractValue) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <DashCircle size={14} style={{ color: '#d97706' }} />
+                                          <span>Giảm giá / Giảm trừ công nợ</span>
+                                        </button>
+
+                                        <div style={{ borderTop: '1px solid #e2e8f0', margin: '2px 0' }} />
 
                                         {/* 3. Đối chiếu công nợ */}
                                         <button
@@ -4452,8 +4652,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           <Trash3 size={13} style={{ color: '#64748b' }} />
                                           <span>Xoá khoản nợ</span>
                                         </button>
-                                      </div>
-                                    )}
+                                      </div>,
+                                        document.body
+                                      )}
                                   </>
                                 );
                               })()}
@@ -4607,6 +4808,44 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px', fontWeight: 500 }}>
                                             {formatDebtDetailTitle(entry.title || (entry as any).note, entry, item.customerName)}
                                           </div>
+                                          {showOrderExtras && (entry as any).priceBreakdown && (() => {
+                                            const bd = (entry as any).priceBreakdown;
+                                            return (
+                                              <div
+                                                style={{
+                                                  display: 'flex',
+                                                  alignItems: 'center',
+                                                  flexWrap: 'wrap',
+                                                  gap: '8px',
+                                                  marginTop: '4px',
+                                                  padding: '3px 8px',
+                                                  borderRadius: '5px',
+                                                  backgroundColor: 'rgba(14, 165, 233, 0.06)',
+                                                  border: '1px solid rgba(14, 165, 233, 0.2)',
+                                                  fontSize: '0.71875rem',
+                                                  color: '#334155',
+                                                }}
+                                              >
+                                                <span>Tiền hàng: <strong>{formatNumberGroup(bd.grossAmount)} đ</strong></span>
+                                                {bd.totalDiscount > 0 && (
+                                                  <span style={{ color: '#059669' }}>
+                                                    • Chiết khấu: <strong>-{formatNumberGroup(bd.totalDiscount)} đ</strong>
+                                                    {bd.orderDiscountPct > 0 ? ` (CK tổng ${bd.orderDiscountPct}%)` : ''}
+                                                  </span>
+                                                )}
+                                                {bd.vatAmount > 0 && (
+                                                  <span style={{ color: '#0369a1' }}>
+                                                    • VAT{bd.vatRate > 0 ? ` ${bd.vatRate}%` : ''}: <strong>+{formatNumberGroup(bd.vatAmount)} đ</strong>
+                                                  </span>
+                                                )}
+                                                {bd.otherFee > 0 && (
+                                                  <span style={{ color: '#b45309' }}>
+                                                    • CP khác: <strong>+{formatNumberGroup(bd.otherFee)} đ</strong>
+                                                  </span>
+                                                )}
+                                              </div>
+                                            );
+                                          })()}
                                         </td>
 
                                         {/* Cột Số tiền gốc */}
@@ -5045,25 +5284,29 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                       <ThreeDotsVertical size={14} />
                                     </button>
 
-                                    {activeRowMenuId === item.id && (
-                                      <div
-                                        style={{
-                                          position: 'absolute',
-                                          right: 0,
-                                          ...(menuOpenUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
-                                          minWidth: '190px',
-                                          backgroundColor: '#ffffff',
-                                          borderRadius: '8px',
-                                          border: '1px solid #cbd5e1',
-                                          boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)',
-                                          zIndex: 999,
-                                          overflow: 'hidden',
-                                          display: 'flex',
-                                          flexDirection: 'column',
-                                          textAlign: 'left',
-                                        }}
-                                      >
-                                        {/* 1. Tạo yêu cầu chi tiền (Khoá khi đã hết nợ) */}
+                                    {activeRowMenuId === item.id &&
+                                      createPortal(
+                                        <div
+                                          onClick={(e) => e.stopPropagation()}
+                                          style={{
+                                            position: 'fixed',
+                                            right: `${rowMenuPos.right}px`,
+                                            ...(rowMenuPos.top !== undefined ? { top: `${rowMenuPos.top}px` } : {}),
+                                            ...(rowMenuPos.bottom !== undefined ? { bottom: `${rowMenuPos.bottom}px` } : {}),
+                                            maxHeight: `${rowMenuPos.maxHeight}px`,
+                                            minWidth: '205px',
+                                            backgroundColor: '#ffffff',
+                                            borderRadius: '8px',
+                                            border: '1px solid #cbd5e1',
+                                            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.18)',
+                                            zIndex: 9999,
+                                            overflowY: 'auto',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            textAlign: 'left',
+                                          }}
+                                        >
+                                          {/* 1. Tạo yêu cầu chi tiền (Khoá khi đã hết nợ) */}
                                         <button
                                           type="button"
                                           disabled={isPayableZero}
@@ -5125,6 +5368,136 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           <Wallet2 size={14} style={{ color: '#64748b' }} />
                                           <span>Tạo yêu cầu ứng trước</span>
                                         </button>
+
+                                        <div style={{ borderTop: '1px solid #e2e8f0', margin: '2px 0' }} />
+
+                                        {/* 2b. Chiết khấu thương mại / Giảm giá hàng mua từ NCC (TK 632 / 156 / 1521) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'payable',
+                                              initialType: 'trade_discount',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.supplierName,
+                                                subtitle: item.poCode ? `Đơn mua: ${item.poCode}` : undefined,
+                                                totalAmount: Number(item.totalAmount) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <Percent size={14} style={{ color: '#059669' }} />
+                                          <span>Chiết khấu TM / Giảm giá mua</span>
+                                        </button>
+
+                                        {/* 2c. Thưởng doanh số / Chiết khấu thanh toán từ NCC (TK 711 / 515) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'payable',
+                                              initialType: 'supplier_bonus',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.supplierName,
+                                                subtitle: item.poCode ? `Đơn mua: ${item.poCode}` : undefined,
+                                                totalAmount: Number(item.totalAmount) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <Gift size={14} style={{ color: '#2563eb' }} />
+                                          <span>Thưởng NCC / CK thanh toán</span>
+                                        </button>
+
+                                        {/* 2d. Giảm trừ hàng lỗi / Trả lại hàng mua (TK 156 / 1521) */}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            setDebtAdjustmentState({
+                                              isOpen: true,
+                                              mode: 'payable',
+                                              initialType: 'return_deduction',
+                                              target: {
+                                                id: item.id,
+                                                code: item.code,
+                                                partnerName: item.supplierName,
+                                                subtitle: item.poCode ? `Đơn mua: ${item.poCode}` : undefined,
+                                                totalAmount: Number(item.totalAmount) || 0,
+                                                paidAmount: Number(item.paidAmount) || 0,
+                                                remainingAmount: Number(item.remainingAmount) || 0,
+                                              },
+                                            });
+                                          }}
+                                          style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '10px',
+                                            padding: '9px 14px',
+                                            background: 'none',
+                                            border: 'none',
+                                            fontSize: '0.8125rem',
+                                            fontWeight: 500,
+                                            color: '#334155',
+                                            cursor: 'pointer',
+                                            width: '100%',
+                                            textAlign: 'left',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
+                                          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                        >
+                                          <DashCircle size={14} style={{ color: '#d97706' }} />
+                                          <span>Giảm trừ hàng lỗi / Trả hàng</span>
+                                        </button>
+
+                                        <div style={{ borderTop: '1px solid #e2e8f0', margin: '2px 0' }} />
 
                                         {/* 2. Đối chiếu công nợ */}
                                         <button
@@ -5213,8 +5586,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                           <Trash3 size={13} style={{ color: '#64748b' }} />
                                           <span>Xoá khoản nợ</span>
                                         </button>
-                                      </div>
-                                    )}
+                                      </div>,
+                                        document.body
+                                      )}
                                   </>
                                 );
                               })()}
@@ -5402,6 +5776,44 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                       </div>
                                       <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px', fontWeight: 400, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                         <span>{baseEntryTitle}</span>
+                                        {showOrderExtras && (entry as any).priceBreakdown && (() => {
+                                          const bd = (entry as any).priceBreakdown;
+                                          return (
+                                            <div
+                                              style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                flexWrap: 'wrap',
+                                                gap: '8px',
+                                                width: '100%',
+                                                marginTop: '3px',
+                                                padding: '3px 8px',
+                                                borderRadius: '5px',
+                                                backgroundColor: 'rgba(14, 165, 233, 0.06)',
+                                                border: '1px solid rgba(14, 165, 233, 0.2)',
+                                                fontSize: '0.71875rem',
+                                                color: '#334155',
+                                              }}
+                                            >
+                                              <span>Tiền hàng: <strong>{formatNumberGroup(bd.grossAmount)} đ</strong></span>
+                                              {bd.discountAmount > 0 && (
+                                                <span style={{ color: '#059669' }}>
+                                                  • CK NCC{bd.discountPct > 0 ? ` ${bd.discountPct}%` : ''}: <strong>-{formatNumberGroup(bd.discountAmount)} đ</strong>
+                                                </span>
+                                              )}
+                                              {bd.vatAmount > 0 && (
+                                                <span style={{ color: '#0369a1' }}>
+                                                  • VAT{bd.vatRate > 0 ? ` ${bd.vatRate}%` : ''}: <strong>+{formatNumberGroup(bd.vatAmount)} đ</strong>
+                                                </span>
+                                              )}
+                                              {bd.shippingFee > 0 && (
+                                                <span style={{ color: '#b45309' }}>
+                                                  • Cước VC: <strong>+{formatNumberGroup(bd.shippingFee)} đ</strong>
+                                                </span>
+                                              )}
+                                            </div>
+                                          );
+                                        })()}
                                         {isTransporter && !isCreditActivity && !isOpeningBalance && (custName || custAddr) && (
                                           <>
                                             <span style={{ color: '#cbd5e1' }}>•</span>
@@ -5718,24 +6130,28 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                               </button>
                             </div>
 
-                            {activeRowMenuId === item.id && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  right: 0,
-                                  ...(menuOpenUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
-                                  minWidth: '170px',
-                                  backgroundColor: '#ffffff',
-                                  borderRadius: '8px',
-                                  border: '1px solid #cbd5e1',
-                                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.15)',
-                                  zIndex: 999,
-                                  overflow: 'hidden',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  textAlign: 'left',
-                                }}
-                              >
+                            {activeRowMenuId === item.id &&
+                              createPortal(
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{
+                                    position: 'fixed',
+                                    right: `${rowMenuPos.right}px`,
+                                    ...(rowMenuPos.top !== undefined ? { top: `${rowMenuPos.top}px` } : {}),
+                                    ...(rowMenuPos.bottom !== undefined ? { bottom: `${rowMenuPos.bottom}px` } : {}),
+                                    maxHeight: `${rowMenuPos.maxHeight}px`,
+                                    minWidth: '175px',
+                                    backgroundColor: '#ffffff',
+                                    borderRadius: '8px',
+                                    border: '1px solid #cbd5e1',
+                                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.18)',
+                                    zIndex: 9999,
+                                    overflowY: 'auto',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    textAlign: 'left',
+                                  }}
+                                >
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -5777,8 +6193,9 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                   <Trash3 size={13} style={{ color: '#dc2626' }} />
                                   <span>Xoá hợp đồng vay</span>
                                 </button>
-                              </div>
-                            )}
+                              </div>,
+                                document.body
+                              )}
                           </td>
                         </tr>
                       );
@@ -8617,6 +9034,22 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
         selectedYear={selectedYear}
         fixedAssetDepreciationMonthly={fixedAssetDepreciationMonthly}
         dbFixedAssets={dbFixedAssets}
+      />
+      {/* ── 14. OFFCANVAS CHIẾT KHẤU, THƯỞNG, GIẢM TRỪ CÔNG NỢ (PHI TIỀN MẶT - RỘNG 400PX) ── */}
+      <DebtAdjustmentOffcanvas
+        isOpen={debtAdjustmentState.isOpen}
+        onClose={() => setDebtAdjustmentState((prev) => ({ ...prev, isOpen: false }))}
+        mode={debtAdjustmentState.mode}
+        target={debtAdjustmentState.target}
+        initialType={debtAdjustmentState.initialType}
+        onShowToast={onShowToast}
+        onSuccess={() => {
+          if (debtAdjustmentState.mode === 'receivable') {
+            fetchReceivables();
+          } else {
+            fetchPayables();
+          }
+        }}
       />
     </div>
   );

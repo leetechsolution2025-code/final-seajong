@@ -17,7 +17,9 @@ import {
   Search
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { Button } from '../common';
+import { useDepartment } from '../../context/DepartmentContext';
+import { useToast } from '../ui/Toast';
+import { Button, RejectReasonModal } from '../common';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { PayrollReviewModal } from '../departments/finance/PayrollReviewModal';
 
@@ -52,6 +54,47 @@ const stripLeadingEmoji = (text?: string): string => {
   return text.replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/u, '').trim() || text.trim();
 };
 
+/** Nhận diện thông báo yêu cầu phê duyệt (đơn hàng, đơn mua, lệnh chi, tạm ứng, tờ trình...) */
+const isApprovalNotificationItem = (item?: NotificationItem | null): boolean => {
+  if (!item) return false;
+  if (item.entityType === 'attendance_explanation') return false;
+  const titleLower = String(item.title || '').toLowerCase();
+  const contentLower = String(item.content || '').toLowerCase();
+  // Bỏ qua các thông báo kết quả đã duyệt / đã từ chối
+  if (
+    item.type === 'success' ||
+    titleLower.includes('đã được duyệt') ||
+    titleLower.includes('đã phê duyệt') ||
+    titleLower.includes('đã từ chối')
+  ) {
+    return false;
+  }
+  const entType = String(item.entityType || '').toLowerCase();
+  if (
+    [
+      'sale_order',
+      'purchase_order',
+      'payment_order',
+      'advance_payment',
+      'approval_document',
+      'approval_request',
+      'personal_request',
+    ].includes(entType)
+  ) {
+    return true;
+  }
+  if (item.link === '/board/approvals') return true;
+  return /cần duyệt|trình duyệt|trình giám đốc|chờ.*phê duyệt|yêu cầu.*duyệt/i.test(`${titleLower} ${contentLower}`);
+};
+
+/** Trích xuất mã chứng từ (VD: DBH-20261223-01, DH-20261219-0001, YCCHI-..., YC-..., LC-...) */
+const extractDocCodeFromNotification = (item?: NotificationItem | null): string => {
+  if (!item) return '';
+  const text = `${item.title || ''} ${item.content || ''}`;
+  const m = text.match(/\b((?:DBH|DH|PO|YCCHI|YC|LC|CNPT|CNKH|PC|PT|TT)-[A-Z0-9-]+)\b/i);
+  return m ? m[1].trim() : '';
+};
+
 interface NotificationOffcanvasProps {
   isOpen: boolean;
   onClose: () => void;
@@ -64,7 +107,10 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
   onUnreadChange,
 }) => {
   const { user } = useAuth();
+  const { setActiveMenuKey } = useDepartment();
+  const toast = useToast();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [resolvedApprovalDocIdMap, setResolvedApprovalDocIdMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(false);
   const [tab, setTab] = useState<'all' | 'unread' | 'urgent'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -115,9 +161,13 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
     }
   };
 
-  // Quản lý ConfirmDialog
+  // Quản lý ConfirmDialog & RejectReasonModal
   const [itemToDelete, setItemToDelete] = useState<NotificationItem | null>(null);
   const [isConfirmClearAllOpen, setIsConfirmClearAllOpen] = useState<boolean>(false);
+  const [rejectTarget, setRejectTarget] = useState<{
+    item: NotificationItem;
+    mode: 'attendance_explanation' | 'approval';
+  } | null>(null);
   const [explanationActionLoading, setExplanationActionLoading] = useState<'approved' | 'rejected' | null>(null);
   const [explanationHandledMap, setExplanationHandledMap] = useState<Record<string, 'approved' | 'rejected'>>({});
 
@@ -254,6 +304,7 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
 
   const handleOpenDetail = (item: NotificationItem) => {
     markAsRead(item.id);
+    const notifKey = String(item.entityId || item.id);
     if (item.entityType === 'attendance_explanation' && item.entityId && !explanationHandledMap[item.entityId]) {
       fetch(`/api/personal-requests/${item.entityId}`)
         .then((r) => (r.ok ? r.json() : null))
@@ -268,24 +319,83 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
         })
         .catch(() => {});
     }
-    if (
-      item.entityType === 'advance_payment' &&
-      (item.link === '/board/approvals' || String(item.title || '').includes('Trình Giám đốc')) &&
-      item.entityId &&
-      !explanationHandledMap[item.entityId]
-    ) {
-      fetch(`/api/approval-documents/${encodeURIComponent(String(item.entityId))}/status`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((docData) => {
-          const st = String(docData?.status || '').toLowerCase();
-          if (st === 'approved' || st === 'rejected') {
-            setExplanationHandledMap((prev) => ({
-              ...prev,
-              [String(item.entityId)]: st as 'approved' | 'rejected',
-            }));
-          }
-        })
-        .catch(() => {});
+    if (isApprovalNotificationItem(item) && !explanationHandledMap[notifKey]) {
+      const entType = String(item.entityType || '').toLowerCase();
+      const docCode = extractDocCodeFromNotification(item);
+
+      if (entType === 'personal_request' && item.entityId) {
+        fetch(`/api/personal-requests/${encodeURIComponent(String(item.entityId))}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((reqData) => {
+            const st = String(reqData?.status || '').toLowerCase();
+            if (st === 'approved' || st === 'rejected') {
+              setExplanationHandledMap((prev) => ({
+                ...prev,
+                [notifKey]: st as 'approved' | 'rejected',
+              }));
+            }
+          })
+          .catch(() => {});
+      } else if (entType === 'sale_order' && item.entityId) {
+        fetch(`/api/plan-finance/sales/${encodeURIComponent(String(item.entityId))}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((orderData) => {
+            const st = String(orderData?.keToanDuyet || '').toLowerCase();
+            if (st === 'approved' || st === 'rejected') {
+              setExplanationHandledMap((prev) => ({
+                ...prev,
+                [notifKey]: st as 'approved' | 'rejected',
+              }));
+            }
+          })
+          .catch(() => {});
+      } else {
+        // Kiểm tra trạng thái trực tiếp hoặc tra cứu trong /api/approval-documents
+        const checkByList = () =>
+          fetch('/api/approval-documents')
+            .then((r) => (r.ok ? r.json() : []))
+            .then((docs: any) => {
+              const list: any[] = Array.isArray(docs) ? docs : Array.isArray(docs?.items) ? docs.items : [];
+              const matched = list.find(
+                (d) =>
+                  (item.entityId && (String(d.id) === String(item.entityId) || String(d.entityId || '') === String(item.entityId))) ||
+                  (docCode && (String(d.code || '').toUpperCase() === docCode.toUpperCase() || String(d.title || '').toUpperCase().includes(docCode.toUpperCase())))
+              );
+              if (matched) {
+                setResolvedApprovalDocIdMap((prev) => ({ ...prev, [notifKey]: String(matched.id) }));
+                const st = String(matched.status || '').toLowerCase();
+                if (st === 'approved' || st === 'rejected') {
+                  setExplanationHandledMap((prev) => ({
+                    ...prev,
+                    [notifKey]: st as 'approved' | 'rejected',
+                  }));
+                }
+              }
+            })
+            .catch(() => {});
+
+        if (item.entityId) {
+          fetch(`/api/approval-documents/${encodeURIComponent(String(item.entityId))}/status`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((docData) => {
+              if (docData && docData.status) {
+                setResolvedApprovalDocIdMap((prev) => ({ ...prev, [notifKey]: String(item.entityId) }));
+                const st = String(docData.status || '').toLowerCase();
+                if (st === 'approved' || st === 'rejected') {
+                  setExplanationHandledMap((prev) => ({
+                    ...prev,
+                    [notifKey]: st as 'approved' | 'rejected',
+                  }));
+                }
+              } else {
+                checkByList();
+              }
+            })
+            .catch(checkByList);
+        } else {
+          checkByList();
+        }
+      }
     }
     if ((item.entityType === 'hr_payroll_review' || item.entityType === 'payroll') && item.entityId) {
       const mMatch = String(item.entityId).match(/(\d{4})[-]?(\d{2})/);
@@ -300,6 +410,123 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
     }
     setSelectedNotif(item);
     setActiveSlide(2);
+  };
+
+  const handleOpenApprovalCenterFocus = (item: NotificationItem) => {
+    const notifKey = String(item.entityId || item.id);
+    const focusPayload = {
+      documentId: resolvedApprovalDocIdMap[notifKey] || item.entityId || '',
+      entityId: item.entityId || '',
+      entityType: item.entityType || '',
+      code: extractDocCodeFromNotification(item),
+      title: stripLeadingEmoji(item.title),
+    };
+    try {
+      sessionStorage.setItem('seajong_focus_approval_target', JSON.stringify(focusPayload));
+    } catch {}
+    onClose();
+    setActiveMenuKey('approvals');
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('seajong:focus-approval-item', { detail: focusPayload }));
+    }, 120);
+  };
+
+  const handleQuickApprovalAction = async (
+    item: NotificationItem,
+    decision: 'approved' | 'rejected',
+    rejectionReason?: string
+  ) => {
+    const notifKey = String(item.entityId || item.id);
+    const entType = String(item.entityType || '').toLowerCase();
+    const approverName = user?.name || 'Ban Giám đốc';
+    setExplanationActionLoading(decision);
+
+    try {
+      let res: Response;
+      if (entType === 'personal_request' && item.entityId) {
+        res = await fetch(`/api/personal-requests/${encodeURIComponent(String(item.entityId))}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: decision,
+            reviewerName: approverName,
+            ...(decision === 'rejected' && rejectionReason
+              ? { note: rejectionReason, rejectionReason, reviewNote: rejectionReason }
+              : {}),
+          }),
+        });
+      } else if (entType === 'sale_order' && item.entityId) {
+        res = await fetch(`/api/plan-finance/sales/${encodeURIComponent(String(item.entityId))}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            keToanDuyet: decision,
+            ...(decision === 'rejected'
+              ? { trangThai: 'cancelled', ...(rejectionReason ? { rejectionReason, ghiChu: rejectionReason } : {}) }
+              : {}),
+          }),
+        });
+      } else {
+        let targetDocId = resolvedApprovalDocIdMap[notifKey] || String(item.entityId || '');
+        if (!targetDocId) {
+          const docCode = extractDocCodeFromNotification(item);
+          const listRes = await fetch('/api/approval-documents');
+          if (listRes.ok) {
+            const docs: any = await listRes.json();
+            const list: any[] = Array.isArray(docs) ? docs : Array.isArray(docs?.items) ? docs.items : [];
+            const matched = list.find(
+              (d) =>
+                docCode &&
+                (String(d.code || '').toUpperCase() === docCode.toUpperCase() ||
+                  String(d.title || '').toUpperCase().includes(docCode.toUpperCase()))
+            );
+            if (matched?.id) targetDocId = String(matched.id);
+          }
+        }
+        if (!targetDocId) {
+          toast.error('Không tìm thấy hồ sơ', 'Không xác định được mã hồ sơ phê duyệt tương ứng.');
+          return;
+        }
+        res = await fetch(`/api/approval-documents/${encodeURIComponent(targetDocId)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: decision,
+            approverName,
+            ...(decision === 'rejected' && rejectionReason
+              ? { rejectionReason, reason: rejectionReason, note: rejectionReason }
+              : {}),
+          }),
+        });
+      }
+
+      if (res.ok) {
+        setExplanationHandledMap((prev) => ({ ...prev, [notifKey]: decision }));
+        toast.success(
+          decision === 'approved' ? 'Đã phê duyệt yêu cầu' : 'Đã từ chối yêu cầu',
+          stripLeadingEmoji(item.title)
+        );
+        fetchNotifications();
+        window.dispatchEvent(new Event('seajong_notifications_updated'));
+        window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
+        window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
+        window.dispatchEvent(new CustomEvent('seajong_personal_requests_updated'));
+        window.dispatchEvent(new CustomEvent('attendance-updated'));
+        onClose();
+      } else if (res.status === 409) {
+        const errData = await res.json().catch(() => ({}));
+        const st = errData?.status === 'rejected' ? 'rejected' : 'approved';
+        setExplanationHandledMap((prev) => ({ ...prev, [notifKey]: st }));
+        toast.info('Hồ sơ đã được xử lý trước đó', st === 'approved' ? 'Hồ sơ này đã được phê duyệt.' : 'Hồ sơ này đã bị từ chối.');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        toast.error('Không thể xử lý yêu cầu', errData?.error || `Lỗi máy chủ (HTTP ${res.status})`);
+      }
+    } catch (err: any) {
+      toast.error('Lỗi kết nối', err?.message || 'Không thể gửi yêu cầu phê duyệt');
+    } finally {
+      setExplanationActionLoading(null);
+    }
   };
 
   // Định dạng hiển thị người gửi | phòng ban
@@ -989,27 +1216,12 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                 size="sm"
                                 variant="outline"
                                 disabled={Boolean(explanationActionLoading)}
-                                onClick={async () => {
-                                  const reqId = String(selectedNotif.entityId);
-                                  setExplanationActionLoading('rejected');
-                                  try {
-                                    const res = await fetch(`/api/personal-requests/${reqId}`, {
-                                      method: 'PUT',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({
-                                        status: 'rejected',
-                                        reviewerName: user?.name || 'Người phê duyệt',
-                                      }),
-                                    });
-                                    if (res.ok) {
-                                      setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'rejected' }));
-                                      fetchNotifications();
-                                      window.dispatchEvent(new Event('seajong_notifications_updated'));
-                                    }
-                                  } finally {
-                                    setExplanationActionLoading(null);
-                                  }
-                                }}
+                                onClick={() =>
+                                  setRejectTarget({
+                                    item: selectedNotif,
+                                    mode: 'attendance_explanation',
+                                  })
+                                }
                               >
                                 {explanationActionLoading === 'rejected' ? 'Đang xử lý...' : 'Từ chối'}
                               </Button>
@@ -1044,32 +1256,30 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                             </div>
                           )}
 
-                        {selectedNotif.entityType === 'advance_payment' &&
-                          (selectedNotif.link === '/board/approvals' ||
-                            String(selectedNotif.title || '').includes('Trình Giám đốc')) &&
-                          selectedNotif.entityId && (
-                            <div className="flex items-center gap-2 flex-wrap justify-end">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  onClose();
-                                  window.location.assign('/board/approvals');
-                                }}
-                              >
-                                Trung tâm duyệt
-                              </Button>
-                              {explanationHandledMap[selectedNotif.entityId] ? (
+                        {isApprovalNotificationItem(selectedNotif) && (() => {
+                          const notifKey = String(selectedNotif.entityId || selectedNotif.id);
+                          const handledStatus = explanationHandledMap[notifKey];
+                          const isPersonalReq = String(selectedNotif.entityType || '').toLowerCase() === 'personal_request';
+                          return (
+                            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                              {!isPersonalReq && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleOpenApprovalCenterFocus(selectedNotif)}
+                                >
+                                  Chi tiết
+                                </Button>
+                              )}
+                              {handledStatus ? (
                                 <span
-                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${
-                                    explanationHandledMap[selectedNotif.entityId] === 'approved'
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                                    handledStatus === 'approved'
                                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                       : 'bg-rose-50 text-rose-700 border border-rose-200'
                                   }`}
                                 >
-                                  {explanationHandledMap[selectedNotif.entityId] === 'approved'
-                                    ? 'Đã phê duyệt'
-                                    : 'Đã từ chối'}
+                                  {handledStatus === 'approved' ? 'Đã phê duyệt' : 'Đã từ chối'}
                                 </span>
                               ) : (
                                 <>
@@ -1077,34 +1287,12 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                     size="sm"
                                     variant="danger"
                                     disabled={Boolean(explanationActionLoading)}
-                                    onClick={async () => {
-                                      const reqId = String(selectedNotif.entityId);
-                                      setExplanationActionLoading('rejected');
-                                      try {
-                                        const res = await fetch(`/api/approval-documents/${encodeURIComponent(reqId)}/status`, {
-                                          method: 'PATCH',
-                                          headers: { 'Content-Type': 'application/json' },
-                                          body: JSON.stringify({
-                                            status: 'rejected',
-                                            approverName: user?.name || 'Lê Công Vụ (Ban Giám Đốc)',
-                                          }),
-                                        });
-                                        if (res.ok) {
-                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'rejected' }));
-                                          fetchNotifications();
-                                          window.dispatchEvent(new Event('seajong_notifications_updated'));
-                                          window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
-                                          window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
-                                          onClose();
-                                        } else if (res.status === 409) {
-                                          const errData = await res.json().catch(() => ({}));
-                                          const st = errData?.status === 'rejected' ? 'rejected' : 'approved';
-                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: st }));
-                                        }
-                                      } finally {
-                                        setExplanationActionLoading(null);
-                                      }
-                                    }}
+                                    onClick={() =>
+                                      setRejectTarget({
+                                        item: selectedNotif,
+                                        mode: 'approval',
+                                      })
+                                    }
                                   >
                                     {explanationActionLoading === 'rejected' ? 'Đang xử lý...' : 'Từ chối'}
                                   </Button>
@@ -1112,41 +1300,15 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
                                     size="sm"
                                     variant="primary"
                                     disabled={Boolean(explanationActionLoading)}
-                                    onClick={async () => {
-                                      const reqId = String(selectedNotif.entityId);
-                                      setExplanationActionLoading('approved');
-                                      try {
-                                        const res = await fetch(`/api/approval-documents/${encodeURIComponent(reqId)}/status`, {
-                                          method: 'PATCH',
-                                          headers: { 'Content-Type': 'application/json' },
-                                          body: JSON.stringify({
-                                            status: 'approved',
-                                            approverName: user?.name || 'Lê Công Vụ (Ban Giám Đốc)',
-                                          }),
-                                        });
-                                        if (res.ok) {
-                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'approved' }));
-                                          fetchNotifications();
-                                          window.dispatchEvent(new Event('seajong_notifications_updated'));
-                                          window.dispatchEvent(new CustomEvent('seajong_approval_documents_updated'));
-                                          window.dispatchEvent(new CustomEvent('seajong_finance_updated'));
-                                          onClose();
-                                        } else if (res.status === 409) {
-                                          const errData = await res.json().catch(() => ({}));
-                                          const st = errData?.status === 'rejected' ? 'rejected' : 'approved';
-                                          setExplanationHandledMap((prev) => ({ ...prev, [reqId]: st }));
-                                        }
-                                      } finally {
-                                        setExplanationActionLoading(null);
-                                      }
-                                    }}
+                                    onClick={() => handleQuickApprovalAction(selectedNotif, 'approved')}
                                   >
                                     {explanationActionLoading === 'approved' ? 'Đang xử lý...' : 'Phê duyệt'}
                                   </Button>
                                 </>
                               )}
                             </div>
-                          )}
+                          );
+                        })()}
                       </div>
                     </div>
                   ) : (
@@ -1212,6 +1374,58 @@ export const NotificationOffcanvas: React.FC<NotificationOffcanvasProps> = ({
           setIsConfirmClearAllOpen(false);
         }}
         onCancel={() => setIsConfirmClearAllOpen(false)}
+      />
+
+      {/* HỘP THOẠI NHẬP LÝ DO TỪ CHỐI */}
+      <RejectReasonModal
+        isOpen={!!rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        title="Từ chối phê duyệt"
+        itemTitle={rejectTarget ? stripLeadingEmoji(rejectTarget.item.title) : undefined}
+        itemSubtitle={rejectTarget ? getSenderAndDept(rejectTarget.item) : undefined}
+        isLoading={explanationActionLoading === 'rejected'}
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          if (rejectTarget.mode === 'attendance_explanation') {
+            const reqId = String(rejectTarget.item.entityId || '');
+            if (!reqId) {
+              setRejectTarget(null);
+              return;
+            }
+            setExplanationActionLoading('rejected');
+            try {
+              const res = await fetch(`/api/personal-requests/${encodeURIComponent(reqId)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  status: 'rejected',
+                  reviewerName: user?.name || 'Người phê duyệt',
+                  note: reason,
+                  rejectionReason: reason,
+                  reviewNote: reason,
+                }),
+              });
+              if (res.ok) {
+                setExplanationHandledMap((prev) => ({ ...prev, [reqId]: 'rejected' }));
+                toast.success('Đã từ chối giải trình', stripLeadingEmoji(rejectTarget.item.title));
+                fetchNotifications();
+                window.dispatchEvent(new Event('seajong_notifications_updated'));
+                window.dispatchEvent(new CustomEvent('seajong_personal_requests_updated'));
+                window.dispatchEvent(new CustomEvent('attendance-updated'));
+                setRejectTarget(null);
+                onClose();
+              } else {
+                const errData = await res.json().catch(() => ({}));
+                toast.error('Không thể từ chối', errData?.error || `Lỗi máy chủ (HTTP ${res.status})`);
+              }
+            } finally {
+              setExplanationActionLoading(null);
+            }
+          } else {
+            await handleQuickApprovalAction(rejectTarget.item, 'rejected', reason);
+            setRejectTarget(null);
+          }
+        }}
       />
 
       {/* MODAL FULLSCREEN KIỂM TRA & DUYỆT BẢNG LƯƠNG (KẾ TOÁN / GIÁM ĐỐC) */}

@@ -1,6 +1,5 @@
 import { PrismaClient } from '@prisma/client';
 import { syncPrismaFinanceToAccountingTables } from '../services/prismaFinanceSyncService.js';
-import { db as defaultDb } from './financeAccountingRouter.js';
 
 /**
  * Service đồng bộ đơn hàng bán hàng vào Bộ máy Kế toán & Quản lý Công nợ Seajong
@@ -36,10 +35,69 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
     }
 
     const orderCode = order.code || order.id;
-    const tongTien = Number(order.tongTien) || 0;
-    const daThanhToan = Number(order.daThanhToan) || 0;
-    const vat = Number(order.vat) || 0;
-    const doanhThu = Math.max(0, tongTien - vat);
+    const statusLower = String(order.trangThai || '').trim().toLowerCase();
+    if (statusLower === 'cancelled' || statusLower === 'hủy' || statusLower === 'huỷ') {
+      await prisma.debt.deleteMany({
+        where: {
+          type: { in: ['phai-thu', 'RECEIVABLE'] },
+          referenceId: { in: [orderCode, order.id] },
+          paidAmount: { lte: 0 },
+        },
+      }).catch(() => null);
+      return { success: true, cancelledCleaned: true, orderCode };
+    }
+    const tongTien = Math.round(Number(order.tongTien) || 0);
+    const daThanhToan = Math.round(Number(order.daThanhToan) || 0);
+    const rawDiscountPct = Math.min(100, Math.max(0, Number(order.discount) || 0));
+    const rawVat = Math.max(0, Number(order.vat) || 0);
+
+    // 1. Tính tổng tiền hàng gộp (trước CK dòng) & tổng sau CK dòng từ saleOrderItems
+    const itemsList = Array.isArray(order.saleOrderItems) ? order.saleOrderItems : [];
+    const grossFromItems = Math.round(
+      itemsList.reduce((s, it) => s + (Number(it.soLuong) || 0) * (Number(it.donGia) || 0), 0)
+    );
+    const subtotalFromItems = Math.round(
+      itemsList.reduce(
+        (s, it) => s + (Number(it.thanhTien) > 0 ? Number(it.thanhTien) : (Number(it.soLuong) || 0) * (Number(it.donGia) || 0)),
+        0
+      )
+    );
+    const lineDiscountAmt = Math.max(0, grossFromItems - subtotalFromItems);
+
+    // 2. Chiết khấu tổng (%) trên tạm tính
+    const orderDiscountAmt =
+      subtotalFromItems > 0 && rawDiscountPct > 0
+        ? Math.round((subtotalFromItems * rawDiscountPct) / 100)
+        : 0;
+    const afterDiscount = subtotalFromItems > 0 ? Math.max(0, subtotalFromItems - orderDiscountAmt) : 0;
+
+    // 3. Chi phí khác (phụ phí ghi trong ghiChu: "Chi phí khác: 100.000 ₫")
+    let otherFee = 0;
+    const otherFeeMatch = String(order.ghiChu || '').match(/Chi\s*phí\s*khác\s*:\s*([\d.,]+)/i);
+    if (otherFeeMatch) {
+      otherFee = Math.max(0, Math.round(Number(otherFeeMatch[1].replace(/[^\d]/g, '')) || 0));
+    }
+
+    // 4. Thuế GTGT: order.vat <= 100 là thuế suất % (VD: 8 = 8%), > 100 là số tiền trực tiếp
+    let vatRatePct = 0;
+    let vatAmount = 0;
+    if (rawVat > 0 && rawVat <= 100) {
+      vatRatePct = rawVat;
+      if (afterDiscount > 0) {
+        vatAmount = Math.round((afterDiscount * vatRatePct) / 100);
+      } else {
+        const taxableBase = Math.max(0, tongTien - otherFee);
+        vatAmount = Math.round(taxableBase - taxableBase / (1 + vatRatePct / 100));
+      }
+    } else if (rawVat > 100) {
+      vatAmount = Math.round(rawVat);
+    }
+
+    // 5. Tổng chiết khấu thương mại (CK dòng + CK tổng) & Doanh thu gộp (TK 511) đảm bảo Nợ === Có tuyệt đối
+    const totalDiscountAmt = lineDiscountAmt + orderDiscountAmt;
+    // Kiểm tra tổng cân đối: Nợ 131 (tongTien) + Nợ 5211 (totalDiscountAmt) === Có 511 (grossRevenue) + Có 3331 (vatAmount) + Có 711 (otherFee)
+    const grossRevenue = Math.max(0, tongTien + totalDiscountAmt - vatAmount - otherFee);
+    const totalEntryDebit = tongTien + totalDiscountAmt;
 
     const partnerName = order.customer?.name
       ? `${order.customer.name}${order.customer.dienThoai ? ' – ' + order.customer.dienThoai : ''}`
@@ -98,10 +156,10 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
     // ──────────────────────────────────────────────────────────────────────────
     // 2. CẬP NHẬT HOẶC TẠO MỚI SỔ NHẬT KÝ CHUNG (JOURNAL ENTRY)
     // ──────────────────────────────────────────────────────────────────────────
-    // Lấy ID các tài khoản kế toán chuẩn Thông tư 200
+    // Lấy ID các tài khoản kế toán chuẩn Thông tư 99/2025/TT-BTC
     const accounts = await prisma.accountingAccount.findMany({
       where: {
-        code: { in: ['131', '511', '3331', '1121', '1111'] }
+        code: { in: ['131', '511', '5211', '521', '3331', '711', '1121', '1111'] }
       }
     });
     const accMap = new Map();
@@ -109,14 +167,76 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
 
     const acc131 = accMap.get('131');
     const acc511 = accMap.get('511');
+    const acc5211 = accMap.get('5211') || accMap.get('521');
     const acc3331 = accMap.get('3331');
+    const acc711 = accMap.get('711');
     const acc1121 = accMap.get('1121') || accMap.get('1111');
 
     if (acc131 && acc511 && tongTien > 0) {
-      // 2A. Bút toán ghi nhận Doanh thu & Phải thu khách hàng:
+      // 2A. Bút toán ghi nhận Doanh thu, Chiết khấu thương mại, Thuế GTGT & Chi phí khác:
       // Nợ TK 131: tongTien
-      // Có TK 511: doanhThu
-      // Có TK 3331: vat (nếu có)
+      // Nợ TK 5211: totalDiscountAmt (CK dòng + CK tổng, nếu có)
+      // Có TK 511: grossRevenue (Doanh thu bán hàng gộp trước chiết khấu)
+      // Có TK 3331: vatAmount (Thuế GTGT đầu ra theo thuế suất %, nếu có)
+      // Có TK 711: otherFee (Chi phí khác / phụ phí thu thêm, nếu có)
+      const useDiscountLine = totalDiscountAmt > 0 && Boolean(acc5211);
+      const useOtherFeeLine = otherFee > 0 && Boolean(acc711);
+      const finalGross511 =
+        (useDiscountLine ? tongTien + totalDiscountAmt : tongTien) -
+        (vatAmount > 0 && acc3331 ? vatAmount : 0) -
+        (useOtherFeeLine ? otherFee : 0);
+      const finalEntryTotal = useDiscountLine ? totalEntryDebit : tongTien;
+
+      const buildSalesLines = (entryId) => {
+        const linesData = [
+          {
+            journalEntryId: entryId,
+            accountId: acc131.id,
+            type: 'DEBIT',
+            amount: tongTien,
+            description: `Phải thu khách hàng đơn ${orderCode} - ${partnerName}`,
+          },
+        ];
+        if (useDiscountLine) {
+          const ckParts = [];
+          if (lineDiscountAmt > 0) ckParts.push(`CK dòng ${lineDiscountAmt.toLocaleString('vi-VN')} đ`);
+          if (orderDiscountAmt > 0) ckParts.push(`CK tổng ${rawDiscountPct}% (${orderDiscountAmt.toLocaleString('vi-VN')} đ)`);
+          linesData.push({
+            journalEntryId: entryId,
+            accountId: acc5211.id,
+            type: 'DEBIT',
+            amount: totalDiscountAmt,
+            description: `Chiết khấu thương mại đơn ${orderCode}${ckParts.length ? ` (${ckParts.join(' + ')})` : ''}`,
+          });
+        }
+        linesData.push({
+          journalEntryId: entryId,
+          accountId: acc511.id,
+          type: 'CREDIT',
+          amount: Math.max(0, finalGross511),
+          description: `Doanh thu bán hàng đơn ${orderCode}`,
+        });
+        if (vatAmount > 0 && acc3331) {
+          linesData.push({
+            journalEntryId: entryId,
+            accountId: acc3331.id,
+            type: 'CREDIT',
+            amount: vatAmount,
+            description: `Thuế GTGT phải nộp${vatRatePct > 0 ? ` (${vatRatePct}%)` : ''} đơn ${orderCode}`,
+          });
+        }
+        if (useOtherFeeLine) {
+          linesData.push({
+            journalEntryId: entryId,
+            accountId: acc711.id,
+            type: 'CREDIT',
+            amount: otherFee,
+            description: `Chi phí khác / phụ phí thu thêm đơn ${orderCode}`,
+          });
+        }
+        return linesData;
+      };
+
       const existingSalesEntry = await prisma.journalEntry.findFirst({
         where: {
           sourceModule: 'SALES',
@@ -127,7 +247,6 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
       });
 
       if (existingSalesEntry) {
-        // Cập nhật bút toán hiện có
         await prisma.journalLine.deleteMany({
           where: { journalEntryId: existingSalesEntry.id }
         });
@@ -136,76 +255,24 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
           where: { id: existingSalesEntry.id },
           data: {
             entryDate: order.ngayDat ? new Date(order.ngayDat) : new Date(),
-            totalAmount: tongTien,
+            totalAmount: finalEntryTotal,
             description: `Doanh thu bán hàng đơn ${orderCode} - ${partnerName}`,
           }
         });
 
-        // Tạo lại lines
-        const linesData = [
-          {
-            journalEntryId: existingSalesEntry.id,
-            accountId: acc131.id,
-            type: 'DEBIT',
-            amount: tongTien,
-            description: `Phải thu khách hàng đơn ${orderCode} - ${partnerName}`,
-          },
-          {
-            journalEntryId: existingSalesEntry.id,
-            accountId: acc511.id,
-            type: 'CREDIT',
-            amount: doanhThu,
-            description: `Doanh thu bán hàng đơn ${orderCode}`,
-          }
-        ];
-        if (vat > 0 && acc3331) {
-          linesData.push({
-            journalEntryId: existingSalesEntry.id,
-            accountId: acc3331.id,
-            type: 'CREDIT',
-            amount: vat,
-            description: `Thuế GTGT phải nộp đơn ${orderCode}`,
-          });
-        }
-        await prisma.journalLine.createMany({ data: linesData });
+        await prisma.journalLine.createMany({ data: buildSalesLines(existingSalesEntry.id) });
       } else {
-        // Tạo mới bút toán doanh thu
         const newEntry = await prisma.journalEntry.create({
           data: {
             entryDate: order.ngayDat ? new Date(order.ngayDat) : new Date(),
             referenceCode: orderCode,
             sourceModule: 'SALES',
-            totalAmount: tongTien,
+            totalAmount: finalEntryTotal,
             description: `Doanh thu bán hàng đơn ${orderCode} - ${partnerName}`,
           }
         });
 
-        const linesData = [
-          {
-            journalEntryId: newEntry.id,
-            accountId: acc131.id,
-            type: 'DEBIT',
-            amount: tongTien,
-            description: `Phải thu khách hàng đơn ${orderCode} - ${partnerName}`,
-          },
-          {
-            journalEntryId: newEntry.id,
-            accountId: acc511.id,
-            type: 'CREDIT',
-            amount: doanhThu,
-            description: `Doanh thu bán hàng đơn ${orderCode}`,
-          }
-        ];
-        if (vat > 0 && acc3331) {
-          linesData.push({
-            journalEntryId: newEntry.id,
-            accountId: acc3331.id,
-            type: 'CREDIT',
-            amount: vat,
-            description: `Thuế GTGT phải nộp đơn ${orderCode}`,
-          });
-        }
-        await prisma.journalLine.createMany({ data: linesData });
+        await prisma.journalLine.createMany({ data: buildSalesLines(newEntry.id) });
       }
 
       // 2B. Nếu đơn hàng có thanh toán/đặt cọc (daThanhToan > 0):
@@ -293,7 +360,11 @@ export async function syncOrderToAccountingAndDebt(orderIdentifier, db = null, p
     // 3. ĐỒNG BỘ SANG BẢNG SQLITE PHỤC VỤ VIEW TÀI CHÍNH KẾ TOÁN (QUẢN LÝ CÔNG NỢ & SỔ NHẬT KÝ)
     // ──────────────────────────────────────────────────────────────────────────
     if (syncSqlite) {
-      const targetDb = db || defaultDb;
+      let targetDb = db;
+      if (!targetDb) {
+        const mod = await import('./financeAccountingRouter.js');
+        targetDb = mod.db;
+      }
       if (targetDb) {
         try {
           await syncPrismaFinanceToAccountingTables(targetDb);
@@ -338,7 +409,11 @@ export async function syncAllExistingOrdersToAccounting(db = null, prismaInstanc
       if (res.success) successCount++;
     }
 
-    const targetDb = db || defaultDb;
+    let targetDb = db;
+    if (!targetDb) {
+      const mod = await import('./financeAccountingRouter.js');
+      targetDb = mod.db;
+    }
     if (targetDb) {
       try {
         await syncPrismaFinanceToAccountingTables(targetDb);

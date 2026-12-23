@@ -25,6 +25,18 @@ echo -e "${BLUE}================================================================
 echo -e "${GREEN}🚀 BẮT ĐẦU QUÁ TRÌNH BUILD & CẬP NHẬT LÊN VPS: ${DOMAIN}${NC}"
 echo -e "${BLUE}======================================================================${NC}"
 
+# ------------------------------------------------------------------------------
+# BƯỚC 0: CHẠY CỔNG KIỂM THỬ TỰ ĐỘNG (SMOKE & ACCOUNTING INVARIANT GATE)
+# ------------------------------------------------------------------------------
+if [ "$1" != "--skip-verify" ] && [ "$2" != "--skip-verify" ] && [ -f "${SCRIPT_DIR}/verify_system.mjs" ]; then
+    log_info "0. Chạy kiểm thử tự động (Syntax, Imports, Bất biến Kế toán & Kho, Chuẩn brain/)..."
+    if ! node "${SCRIPT_DIR}/verify_system.mjs"; then
+        log_err "CỔNG KIỂM THỬ THẤT BẠI! Đã dừng triển khai để bảo vệ VPS. (Dùng --skip-verify nếu cần bỏ qua khẩn cấp)"
+        exit 1
+    fi
+    log_ok "Tất cả bài kiểm thử tự động đều PASS!"
+fi
+
 # Tham số SSH an toàn
 SSH_OPTS="-o StrictHostKeyChecking=accept-new"
 if [ -n "$SSH_KEY" ] && [ -f "$SSH_KEY" ]; then
@@ -138,6 +150,18 @@ echo "-> Đang kiểm tra và cài đặt dependencies (npm install --omit=dev).
 npm install --omit=dev --prefer-offline
 
 echo "-> Đang khởi tạo Prisma Client..."
+if [ -f "prisma/dev.db" ]; then
+    HAS_PO_VAT=\$(sqlite3 prisma/dev.db "SELECT COUNT(*) FROM pragma_table_info('PurchaseOrder') WHERE name='vat';" 2>/dev/null || echo 0)
+    if [ "\${HAS_PO_VAT:-0}" = "0" ]; then
+        echo "-> Bổ sung cột vat cho bảng PurchaseOrder..."
+        sqlite3 prisma/dev.db "PRAGMA busy_timeout=10000; ALTER TABLE \"PurchaseOrder\" ADD COLUMN \"vat\" REAL NOT NULL DEFAULT 0;"
+    fi
+    HAS_LAF=\$(sqlite3 prisma/dev.db "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lost_and_found';" 2>/dev/null || echo 0)
+    if [ "\${HAS_LAF:-0}" != "0" ]; then
+        echo "-> Dọn bảng rác lost_and_found và thu gọn dung lượng prisma/dev.db (VACUUM)..."
+        sqlite3 prisma/dev.db "PRAGMA busy_timeout=30000; DROP TABLE IF EXISTS lost_and_found; VACUUM;" || echo "⚠️ Bỏ qua dọn lost_and_found."
+    fi
+fi
 npx prisma generate
 
 # Nếu có file SQL đồng bộ các bảng được chọn từ Local thì nạp vào DB trên VPS

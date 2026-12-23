@@ -2,6 +2,7 @@ import express from 'express';
 import {
   db,
   getAdaptiveYScaleMax,
+  numberToVietnameseWords,
   parseAccountingDateTime,
   readVietnameseCurrency,
   scheduleBackgroundJournalSync,
@@ -448,22 +449,26 @@ router.put('/api/advance-payments/:id', (req, res) => {
             [syncStatus, syncStatus === 'approved' ? 'Đã duyệt' : (syncStatus === 'rejected' ? 'Từ chối' : 'Chờ duyệt'), adv.approver || 'Ban Giám đốc', adv.approved_date || null, adv.reject_reason || null, adv.code, adv.id],
             () => {}
           );
-          db.get('SELECT id, details FROM PersonalRequest WHERE id = ? OR id = ?', [adv.id, adv.code], (prErr, prRow) => {
-            if (!prErr && prRow) {
-              let d = {};
-              try { d = typeof prRow.details === 'string' ? JSON.parse(prRow.details) : prRow.details || {}; } catch {}
-              d.status = syncStatus;
-              d.statusLabel = syncStatus === 'approved' ? 'Đã duyệt' : syncStatus === 'rejected' ? 'Từ chối' : 'Chờ duyệt';
-              if (adv.approver) d.approver = adv.approver;
-              if (adv.approved_date) d.approvalDate = adv.approved_date;
-              if (adv.reject_reason) d.rejectionReason = adv.reject_reason;
-              db.run(
-                'UPDATE PersonalRequest SET status = ?, details = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
-                [syncUpper, JSON.stringify(d), prRow.id],
-                () => {}
-              );
+          db.get(
+            'SELECT id, details FROM PersonalRequest WHERE id = ? OR id = ? OR details LIKE ? LIMIT 1',
+            [adv.id, adv.code, `%${adv.code}%`],
+            (prErr, prRow) => {
+              if (!prErr && prRow) {
+                let d = {};
+                try { d = typeof prRow.details === 'string' ? JSON.parse(prRow.details) : prRow.details || {}; } catch {}
+                d.status = syncStatus;
+                d.statusLabel = syncStatus === 'approved' ? 'Đã duyệt' : syncStatus === 'rejected' ? 'Từ chối' : 'Chờ duyệt';
+                if (adv.approver) d.approver = adv.approver;
+                if (adv.approved_date) d.approvalDate = adv.approved_date;
+                if (adv.reject_reason) d.rejectionReason = adv.reject_reason;
+                db.run(
+                  'UPDATE PersonalRequest SET status = ?, details = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+                  [syncUpper, JSON.stringify(d), prRow.id],
+                  (uErr) => { if (uErr) console.warn('[PUT advance-payments] Sync PersonalRequest error:', uErr.message); }
+                );
+              }
             }
-          });
+          );
         }
 
         // Khi duyệt (status === 'approved'), tự động đồng bộ sang bảng advance_settlements để theo dõi hoàn ứng và tự sinh Lệnh chi tiền
@@ -578,7 +583,9 @@ router.put('/api/advance-payments/:id', (req, res) => {
                       todayVN,
                       'Đã phê duyệt yêu cầu tạm ứng',
                     ],
-                    () => {}
+                    (poInsErr) => {
+                      if (poInsErr) console.warn('[PUT advance-payments] Lỗi sinh lệnh chi payment_orders:', poInsErr.message);
+                    }
                   );
                 }
               }
@@ -772,8 +779,69 @@ router.delete('/api/advance-settlements/:id', (req, res) => {
 // ==========================================
 
 // 1. Lấy danh sách lệnh chi tiền
-router.get('/api/finance/payment-orders', (req, res) => {
+router.get('/api/finance/payment-orders', async (req, res) => {
   const { status, ref_type, search } = req.query;
+
+  // Tự động rà soát và bù lệnh chi còn thiếu cho các phiếu tạm ứng đã duyệt nhưng chưa có lệnh chi trong payment_orders
+  try {
+    const missingAdvs = await new Promise((resolve) => {
+      db.all(
+        `SELECT a.*
+         FROM advance_payments a
+         WHERE a.status = 'approved'
+           AND COALESCE(a.review_status, '') != 'disbursed'
+           AND COALESCE(a.approved_amount, a.amount, 0) > 0
+           AND NOT EXISTS (
+             SELECT 1 FROM payment_orders po
+             WHERE po.ref_code = a.code OR po.ref_code = a.id OR po.ref_id = a.id
+           )`,
+        [],
+        (err, rows) => resolve(err ? [] : rows || [])
+      );
+    });
+    for (const adv of missingAdvs) {
+      const poRefCode = adv.code || adv.id;
+      const poId = `PO-ADV-${poRefCode}`;
+      const poOrderCode = `LC-${String(poRefCode).replace(/^(YC-|YCU-)/, '')}`;
+      const amt = Number(adv.approved_amount || adv.amount || 0);
+      const todayVN = adv.approved_date || adv.requested_date || new Date().toLocaleDateString('vi-VN');
+      await new Promise((resolve) => {
+        db.run(
+          `INSERT OR IGNORE INTO payment_orders (
+            id, order_code, ref_type, ref_id, ref_code, title,
+            beneficiary_name, beneficiary_code, department,
+            amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+            purpose, due_date, approved_by, approved_date, approval_note,
+            status, status_label, created_at, updated_at
+          ) VALUES (?, ?, 'advance_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, 'pending', 'Chờ chi tiền', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [
+            poId,
+            poOrderCode,
+            adv.id,
+            poRefCode,
+            `Chi tạm ứng ${poRefCode} - ${adv.employee_name || 'Cán bộ nhân viên'}`,
+            adv.employee_name || 'Cán bộ nhân viên',
+            adv.employee_code || 'NV',
+            adv.department || 'Phòng ban Seajong',
+            amt,
+            numberToVietnameseWords(amt),
+            adv.payment_method || 'bank_transfer',
+            adv.bank_name || '',
+            adv.bank_account || '',
+            adv.purpose || `Chi tạm ứng ${poRefCode}`,
+            adv.deadline_refund || todayVN,
+            adv.approver || 'Ban Giám Đốc',
+            todayVN,
+            'Đã phê duyệt yêu cầu tạm ứng',
+          ],
+          () => resolve()
+        );
+      });
+    }
+  } catch (backfillErr) {
+    console.warn('[GET payment-orders] Backfill missing advance payment orders error:', backfillErr?.message);
+  }
+
   let sql = 'SELECT * FROM payment_orders WHERE 1=1';
   const params = [];
 
@@ -791,7 +859,7 @@ router.get('/api/finance/payment-orders', (req, res) => {
     params.push(term, term, term, term);
   }
 
-  sql += " ORDER BY CASE WHEN ref_type IN ('purchase_order_deposit', 'payable_payment', 'advance_supplier') THEN 0 ELSE 1 END, created_at DESC, rowid DESC";
+  sql += " ORDER BY CASE WHEN ref_type IN ('purchase_order_deposit', 'purchase_order_payment', 'payable_payment', 'advance_supplier') THEN 0 ELSE 1 END, created_at DESC, rowid DESC";
 
   db.all(sql, params, (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
@@ -970,7 +1038,7 @@ router.post('/api/finance/payment-orders', (req, res) => {
 // 3. Kế toán xác nhận thực hiện chi tiền (giải ngân)
 router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
   const { id } = req.params;
-  const { executedBy, paymentMethod, bankAccount, bankAccountId, note, executedDate } = req.body || {};
+  const { executedBy, paymentMethod, bankAccount, bankAccountId, cashAssetId, note, executedDate } = req.body || {};
   const nowStr = new Date().toLocaleDateString('vi-VN');
 
   try {
@@ -1011,9 +1079,14 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
         (err, row) => resolve(err ? null : row)
       );
     });
+    const orderStatusLower = String(order.status || '').trim().toLowerCase();
+    const hasDirectorApprover =
+      Boolean(String(order.approved_by || '').trim()) &&
+      !['submitted_director', 'pending_director', 'rejected', 'cancelled', 'draft'].includes(orderStatusLower);
     const isDirectorApproved =
-      ['director_approved', 'approved', 'Đã duyệt'].includes(String(order.status || '').trim()) ||
-      String(approvalDoc?.status || '').trim().toLowerCase() === 'approved';
+      ['director_approved', 'approved', 'đã duyệt'].includes(orderStatusLower) ||
+      String(approvalDoc?.status || '').trim().toLowerCase() === 'approved' ||
+      hasDirectorApprover;
 
     const orderAmt = Number(order.amount) || 0;
     if (!isDirectorApproved) {
@@ -1049,10 +1122,25 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
     const voucherId = `vch-${Date.now()}`;
 
     // Kiểm tra số dư khả dụng trong cash_and_bank_assets trước khi cho phép giải ngân (không cho chi vượt số tiền đang có)
-    const isCashMethod =
-      order.payment_method === 'cash' ||
-      String(paymentMethod || '').toLowerCase().includes('tiền mặt');
-    let resolvedAssetId = bankAccountId ? String(bankAccountId).trim() : '';
+    const rawMethodLower = String(paymentMethod || '').trim().toLowerCase();
+    const isExplicitCash =
+      rawMethodLower === 'cash' ||
+      rawMethodLower === 'tien_mat' ||
+      rawMethodLower.includes('tiền mặt');
+    const isExplicitBank =
+      rawMethodLower === 'bank_transfer' ||
+      rawMethodLower === 'transfer' ||
+      rawMethodLower === 'ngan_hang' ||
+      rawMethodLower.includes('chuyển khoản') ||
+      rawMethodLower.includes('ngân hàng');
+    const isCashMethod = isExplicitCash
+      ? true
+      : isExplicitBank
+        ? false
+        : order.payment_method === 'cash';
+    let resolvedAssetId = String(bankAccountId || cashAssetId || '').trim();
+    let resolvedBankName = order.bank_name || '';
+    let resolvedBankAccount = order.bank_account || '';
 
     if (orderAmt > 0) {
       if (isCashMethod) {
@@ -1074,13 +1162,13 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
         const bankRow = await new Promise((resolve) => {
           if (resolvedAssetId) {
             db.get(
-              `SELECT id, bank_name, account_number, balance FROM cash_and_bank_assets WHERE id = ? LIMIT 1`,
+              `SELECT id, name, bank_name, account_number, balance FROM cash_and_bank_assets WHERE id = ? LIMIT 1`,
               [resolvedAssetId],
               (err, r) => resolve(err ? null : r || null)
             );
           } else {
             db.get(
-              `SELECT id, bank_name, account_number, balance FROM cash_and_bank_assets WHERE type = 'bank' ORDER BY balance DESC LIMIT 1`,
+              `SELECT id, name, bank_name, account_number, balance FROM cash_and_bank_assets WHERE type = 'bank' ORDER BY balance DESC LIMIT 1`,
               [],
               (err, r) => resolve(err ? null : r || null)
             );
@@ -1089,7 +1177,7 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
         const availBank = Number(bankRow?.balance) || 0;
         if (!bankRow || availBank < orderAmt) {
           const accLabel = bankRow
-            ? `${bankRow.bank_name || 'Tài khoản'} (${bankRow.account_number || bankRow.id})`
+            ? `${bankRow.bank_name || bankRow.name || 'Tài khoản'} (${bankRow.account_number || bankRow.id})`
             : 'Tài khoản ngân hàng';
           return res.status(400).json({
             error: `Số dư ${accLabel} hiện có (${availBank.toLocaleString('vi-VN')} đ) không đủ để chi ${orderAmt.toLocaleString('vi-VN')} đ.`,
@@ -1097,6 +1185,8 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
           });
         }
         resolvedAssetId = bankRow.id;
+        if (bankRow.bank_name) resolvedBankName = bankRow.bank_name;
+        if (bankRow.account_number) resolvedBankAccount = bankRow.account_number;
       }
     }
 
@@ -1106,12 +1196,23 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
         `UPDATE payment_orders
          SET status = 'completed',
              status_label = 'Đã chi tiền',
+             payment_method = ?,
+             bank_name = ?,
+             bank_account = ?,
              executed_by = ?,
              executed_date = ?,
              voucher_id = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [executedBy || 'Kế toán thanh toán', effectiveDateStr, voucherCode, order.id],
+        [
+          isCashMethod ? 'cash' : 'bank_transfer',
+          isCashMethod ? '' : resolvedBankName,
+          isCashMethod ? '' : (bankAccount || resolvedBankAccount),
+          executedBy || 'Kế toán thanh toán',
+          effectiveDateStr,
+          voucherCode,
+          order.id,
+        ],
         (err) => (err ? reject(err) : resolve())
       );
     });
@@ -1127,16 +1228,24 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
       refTypeStr === 'insurance' ||
       refCodeStr.startsWith('BHXH-') ||
       ordCodeStr.startsWith('LC-BHXH-');
+    const isBankLoanOrder =
+      refTypeStr === 'bank_loan_repayment' ||
+      refCodeStr.startsWith('TRANO-') ||
+      ordCodeStr.startsWith('LC-VAY-');
     const isDirectExpenseOrder =
       refTypeStr === 'expense' ||
+      refTypeStr === 'recurring_expense' ||
       refCodeStr.startsWith('CP-') ||
+      refCodeStr.startsWith('CPDK-') ||
       ordCodeStr.startsWith('LC-CP-');
     const isSupplierOrder =
       !isPayrollOrder &&
       !isInsuranceOrder &&
+      !isBankLoanOrder &&
       !isDirectExpenseOrder &&
       (refTypeStr === 'advance_supplier' ||
         refTypeStr === 'purchase_order_deposit' ||
+        refTypeStr === 'purchase_order_payment' ||
         refTypeStr === 'payable_payment' ||
         refTypeStr === 'procurement' ||
         refCodeStr.startsWith('YCU-') ||
@@ -1146,41 +1255,55 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
 
     const resolvedPartnerType = isSupplierOrder
       ? 'supplier'
-      : isInsuranceOrder
+      : (isInsuranceOrder || isBankLoanOrder)
         ? 'other'
         : 'employee';
     const resolvedDebitAcc = isPayrollOrder
       ? '334'
       : isInsuranceOrder
         ? '338'
-        : isDirectExpenseOrder
-          ? '642'
-          : isSupplierOrder
-            ? '331'
-            : '141';
+        : isBankLoanOrder
+          ? '341'
+          : isDirectExpenseOrder
+            ? '642'
+            : isSupplierOrder
+              ? '331'
+              : '141';
     const resolvedDebitName = isPayrollOrder
       ? 'Phải trả người lao động'
       : isInsuranceOrder
         ? 'Phải trả, phải nộp khác (BHXH, BHYT, BHTN)'
-        : isDirectExpenseOrder
-          ? 'Chi phí quản lý doanh nghiệp'
-          : isSupplierOrder
-            ? 'Phải trả cho người bán (Nhà cung cấp)'
-            : 'Tạm ứng người lao động';
+        : isBankLoanOrder
+          ? 'Vay và nợ thuê tài chính (Trả nợ vay ngân hàng)'
+          : isDirectExpenseOrder
+            ? 'Chi phí quản lý doanh nghiệp / Chi phí định kỳ'
+            : isSupplierOrder
+              ? 'Phải trả cho người bán (Nhà cung cấp)'
+              : 'Tạm ứng người lao động';
     const resolvedExpCat = isSupplierOrder ? 'production' : 'administrative';
     const resolvedExpCatLabel = isSupplierOrder
       ? 'Chi phí mua hàng & sản xuất'
       : 'Chi phí quản lý doanh nghiệp';
 
     // 1. Tự động lập Phiếu chi trong sổ kế toán financial_vouchers
+    const voucherMetaJson = JSON.stringify({
+      cashAssetId: resolvedAssetId || '',
+      bankAccountId: resolvedAssetId || '',
+      bankName: isCashMethod ? '' : resolvedBankName,
+      accountNumber: isCashMethod ? '' : (bankAccount || resolvedBankAccount),
+    });
+    const voucherNotes = isCashMethod
+      ? ''
+      : [resolvedBankName, bankAccount || resolvedBankAccount].filter(Boolean).join(' - ');
     await new Promise((resolve, reject) => {
       db.run(
         `INSERT OR REPLACE INTO financial_vouchers (
           id, voucher_code, voucher_type, date, partner_type, partner_name,
           partner_code, payer_receiver_name, amount, amount_in_words,
           reason, payment_method, debit_account, credit_account, reference_code,
+          notes, metadata_json,
           creator, accountant, director, has_stamp, status, created_at, updated_at
-        ) VALUES (?, ?, 'PC', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        ) VALUES (?, ?, 'PC', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
         [
           voucherId,
           voucherCode,
@@ -1192,10 +1315,12 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
           order.amount,
           order.amount_in_words,
           order.purpose || order.title,
-          paymentMethod || (order.payment_method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'),
+          isCashMethod ? 'Tiền mặt' : 'Chuyển khoản',
           resolvedDebitAcc,
-          order.payment_method === 'cash' ? '1111' : '1121',
+          isCashMethod ? '1111' : '1121',
           order.ref_code,
+          voucherNotes,
+          voucherMetaJson,
           executedBy || 'Kế toán viên',
           executedBy || 'Kế toán thanh toán',
           order.approved_by || 'Ban Giám đốc'
@@ -1206,8 +1331,8 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
 
     // 2. Tự động ghi nhận vào phân hệ Quản lý chi phí (financial_expenses)
     const expenseId = `EXP-${order.order_code}`;
-    const creditAcc = order.payment_method === 'cash' ? '1111' : '1121';
-    const creditName = order.payment_method === 'cash' ? 'Tiền mặt quỹ (TK 1111)' : 'Tiền gửi ngân hàng (TK 1121)';
+    const creditAcc = isCashMethod ? '1111' : '1121';
+    const creditName = isCashMethod ? 'Tiền mặt quỹ (TK 1111)' : 'Tiền gửi ngân hàng (TK 1121)';
     await new Promise((resolve, reject) => {
       db.run(
         `INSERT OR REPLACE INTO financial_expenses (
@@ -1274,28 +1399,98 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
           () => resolve()
         );
       });
-      await new Promise((resolve) => {
+      const syncedAdvanceMeta = await new Promise((resolve) => {
         db.get(
-          `SELECT id, details FROM PersonalRequest WHERE id = ? OR details LIKE ? LIMIT 1`,
+          `SELECT id, employeeId, details FROM PersonalRequest WHERE id = ? OR details LIKE ? LIMIT 1`,
           [order.ref_code, `%${order.ref_code}%`],
           (prErr, prRow) => {
             if (!prErr && prRow) {
               let d = {};
               try { d = typeof prRow.details === 'string' ? JSON.parse(prRow.details) : prRow.details || {}; } catch {}
               d.isDisbursed = true;
-              d.disbursedAt = nowStr;
+              d.disbursedAt = effectiveDateStr;
               d.disbursedAmount = Number(order.amount || 0);
               db.run(
-                `UPDATE PersonalRequest SET details = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?`,
+                `UPDATE PersonalRequest SET status = 'APPROVED', details = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?`,
                 [JSON.stringify(d), prRow.id],
-                () => resolve()
+                () => resolve({ employeeId: prRow.employeeId, details: d })
               );
             } else {
-              resolve();
+              resolve(null);
             }
           }
         );
       });
+
+      // Đồng bộ ngay khoản trừ tạm ứng vào bảng Payroll (nếu bảng lương tháng đó đã được lưu và chưa chi trả)
+      try {
+        let targetEmpId = syncedAdvanceMeta?.employeeId || '';
+        if (!targetEmpId && (order.beneficiary_code || order.beneficiary_name)) {
+          const empRow = await new Promise((resolve) => {
+            db.get(
+              `SELECT id FROM Employee WHERE code = ? OR LOWER(TRIM(fullName)) = LOWER(TRIM(?)) LIMIT 1`,
+              [order.beneficiary_code || '', order.beneficiary_name || ''],
+              (eErr, row) => resolve(eErr ? null : row || null)
+            );
+          });
+          if (empRow?.id) targetEmpId = empRow.id;
+        }
+        const rawYm = String(syncedAdvanceMeta?.details?.deductSalaryMonth || '').trim();
+        const ymMatch = rawYm.match(/^(\d{4})-(\d{1,2})$/);
+        let targetYear = 0;
+        let targetMonth = 0;
+        if (ymMatch) {
+          targetYear = Number(ymMatch[1]);
+          targetMonth = Number(ymMatch[2]);
+        } else {
+          const dMatch = String(effectiveDateStr || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+          if (dMatch) {
+            targetMonth = Number(dMatch[2]);
+            targetYear = Number(dMatch[3]);
+          }
+        }
+        const deductFlag =
+          syncedAdvanceMeta?.details?.deductFromSalary !== undefined
+            ? Boolean(syncedAdvanceMeta.details.deductFromSalary)
+            : true;
+
+        if (targetEmpId && targetYear > 0 && targetMonth > 0 && deductFlag) {
+          const existingPr = await new Promise((resolve) => {
+            db.get(
+              `SELECT id, luongCoBan, phuCap, thuong, luongLamThem, khauTruBH, thueTNCN, khauTruKhac, trangThai
+               FROM Payroll
+               WHERE employeeId = ? AND nam = ? AND thang = ?
+               LIMIT 1`,
+              [targetEmpId, targetYear, targetMonth],
+              (pErr, row) => resolve(pErr ? null : row || null)
+            );
+          });
+          if (existingPr && String(existingPr.trangThai || '') !== 'Đã chi trả') {
+            const nextKhauTruKhac = Math.round(Number(existingPr.khauTruKhac || 0) + Number(order.amount || 0));
+            const nextNet = Math.max(
+              0,
+              Math.round(
+                Number(existingPr.luongCoBan || 0) +
+                Number(existingPr.phuCap || 0) +
+                Number(existingPr.thuong || 0) +
+                Number(existingPr.luongLamThem || 0) -
+                Number(existingPr.khauTruBH || 0) -
+                Number(existingPr.thueTNCN || 0) -
+                nextKhauTruKhac
+              )
+            );
+            await new Promise((resolve) => {
+              db.run(
+                `UPDATE Payroll SET khauTruKhac = ?, luongThucNhan = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?`,
+                [nextKhauTruKhac, nextNet, existingPr.id],
+                () => resolve()
+              );
+            });
+          }
+        }
+      } catch (prSyncErr) {
+        console.warn('[Execute payment-order] Sync Payroll error:', prSyncErr?.message);
+      }
     }
 
     // 4b. Nếu là lệnh chi lương (payroll), cập nhật trạng thái bảng lương thành 'Đã chi trả' và ghi nhận ngayTra
@@ -1353,14 +1548,36 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
       };
 
       const nowEpoch = Date.now();
+      // Tra cứu supplierId thực tế để gắn chuẩn khóa ngoại vào Debt và cập nhật PurchaseOrder.daThanhToan
+      const linkedPoRow = await new Promise((resolve) => {
+        db.get(
+          `SELECT id, supplierId FROM "PurchaseOrder" WHERE id = ? OR code = ? LIMIT 1`,
+          [order.ref_id || '', order.ref_code || ''],
+          (_e, r) => resolve(r || null)
+        );
+      });
+      let resolvedSupplierId = linkedPoRow?.supplierId || null;
+      if (!resolvedSupplierId && order.beneficiary_name) {
+        const cleanBenName = String(order.beneficiary_name).split('–')[0].split(' - ')[0].trim();
+        const suppRow = await new Promise((resolve) => {
+          db.get(
+            `SELECT id FROM "Supplier" WHERE name = ? OR LOWER(name) = LOWER(?) LIMIT 1`,
+            [cleanBenName, cleanBenName],
+            (_e, r) => resolve(r || null)
+          );
+        });
+        if (suppRow?.id) resolvedSupplierId = suppRow.id;
+      }
+
       await new Promise((resolve) => {
         db.run(
           `INSERT OR REPLACE INTO "Debt" (
-            "id", "type", "partnerName", "amount", "paidAmount",
+            "id", "type", "supplierId", "partnerName", "amount", "paidAmount",
             "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
-          ) VALUES (?, 'PAYABLE', ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
+          ) VALUES (?, 'PAYABLE', ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
           [
             `debt-pay-${voucherCode}`,
+            resolvedSupplierId,
             order.beneficiary_name || 'Nhà cung cấp',
             payAmt,
             effectiveEpoch,
@@ -1372,6 +1589,17 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
           () => resolve()
         );
       });
+
+      // Đồng bộ ngược số tiền đã thanh toán vào PurchaseOrder.daThanhToan
+      if (linkedPoRow?.id && payAmt > 0) {
+        await new Promise((resolve) => {
+          db.run(
+            `UPDATE "PurchaseOrder" SET "daThanhToan" = COALESCE("daThanhToan", 0) + ?, "updatedAt" = ? WHERE "id" = ?`,
+            [payAmt, nowEpoch, linkedPoRow.id],
+            () => resolve()
+          );
+        });
+      }
 
       await new Promise((resolve) => {
         db.get(
@@ -1847,7 +2075,7 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
   };
 
   db.all(
-    "SELECT * FROM payment_orders WHERE status != 'completed' AND status != 'cancelled' AND status != 'rejected' AND (approved_by IS NOT NULL AND approved_by != '') AND status != 'submitted_director' AND status != 'pending_director' AND (ref_type IS NULL OR ref_type NOT IN ('procurement', 'purchase_order_deposit')) ORDER BY created_at DESC, rowid DESC",
+    "SELECT * FROM payment_orders WHERE status != 'completed' AND status != 'cancelled' AND status != 'rejected' AND (approved_by IS NOT NULL AND approved_by != '') AND status != 'submitted_director' AND status != 'pending_director' AND (ref_type IS NULL OR ref_type NOT IN ('procurement', 'purchase_order_deposit', 'purchase_order_payment')) ORDER BY created_at DESC, rowid DESC",
     [],
     (poErr, poRows) => {
       const notices = [];
@@ -1938,6 +2166,224 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
       );
     }
   );
+});
+
+// ==========================================
+// LỊCH CHI ĐỊNH KỲ & TỰ ĐỘNG SINH LỆNH CHI (VAY NGÂN HÀNG + CHI PHÍ CỐ ĐỊNH HÀNG THÁNG)
+// Chỉ tạo ở trạng thái pending (Chờ kế toán xác nhận & giải ngân), có khóa idempotent theo kỳ tháng
+// ==========================================
+db.run(`
+  CREATE TABLE IF NOT EXISTS recurring_expense_schedules (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE,
+    title TEXT NOT NULL,
+    beneficiary_name TEXT,
+    department TEXT DEFAULT 'Phòng Tài chính - Kế toán',
+    amount REAL NOT NULL DEFAULT 0,
+    is_variable INTEGER NOT NULL DEFAULT 0,
+    due_day INTEGER NOT NULL DEFAULT 25,
+    cycle TEXT NOT NULL DEFAULT 'monthly',
+    debit_account TEXT DEFAULT '642',
+    payment_method TEXT DEFAULT 'bank_transfer',
+    bank_name TEXT DEFAULT '',
+    bank_account TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active',
+    notes TEXT DEFAULT '',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+
+async function generateDueRecurringPaymentOrders(lookaheadDays = 5) {
+  const dbAllP = (sql, params = []) =>
+    new Promise((resolve) => db.all(sql, params, (err, rows) => resolve(err ? [] : rows || [])));
+  const dbGetP = (sql, params = []) =>
+    new Promise((resolve) => db.get(sql, params, (err, row) => resolve(err ? null : row)));
+  const dbRunP = (sql, params = []) =>
+    new Promise((resolve) => db.run(sql, params, () => resolve()));
+
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const todayDay = now.getDate();
+  const ymKey = `${y}${String(m).padStart(2, '0')}`;
+  const ymLabel = `${String(m).padStart(2, '0')}/${y}`;
+  const lastDayOfMonth = new Date(y, m, 0).getDate();
+
+  let createdLoanOrders = 0;
+  let createdRecurringOrders = 0;
+
+  // 1. Tự động sinh lệnh chi nháp/pending cho kỳ trả lãi/gốc vay ngân hàng (từ bank_loan_drawdowns còn dư nợ)
+  const drawdowns = await dbAllP(`
+    SELECT d.*, l.bank_name, l.contract_code, l.interest_rate AS loan_rate
+    FROM bank_loan_drawdowns d
+    LEFT JOIN bank_loans l ON l.id = d.loan_id
+    WHERE COALESCE(d.remaining_principal, d.amount, 0) > 0
+      AND COALESCE(d.status, 'active') NOT IN ('paid', 'closed', 'completed', 'cancelled')
+  `);
+
+  for (const dd of drawdowns) {
+    const remaining = Math.round(Number(dd.remaining_principal ?? dd.amount) || 0);
+    if (remaining <= 0) continue;
+    const ratePct = Number(dd.interest_rate || dd.loan_rate || 0);
+    const estInterest = ratePct > 0 ? Math.round((remaining * (ratePct / 100)) / 12) : 0;
+    if (estInterest <= 0) continue;
+
+    // Xác định ngày trả lãi hàng tháng (mặc định ngày 25 nếu chưa có)
+    let dueDay = 25;
+    if (dd.drawdown_date && /^\d{2}\/\d{2}\/\d{4}$/.test(String(dd.drawdown_date))) {
+      dueDay = Math.min(lastDayOfMonth, Math.max(1, parseInt(String(dd.drawdown_date).slice(0, 2), 10) || 25));
+    }
+    if (todayDay + lookaheadDays < dueDay) continue;
+
+    const orderId = `LOAN-DUE-${dd.id}-${ymKey}`;
+    const existing = await dbGetP(`SELECT id FROM payment_orders WHERE id = ?`, [orderId]);
+    if (existing) continue;
+
+    const dueDateStr = `${String(dueDay).padStart(2, '0')}/${ymLabel}`;
+    const ddCode = dd.drawdown_code || dd.contract_code || dd.id;
+    const bankName = dd.bank_name || 'Ngân hàng';
+    const orderCode = `LC-VAY-${ymKey}-${String(ddCode).replace(/[^A-Za-z0-9]/g, '').slice(-4) || '001'}`;
+
+    await dbRunP(
+      `INSERT OR IGNORE INTO payment_orders (
+        id, order_code, ref_type, ref_id, ref_code, title,
+        beneficiary_name, beneficiary_code, department,
+        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+        purpose, due_date, approved_by, approved_date, approval_note,
+        status, status_label, created_at, updated_at
+      ) VALUES (?, ?, 'bank_loan_repayment', ?, ?, ?, ?, 'BANK', 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', ?, '', '', ?, ?, 'Tự động (Lịch vay NH)', ?, 'Kiểm tra thông báo lãi ngân hàng trước khi giải ngân', 'pending', 'Chờ xác nhận & chi', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [
+        orderId,
+        orderCode,
+        dd.id,
+        `TRANO-${ddCode}-${ymKey}`,
+        `Trả lãi vay ngân hàng kỳ ${ymLabel} - ${bankName} (${ddCode})`,
+        bankName,
+        estInterest,
+        bankName,
+        `Dự kiến lãi vay kỳ ${ymLabel} khế ước ${ddCode} (Dư nợ ${remaining.toLocaleString('vi-VN')} đ, LS ${ratePct}%/năm)`,
+        dueDateStr,
+        dueDateStr,
+      ]
+    );
+    createdLoanOrders++;
+  }
+
+  // 2. Tự động sinh lệnh chi nháp/pending cho các khoản Chi phí cố định định kỳ
+  const schedules = await dbAllP(`SELECT * FROM recurring_expense_schedules WHERE status = 'active'`);
+  for (const sc of schedules) {
+    const dueDay = Math.min(lastDayOfMonth, Math.max(1, Number(sc.due_day) || 25));
+    if (todayDay + lookaheadDays < dueDay) continue;
+
+    const orderId = `REC-DUE-${sc.id}-${ymKey}`;
+    const existing = await dbGetP(`SELECT id FROM payment_orders WHERE id = ?`, [orderId]);
+    if (existing) continue;
+
+    const amt = sc.is_variable ? 0 : Math.round(Number(sc.amount) || 0);
+    const dueDateStr = `${String(dueDay).padStart(2, '0')}/${ymLabel}`;
+    const payMethod = amt >= 5_000_000 ? 'bank_transfer' : (sc.payment_method || 'bank_transfer');
+    const orderCode = `LC-CP-${ymKey}-${String(sc.code || sc.id).replace(/[^A-Za-z0-9]/g, '').slice(-4)}`;
+
+    await dbRunP(
+      `INSERT OR IGNORE INTO payment_orders (
+        id, order_code, ref_type, ref_id, ref_code, title,
+        beneficiary_name, beneficiary_code, department,
+        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+        purpose, due_date, approved_by, approved_date, approval_note,
+        status, status_label, created_at, updated_at
+      ) VALUES (?, ?, 'recurring_expense', ?, ?, ?, ?, 'CPDK', ?, ?, '', ?, ?, ?, '', ?, ?, 'Tự động (Lịch định kỳ)', ?, ?, 'pending', 'Chờ xác nhận & chi', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [
+        orderId,
+        orderCode,
+        sc.id,
+        `CPDK-${sc.code || sc.id}-${ymKey}`,
+        `${sc.title} — Kỳ ${ymLabel}`,
+        sc.beneficiary_name || sc.title,
+        sc.department || 'Phòng Tài chính - Kế toán',
+        amt,
+        payMethod,
+        sc.bank_name || '',
+        sc.bank_account || '',
+        sc.is_variable
+          ? `${sc.title} kỳ ${ymLabel} (Chi phí biến đổi — nhập số tiền theo hóa đơn VAT thực tế)`
+          : `${sc.title} định kỳ tháng ${ymLabel}`,
+        dueDateStr,
+        dueDateStr,
+        sc.notes || 'Lệnh chi định kỳ sinh tự động, chờ Kế toán xác nhận',
+      ]
+    );
+    createdRecurringOrders++;
+  }
+
+  return { createdLoanOrders, createdRecurringOrders, period: ymLabel };
+}
+
+// Chạy quét sinh lệnh chi định kỳ sau khi server khởi động 15 giây và lặp lại mỗi 12 giờ
+setTimeout(() => {
+  generateDueRecurringPaymentOrders(5).catch(() => {});
+}, 15000);
+setInterval(() => {
+  generateDueRecurringPaymentOrders(5).catch(() => {});
+}, 12 * 60 * 60 * 1000);
+
+router.get('/api/finance/recurring-schedules', (req, res) => {
+  db.all('SELECT * FROM recurring_expense_schedules ORDER BY due_day ASC, created_at DESC', (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+router.post('/api/finance/recurring-schedules', (req, res) => {
+  const b = req.body || {};
+  const id = b.id || `RECSCH-${Date.now()}`;
+  const code = b.code || `CPDK-${Date.now().toString().slice(-4)}`;
+  const amt = Math.max(0, Number(b.amount) || 0);
+  const payMethod = amt >= 5_000_000 ? 'bank_transfer' : (b.paymentMethod || b.payment_method || 'bank_transfer');
+  db.run(
+    `INSERT OR REPLACE INTO recurring_expense_schedules (
+      id, code, title, beneficiary_name, department, amount, is_variable,
+      due_day, cycle, debit_account, payment_method, bank_name, bank_account, status, notes, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+    [
+      id,
+      code,
+      String(b.title || 'Chi phí định kỳ').trim(),
+      String(b.beneficiaryName || b.beneficiary_name || '').trim(),
+      String(b.department || 'Phòng Tài chính - Kế toán').trim(),
+      amt,
+      b.isVariable || b.is_variable ? 1 : 0,
+      Math.min(28, Math.max(1, Number(b.dueDay || b.due_day) || 25)),
+      String(b.cycle || 'monthly'),
+      String(b.debitAccount || b.debit_account || '642'),
+      payMethod,
+      String(b.bankName || b.bank_name || ''),
+      String(b.bankAccount || b.bank_account || ''),
+      String(b.status || 'active'),
+      String(b.notes || ''),
+    ],
+    (err) => {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ success: true, id, code });
+    }
+  );
+});
+
+router.delete('/api/finance/recurring-schedules/:id', (req, res) => {
+  db.run('DELETE FROM recurring_expense_schedules WHERE id = ?', [req.params.id], (err) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ success: true });
+  });
+});
+
+router.post('/api/finance/recurring-schedules/generate-due', async (req, res) => {
+  try {
+    const lookahead = Math.min(31, Math.max(0, Number(req.body?.lookaheadDays ?? 5)));
+    const result = await generateDueRecurringPaymentOrders(lookahead);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // Route đồng bộ thủ công từ toàn bộ các phân hệ (Bán hàng, Mua hàng, Kho vận, Lương & BHXH, Tạm ứng, TSCĐ)
