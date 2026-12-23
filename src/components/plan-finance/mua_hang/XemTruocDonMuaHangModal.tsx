@@ -1,6 +1,7 @@
 import React from "react";
 import { Floppy, FileEarmarkPdf, Printer, SendCheck } from "react-bootstrap-icons";
 import { PrintPreviewModal, printStyles, printDocumentById } from "@/components/ui/PrintPreviewModal";
+import { soThanhChu } from "@/utils/formatters";
 import { exportElementToPDF } from "@/lib/utils/pdf";
 import { Button } from "../../common/Button";
 import { Badge } from "../../common/Badge";
@@ -75,32 +76,6 @@ function fmtDate(iso: string) {
   if (!iso) return "—";
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
-}
-
-function soThanhChu(n: number): string {
-  if (n === 0) return "Không đồng";
-  const CS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
-  function doc3(num: number, leading: boolean): string {
-    if (num === 0) return "";
-    const h = Math.floor(num / 100);
-    const t = Math.floor((num % 100) / 10);
-    const u = num % 10;
-    let s = "";
-    if (h > 0) { s = CS[h] + " trăm"; }
-    else if (!leading) { if (t === 0) return "lẻ " + CS[u]; s = "không trăm"; }
-    if (t === 0) { if (u > 0) s += (s ? " lẻ " : "") + CS[u]; }
-    else if (t === 1) { s += (s ? " " : "") + "mười"; if (u === 5) s += " lăm"; else if (u > 0) s += " " + CS[u]; }
-    else { s += (s ? " " : "") + CS[t] + " mươi"; if (u === 1) s += " mốt"; else if (u === 5) s += " lăm"; else if (u > 0) s += " " + CS[u]; }
-    return s;
-  }
-  const scales = [{ v: 1_000_000_000, label: "tỷ" }, { v: 1_000_000, label: "triệu" }, { v: 1_000, label: "nghìn" }, { v: 1, label: "" }];
-  let result = ""; let rem = Math.round(n); let first = true;
-  for (const { v, label } of scales) {
-    const q = Math.floor(rem / v); rem %= v; if (q === 0) continue;
-    const part = doc3(q, first) + (label ? " " + label : "");
-    result += (result ? " " : "") + part; first = false;
-  }
-  return result.charAt(0).toUpperCase() + result.slice(1) + " đồng";
 }
 
 function soThanhChuZh(n: number): string {

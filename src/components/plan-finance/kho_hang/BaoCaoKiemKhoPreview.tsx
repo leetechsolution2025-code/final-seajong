@@ -1,6 +1,7 @@
 "use client";
 import React from "react";
 import { PrintPreviewModal, printStyles, printDocumentById } from "@/components/ui/PrintPreviewModal";
+import { soThanhChu } from "@/utils/formatters";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface BaoCaoKiemKhoLine {
@@ -37,29 +38,6 @@ export interface BaoCaoKiemKhoPreviewProps {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmtN(n: number)  { return n.toLocaleString("vi-VN"); }
 function fmtVnd(n: number){ return n.toLocaleString("vi-VN"); }
-
-function soThanhChu(n: number): string {
-  if (n === 0) return "Không đồng";
-  const CS = ["không","một","hai","ba","bốn","năm","sáu","bảy","tám","chín"];
-  function doc3(num: number, leading: boolean): string {
-    if (num === 0) return "";
-    const h = Math.floor(num / 100), t = Math.floor((num % 100) / 10), u = num % 10;
-    let s = "";
-    if (h > 0) s = CS[h] + " trăm";
-    else if (!leading) { if (t === 0) return "lẻ " + CS[u]; s = "không trăm"; }
-    if (t === 0) { if (u > 0) s += (s ? " lẻ " : "") + CS[u]; }
-    else if (t === 1) { s += (s ? " " : "") + "mười"; if (u === 5) s += " lăm"; else if (u > 0) s += " " + CS[u]; }
-    else { s += (s ? " " : "") + CS[t] + " mươi"; if (u === 1) s += " mốt"; else if (u === 5) s += " lăm"; else if (u > 0) s += " " + CS[u]; }
-    return s;
-  }
-  const scales = [{ v: 1_000_000_000, label: "tỷ" }, { v: 1_000_000, label: "triệu" }, { v: 1_000, label: "nghìn" }, { v: 1, label: "" }];
-  let result = "", rem = Math.round(n), first = true;
-  for (const { v, label } of scales) {
-    const q = Math.floor(rem / v); rem %= v; if (q === 0) continue;
-    result += (result ? " " : "") + doc3(q, first) + (label ? " " + label : ""); first = false;
-  }
-  return result.charAt(0).toUpperCase() + result.slice(1) + " đồng";
-}
 
 const B1  = "1px solid #000";
 const B05 = "1px solid #999";
