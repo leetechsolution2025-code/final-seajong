@@ -2619,7 +2619,12 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     let totalRawMaterialsValue = 0;
     let totalFinishedGoodsValue = 0;
 
-    await dbRun(db, 'DELETE FROM goods');
+    // goods đã được hợp nhất thành SQL VIEW đọc trực tiếp từ InventoryItem (Migration 002)
+    const goodsObj = await dbGet(db, `SELECT type FROM sqlite_master WHERE name = 'goods' LIMIT 1`).catch(() => null);
+    const isGoodsPhysicalTable = goodsObj?.type === 'table';
+    if (isGoodsPhysicalTable) {
+      await dbRun(db, 'DELETE FROM goods');
+    }
     await dbRun(db, 'DELETE FROM warehouse_movements');
     if (prismaInventoryItems.length > 0) {
       const catById = new Map();
@@ -2671,6 +2676,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         const status = qty <= 0 ? 'out_of_stock' : qty <= minQty ? 'low_stock' : 'in_stock';
         const statusLabel = qty <= 0 ? 'Hết hàng' : qty <= minQty ? 'Sắp hết hàng' : 'Còn hàng';
 
+        if (isGoodsPhysicalTable) {
         await dbRun(
           db,
           `INSERT OR REPLACE INTO goods (
@@ -2705,6 +2711,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             item.ghiChu || item.thongSoKyThuat || '',
           ]
         );
+        }
       }
 
       // Đồng bộ biến động xuất nhập tồn kho kỳ 2026-10
@@ -2747,8 +2754,10 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     }
 
     // ============================================================================
-    // K. ĐỒNG BỘ BÁO GIÁ (quotations) TỪ Quotation
+    // K. ĐỒNG BỘ BÁO GIÁ (quotations) TỪ Quotation (tự bỏ qua nếu quotations đã là SQL VIEW)
     // ============================================================================
+    const quotObj = await dbGet(db, `SELECT type FROM sqlite_master WHERE name = 'quotations' LIMIT 1`).catch(() => null);
+    if (quotObj?.type === 'table') {
     await dbRun(db, 'DELETE FROM quotations');
     if (prismaQuotations.length > 0) {
       for (const q of prismaQuotations) {
@@ -2784,6 +2793,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           ]
         );
       }
+    }
     }
 
     // ============================================================================

@@ -201,6 +201,113 @@ export const MIGRATIONS = [
       }
     },
   },
+  {
+    version: '002_unify_goods_and_quotations_as_views',
+    name: 'Bước DB-3: Hợp nhất bảng trùng goods (1.259 dòng) & quotations thành SQL VIEW đọc trực tiếp từ InventoryItem & Quotation',
+    async up(db, { dbGet, dbRun, hasTable }) {
+      // 1. Chuyển bảng vật lý goods -> SQL VIEW goods đọc real-time từ InventoryItem + InventoryCategory + InventoryStock
+      if (await hasTable(db, 'InventoryItem')) {
+        const goodsMeta = await dbGet(db, `SELECT type FROM sqlite_master WHERE name = 'goods' LIMIT 1`);
+        if (goodsMeta?.type === 'table') {
+          await dbRun(db, `DROP TABLE "goods"`);
+        } else if (goodsMeta?.type === 'view') {
+          await dbRun(db, `DROP VIEW "goods"`);
+        }
+        await dbRun(
+          db,
+          `CREATE VIEW "goods" AS
+           SELECT
+             ii.id AS id,
+             COALESCE(ii.code, ii.id) AS code,
+             COALESCE(ii.tenHang, 'Sản phẩm Seajong') AS name,
+             COALESCE(ic.name, ii.loai, 'Thiết bị phòng tắm Seajong') AS category,
+             CASE
+               WHEN lower(COALESCE(ii.loai, '')) IN ('vat-tu') OR lower(COALESCE(ii.loai, '')) LIKE '%vật tư%' OR lower(COALESCE(ii.loai, '')) LIKE '%linh kiện%'
+                 THEN 'Kho Vật tư & Linh kiện'
+               ELSE 'Kho Thành phẩm Seajong'
+             END AS warehouse,
+             COALESCE(ii.imageUrl, '') AS image_url,
+             COALESCE(st.totalQty, ii.soLuong, 0) AS system_stock,
+             COALESCE(st.reservedQty, 0) AS reserved_stock,
+             COALESCE(ii.soLuongMin, 5) AS min_stock,
+             MAX(0, COALESCE(st.totalQty, ii.soLuong, 0) - COALESCE(st.reservedQty, 0)) AS actual_stock,
+             COALESCE(ii.donVi, 'Bộ') AS unit,
+             ROUND(CASE WHEN COALESCE(ii.giaNhap, 0) > 0 THEN ii.giaNhap ELSE COALESCE(ii.giaVon, 0) END) AS purchase_price,
+             ROUND(CASE WHEN COALESCE(ii.giaVon, 0) > 0 THEN ii.giaVon ELSE COALESCE(ii.giaNhap, 0) END) AS cost_price,
+             ROUND(COALESCE(ii.giaBan, 0)) AS selling_price,
+             COALESCE(ii.nhaCungCap, 'Nhà máy Seajong') AS supplier,
+             COALESCE(ii.brand, 'Seajong') AS brand,
+             COALESCE(ii.chieuDai, 0) AS length,
+             COALESCE(ii.chieuRong, 0) AS width,
+             COALESCE(ii.chieuDay, 0) AS thickness,
+             CASE
+               WHEN MAX(0, COALESCE(st.totalQty, ii.soLuong, 0) - COALESCE(st.reservedQty, 0)) <= 0 THEN 'out_of_stock'
+               WHEN MAX(0, COALESCE(st.totalQty, ii.soLuong, 0) - COALESCE(st.reservedQty, 0)) <= COALESCE(ii.soLuongMin, 5) THEN 'low_stock'
+               ELSE 'in_stock'
+             END AS status,
+             CASE
+               WHEN MAX(0, COALESCE(st.totalQty, ii.soLuong, 0) - COALESCE(st.reservedQty, 0)) <= 0 THEN 'Hết hàng'
+               WHEN MAX(0, COALESCE(st.totalQty, ii.soLuong, 0) - COALESCE(st.reservedQty, 0)) <= COALESCE(ii.soLuongMin, 5) THEN 'Sắp hết hàng'
+               ELSE 'Còn hàng'
+             END AS status_label,
+             COALESCE(ii.ghiChu, ii.thongSoKyThuat, '') AS notes,
+             ii.createdAt AS created_at,
+             ii.updatedAt AS updated_at
+           FROM "InventoryItem" ii
+           LEFT JOIN "InventoryCategory" ic ON ic.id = ii.categoryId
+           LEFT JOIN (
+             SELECT inventoryItemId, SUM(COALESCE(soLuong, 0)) AS totalQty, SUM(COALESCE(soLuongGiu, 0)) AS reservedQty
+             FROM "InventoryStock"
+             GROUP BY inventoryItemId
+           ) st ON st.inventoryItemId = ii.id`
+        );
+      }
+
+      // 2. Chuyển bảng vật lý quotations -> SQL VIEW quotations đọc real-time từ Quotation + Customer
+      if (await hasTable(db, 'Quotation')) {
+        const qMeta = await dbGet(db, `SELECT type FROM sqlite_master WHERE name = 'quotations' LIMIT 1`);
+        if (qMeta?.type === 'table') {
+          await dbRun(db, `DROP TABLE "quotations"`);
+        } else if (qMeta?.type === 'view') {
+          await dbRun(db, `DROP VIEW "quotations"`);
+        }
+        await dbRun(
+          db,
+          `CREATE VIEW "quotations" AS
+           SELECT
+             q.id AS id,
+             COALESCE(q.code, 'BG-' || substr(q.id, -6)) AS code,
+             COALESCE(c.name, 'Đối tác Đại lý Seajong') AS customer_name,
+             'Báo giá chính sách đại lý ' || COALESCE(q.code, '') AS project_name,
+             COALESCE(c.daiDien, c.name, 'Đại diện đại lý') AS contact_person,
+             COALESCE(c.dienThoai, '') AS phone,
+             CASE WHEN q.type = 'agency' THEN 'Đại lý phân phối' ELSE 'Khách lẻ / Dự án' END AS category,
+             ROUND(COALESCE(NULLIF(q.thanhTien, 0), q.tongTien, 0)) AS total_value,
+             q.ngayBaoGia AS created_date,
+             COALESCE(q.ngayHetHan, q.ngayBaoGia) AS effective_date,
+             COALESCE(e.fullName, 'Phòng Kinh doanh') AS creator_name,
+             CASE
+               WHEN q.trangThai = 'approved' THEN 'approved'
+               WHEN q.trangThai = 'draft' THEN 'draft'
+               ELSE 'sent'
+             END AS status,
+             CASE
+               WHEN q.trangThai = 'approved' THEN 'Đã phê duyệt'
+               WHEN q.trangThai = 'draft' THEN 'Bản nháp'
+               ELSE 'Đã gửi báo giá'
+             END AS status_label,
+             COALESCE(q.ghiChu, '') AS notes,
+             '[]' AS items_json,
+             COALESCE(c.address, '') AS customer_address,
+             q.createdAt AS created_at,
+             q.updatedAt AS updated_at
+           FROM "Quotation" q
+           LEFT JOIN "Customer" c ON c.id = q.customerId
+           LEFT JOIN "Employee" e ON e.id = q.nguoiPhuTrachId`
+        );
+      }
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {

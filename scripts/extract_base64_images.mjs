@@ -66,10 +66,12 @@ async function run() {
     }
   }
 
-  // 2. Bảng goods (legacy mirror nếu tồn tại)
-  const goodsRows = await dbAll(
-    `SELECT id, image_url FROM "goods" WHERE image_url LIKE 'data:image/%'`
-  ).catch(() => []);
+  // 2. Bảng goods (chỉ chạy nếu vẫn là bảng vật lý, bỏ qua nếu đã chuyển thành SQL VIEW)
+  const goodsMeta = await dbAll(`SELECT type FROM sqlite_master WHERE name = 'goods' LIMIT 1`).catch(() => []);
+  const goodsRows =
+    goodsMeta[0]?.type === 'table'
+      ? await dbAll(`SELECT id, image_url FROM "goods" WHERE image_url LIKE 'data:image/%'`).catch(() => [])
+      : [];
   for (const row of goodsRows) {
     const nextUrl = saveBase64DataUrl(row.image_url, row.id);
     if (nextUrl) {
