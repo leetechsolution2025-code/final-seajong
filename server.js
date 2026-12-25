@@ -13832,6 +13832,12 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
       await createTaxPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMeta2);
     }
 
+    if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'bank_loan_repayment') {
+      let parsedMetaLoan = null;
+      try { parsedMetaLoan = updated.metadata ? JSON.parse(String(updated.metadata)) : null; } catch {}
+      await createBankLoanPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMetaLoan);
+    }
+
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {
       await handleProductionRequestOnApprove(updated, approverName, note);
     }
@@ -13855,6 +13861,11 @@ app.patch('/api/approval-documents/:id/status', async (req, res) => {
     // Khi Giám đốc phê duyệt đề xuất nộp thuế NSNN (entityType === 'tax_payment') -> MỚI tự động sinh Lệnh chi tiền
     if (status === 'approved' && entLower === 'tax_payment') {
       await createTaxPaymentOrderOnApprove(updated, approverName, note, parsedMeta);
+    }
+
+    // Khi Giám đốc phê duyệt đề nghị trả nợ vay ngân hàng (entityType === 'bank_loan_repayment') -> MỚI tự động sinh Lệnh chi tiền (Gốc + Lãi)
+    if (status === 'approved' && entLower === 'bank_loan_repayment') {
+      await createBankLoanPaymentOrderOnApprove(updated, approverName, note, parsedMeta);
     }
 
     if ((status === 'approved' || status === 'rejected') && isSupplierPaymentOrAdvance) {
@@ -14831,6 +14842,66 @@ async function createTaxPaymentOrderOnApprove(approvalReq, approverName, note, p
   }
 }
 
+async function createBankLoanPaymentOrderOnApprove(approvalReq, approverName, note, parsedMeta) {
+  try {
+    const loanId = String(parsedMeta?.loanId || approvalReq?.entityId || '').trim();
+    if (!loanId) return;
+    const refCode = String(approvalReq?.entityCode || `TRANO-${loanId}`).trim();
+
+    const existingPos = await prisma.$queryRawUnsafe(
+      `SELECT id, order_code FROM payment_orders WHERE ref_type = 'bank_loan_repayment' AND (ref_id = ? OR ref_code = ?) AND status NOT IN ('cancelled', 'rejected') LIMIT 1`,
+      approvalReq.id,
+      refCode
+    );
+    if (Array.isArray(existingPos) && existingPos.length > 0) return;
+
+    const principalAmount = Math.max(0, Math.round(Number(parsedMeta?.principalAmount) || 0));
+    const interestAmount = Math.max(0, Math.round(Number(parsedMeta?.interestAmount) || 0));
+    const totalAmount = principalAmount + interestAmount || Math.max(0, Math.round(Number(parsedMeta?.totalAmount || parsedMeta?.amount || 0)));
+    if (totalAmount <= 0) return;
+
+    const now = new Date();
+    const ymKey = String(parsedMeta?.periodKey || `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`).replace(/[^0-9]/g, '');
+    const periodLabel = String(parsedMeta?.periodLabel || `${ymKey.slice(4, 6)}/${ymKey.slice(0, 4)}`);
+    const todayVN = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+    const bankName = String(parsedMeta?.bankName || 'Ngân hàng').trim();
+    const ddCode = String(parsedMeta?.drawdownCode || parsedMeta?.contractCode || 'VAY').trim();
+    const orderCode = `LC-VAY-${ymKey}-${String(ddCode).replace(/[^A-Za-z0-9]/g, '').slice(-4) || String(Date.now()).slice(-3)}`;
+    const poId = `PO-LOAN-${Date.now()}`;
+    const title = `Trả nợ vay ${bankName} kỳ ${periodLabel} (${ddCode}) — Gốc ${principalAmount.toLocaleString('vi-VN')} đ + Lãi ${interestAmount.toLocaleString('vi-VN')} đ`;
+    const purpose = `Trả nợ vay ${bankName} kỳ ${periodLabel} (${ddCode}): Gốc (TK 341) = ${principalAmount.toLocaleString('vi-VN')} đ | Lãi vay (TK 635) = ${interestAmount.toLocaleString('vi-VN')} đ`;
+    const approverDisplay = approverName
+      ? (String(approverName).includes('Giám') ? String(approverName) : `${approverName} (Ban Giám Đốc)`)
+      : 'Lê Công Vụ (Ban Giám Đốc)';
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO payment_orders (
+        id, order_code, ref_type, ref_id, ref_code, title,
+        beneficiary_name, beneficiary_code, department,
+        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
+        purpose, due_date, approved_by, approved_date, approval_note,
+        status, status_label, created_at, updated_at
+      ) VALUES (?, ?, 'bank_loan_repayment', ?, ?, ?, ?, 'BANK', 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', ?, ?, '', ?, ?, ?, ?, ?, 'pending', 'Chờ chi tiền', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      poId,
+      orderCode,
+      approvalReq.id,
+      refCode,
+      title,
+      bankName,
+      totalAmount,
+      bankName,
+      String(parsedMeta?.bankAccount || ''),
+      purpose,
+      String(parsedMeta?.dueDate || todayVN),
+      approverDisplay,
+      todayVN,
+      note || `Ban Giám đốc đã phê duyệt trả nợ vay ${bankName} kỳ ${periodLabel} (Gốc: ${principalAmount.toLocaleString('vi-VN')} đ, Lãi: ${interestAmount.toLocaleString('vi-VN')} đ)`
+    );
+  } catch (err) {
+    console.error('[createBankLoanPaymentOrderOnApprove] Error:', err);
+  }
+}
+
 app.patch('/api/approval-requests/:id', async (req, res) => {
   try {
     const { id } = req.params;
@@ -14881,6 +14952,12 @@ app.patch('/api/approval-requests/:id', async (req, res) => {
       let parsedMeta2 = null;
       try { parsedMeta2 = updated.metadata ? JSON.parse(String(updated.metadata)) : null; } catch {}
       await createTaxPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMeta2);
+    }
+
+    if (status === 'approved' && String(updated.entityType || '').toLowerCase() === 'bank_loan_repayment') {
+      let parsedMetaLoan = null;
+      try { parsedMetaLoan = updated.metadata ? JSON.parse(String(updated.metadata)) : null; } catch {}
+      await createBankLoanPaymentOrderOnApprove(updated, approvedById || updated.approvedById, note, parsedMetaLoan);
     }
 
     if (status === 'approved' && (String(updated.entityType || '').toUpperCase() === 'PRODUCTION_REQUEST' || String(updated.entityCode || '').startsWith('LSX-'))) {

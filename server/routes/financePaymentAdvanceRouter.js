@@ -1335,39 +1335,193 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
     const voucherNotes = isCashMethod
       ? ''
       : [resolvedBankName, bankAccount || resolvedBankAccount].filter(Boolean).join(' - ');
-    await new Promise((resolve, reject) => {
-      db.run(
-        `INSERT OR REPLACE INTO financial_vouchers (
-          id, voucher_code, voucher_type, date, partner_type, partner_name,
-          partner_code, payer_receiver_name, amount, amount_in_words,
-          reason, payment_method, debit_account, credit_account, reference_code,
-          notes, metadata_json,
-          creator, accountant, director, has_stamp, status, created_at, updated_at
-        ) VALUES (?, ?, 'PC', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        [
-          voucherId,
-          voucherCode,
-          effectiveDateStr,
-          resolvedPartnerType,
-          order.beneficiary_name,
-          order.beneficiary_code,
-          order.beneficiary_name,
-          order.amount,
-          order.amount_in_words,
-          order.purpose || order.title,
-          isCashMethod ? 'Tiền mặt' : 'Chuyển khoản',
-          resolvedDebitAcc,
-          isCashMethod ? '1111' : '1121',
-          order.ref_code,
-          voucherNotes,
-          voucherMetaJson,
-          executedBy || 'Kế toán viên',
-          executedBy || 'Kế toán thanh toán',
-          order.approved_by || 'Ban Giám đốc'
-        ],
-        (err) => (err ? reject(err) : resolve())
-      );
-    });
+
+    // Riêng lệnh chi trả nợ vay ngân hàng (LC-VAY-...): tách bạch Gốc (Nợ TK 341) và Lãi (Nợ TK 635) theo TT 99/2025/TT-BTC
+    let loanSplitMeta = null;
+    if (isBankLoanOrder) {
+      loanSplitMeta = await new Promise((resolve) => {
+        db.get(
+          `SELECT id, entityId, entityCode, metadata FROM ApprovalRequest
+           WHERE LOWER(COALESCE(entityType, '')) = 'bank_loan_repayment'
+             AND (id = ? OR entityCode = ?)
+           ORDER BY createdAt DESC LIMIT 1`,
+          [order.ref_id || '', order.ref_code || ''],
+          (_e, aprRow) => {
+            if (!aprRow) return resolve(null);
+            try {
+              const m = aprRow.metadata ? JSON.parse(String(aprRow.metadata)) : {};
+              resolve({
+                loanId: m.loanId || aprRow.entityId || '',
+                drawdownId: m.drawdownId || '',
+                principalAmount: Math.max(0, Math.round(Number(m.principalAmount) || 0)),
+                interestAmount: Math.max(0, Math.round(Number(m.interestAmount) || 0)),
+              });
+            } catch {
+              resolve(null);
+            }
+          }
+        );
+      });
+    }
+
+    if (isBankLoanOrder && loanSplitMeta && (loanSplitMeta.principalAmount > 0 || loanSplitMeta.interestAmount > 0)) {
+      const creditAccLoan = isCashMethod ? '1111' : '1121';
+      if (loanSplitMeta.principalAmount > 0) {
+        await new Promise((resolve, reject) => {
+          db.run(
+            `INSERT OR REPLACE INTO financial_vouchers (
+              id, voucher_code, voucher_type, date, partner_type, partner_name,
+              partner_code, payer_receiver_name, amount, amount_in_words,
+              reason, payment_method, debit_account, credit_account, reference_code,
+              notes, metadata_json,
+              creator, accountant, director, has_stamp, status, created_at, updated_at
+            ) VALUES (?, ?, 'PC', ?, 'other', ?, ?, ?, ?, '', ?, ?, '341', ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [
+              `${voucherId}-GOC`,
+              `${voucherCode}-GOC`,
+              effectiveDateStr,
+              order.beneficiary_name,
+              order.beneficiary_code,
+              order.beneficiary_name,
+              loanSplitMeta.principalAmount,
+              `Trả nợ gốc vay ${order.beneficiary_name} (${order.ref_code || order.order_code})`,
+              isCashMethod ? 'Tiền mặt' : 'Chuyển khoản',
+              creditAccLoan,
+              `${order.ref_code || order.order_code}-GOC`,
+              voucherNotes,
+              voucherMetaJson,
+              executedBy || 'Kế toán viên',
+              executedBy || 'Kế toán thanh toán',
+              order.approved_by || 'Ban Giám đốc',
+            ],
+            (err) => (err ? reject(err) : resolve())
+          );
+        });
+      }
+      if (loanSplitMeta.interestAmount > 0) {
+        await new Promise((resolve, reject) => {
+          db.run(
+            `INSERT OR REPLACE INTO financial_vouchers (
+              id, voucher_code, voucher_type, date, partner_type, partner_name,
+              partner_code, payer_receiver_name, amount, amount_in_words,
+              reason, payment_method, debit_account, credit_account, reference_code,
+              notes, metadata_json,
+              creator, accountant, director, has_stamp, status, created_at, updated_at
+            ) VALUES (?, ?, 'PC', ?, 'other', ?, ?, ?, ?, '', ?, ?, '635', ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [
+              `${voucherId}-LAI`,
+              `${voucherCode}-LAI`,
+              effectiveDateStr,
+              order.beneficiary_name,
+              order.beneficiary_code,
+              order.beneficiary_name,
+              loanSplitMeta.interestAmount,
+              `Trả lãi vay ngân hàng ${order.beneficiary_name} (${order.ref_code || order.order_code})`,
+              isCashMethod ? 'Tiền mặt' : 'Chuyển khoản',
+              creditAccLoan,
+              `${order.ref_code || order.order_code}-LAI`,
+              voucherNotes,
+              voucherMetaJson,
+              executedBy || 'Kế toán viên',
+              executedBy || 'Kế toán thanh toán',
+              order.approved_by || 'Ban Giám đốc',
+            ],
+            (err) => (err ? reject(err) : resolve())
+          );
+        });
+      }
+
+      // Ghi lịch sử trả nợ vay & tự động giảm dư nợ gốc còn lại trên bank_loans, bank_loan_drawdowns & LoanDisbursement
+      if (loanSplitMeta.loanId) {
+        await new Promise((resolve) => {
+          db.run(
+            `INSERT OR REPLACE INTO bank_loan_repayments (
+              id, loan_id, repayment_code, repayment_date, principal_amount, interest_amount, payment_method, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              `REP-${order.order_code}`,
+              loanSplitMeta.loanId,
+              order.order_code,
+              effectiveDateStr,
+              loanSplitMeta.principalAmount,
+              loanSplitMeta.interestAmount,
+              isCashMethod ? 'Tiền mặt' : `Chuyển khoản ${resolvedBankName || ''}`.trim(),
+              executedBy || 'Kế toán thanh toán',
+            ],
+            () => resolve()
+          );
+        });
+        if (loanSplitMeta.principalAmount > 0) {
+          await new Promise((resolve) => {
+            db.run(
+              `UPDATE bank_loans
+               SET paid_principal = COALESCE(paid_principal, 0) + ?,
+                   remaining_principal = MAX(0, COALESCE(remaining_principal, loan_limit) - ?),
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = ?`,
+              [loanSplitMeta.principalAmount, loanSplitMeta.principalAmount, loanSplitMeta.loanId],
+              () => resolve()
+            );
+          });
+          if (loanSplitMeta.drawdownId) {
+            await new Promise((resolve) => {
+              db.run(
+                `UPDATE bank_loan_drawdowns
+                 SET paid_principal = COALESCE(paid_principal, 0) + ?,
+                     remaining_principal = MAX(0, COALESCE(remaining_principal, amount) - ?)
+                 WHERE id = ?`,
+                [loanSplitMeta.principalAmount, loanSplitMeta.principalAmount, loanSplitMeta.drawdownId],
+                () => resolve()
+              );
+            });
+            await new Promise((resolve) => {
+              db.run(
+                `UPDATE LoanDisbursement
+                 SET paidPrincipal = COALESCE(paidPrincipal, 0) + ?,
+                     updatedAt = ?
+                 WHERE id = ?`,
+                [loanSplitMeta.principalAmount, Date.now(), loanSplitMeta.drawdownId],
+                () => resolve()
+              );
+            });
+          }
+        }
+      }
+    } else {
+      await new Promise((resolve, reject) => {
+        db.run(
+          `INSERT OR REPLACE INTO financial_vouchers (
+            id, voucher_code, voucher_type, date, partner_type, partner_name,
+            partner_code, payer_receiver_name, amount, amount_in_words,
+            reason, payment_method, debit_account, credit_account, reference_code,
+            notes, metadata_json,
+            creator, accountant, director, has_stamp, status, created_at, updated_at
+          ) VALUES (?, ?, 'PC', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [
+            voucherId,
+            voucherCode,
+            effectiveDateStr,
+            resolvedPartnerType,
+            order.beneficiary_name,
+            order.beneficiary_code,
+            order.beneficiary_name,
+            order.amount,
+            order.amount_in_words,
+            order.purpose || order.title,
+            isCashMethod ? 'Tiền mặt' : 'Chuyển khoản',
+            resolvedDebitAcc,
+            isCashMethod ? '1111' : '1121',
+            order.ref_code,
+            voucherNotes,
+            voucherMetaJson,
+            executedBy || 'Kế toán viên',
+            executedBy || 'Kế toán thanh toán',
+            order.approved_by || 'Ban Giám đốc'
+          ],
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+    }
 
     // 2. Tự động ghi nhận vào phân hệ Quản lý chi phí (financial_expenses)
     const expenseId = `EXP-${order.order_code}`;
@@ -2282,61 +2436,54 @@ async function generateDueRecurringPaymentOrders(lookaheadDays = 5) {
   let createdLoanOrders = 0;
   let createdRecurringOrders = 0;
 
-  // 1. Tự động sinh lệnh chi nháp/pending cho kỳ trả lãi/gốc vay ngân hàng (từ bank_loan_drawdowns còn dư nợ)
-  const drawdowns = await dbAllP(`
-    SELECT d.*, l.bank_name, l.contract_code, l.interest_rate AS loan_rate
-    FROM bank_loan_drawdowns d
-    LEFT JOIN bank_loans l ON l.id = d.loan_id
-    WHERE COALESCE(d.remaining_principal, d.amount, 0) > 0
-      AND COALESCE(d.status, 'active') NOT IN ('paid', 'closed', 'completed', 'cancelled')
+  // 1. Tự động gửi THÔNG BÁO nhắc lịch trả nợ vay ngân hàng (Gốc + Lãi) — KHÔNG tự tạo lệnh chi, KHÔNG tự trừ tiền
+  // Chỉ khi Kế toán trình duyệt và Giám đốc phê duyệt thì hệ thống mới sinh Lệnh chi tiền (LC-VAY-...)
+  const loansForRemind = await dbAllP(`
+    SELECT id, code, contract_code, bank_name, remaining_principal, due_within_12m, interest_rate_val, interest_payment_day
+    FROM bank_loans
+    WHERE COALESCE(status, 'active') NOT IN ('closed', 'paid')
+      AND COALESCE(remaining_principal, 0) > 0
   `);
-
-  for (const dd of drawdowns) {
-    const remaining = Math.round(Number(dd.remaining_principal ?? dd.amount) || 0);
+  for (const ln of loansForRemind) {
+    const remaining = Math.round(Number(ln.remaining_principal) || 0);
     if (remaining <= 0) continue;
-    const ratePct = Number(dd.interest_rate || dd.loan_rate || 0);
-    const estInterest = ratePct > 0 ? Math.round((remaining * (ratePct / 100)) / 12) : 0;
-    if (estInterest <= 0) continue;
-
-    // Xác định ngày trả lãi hàng tháng (mặc định ngày 25 nếu chưa có)
-    let dueDay = 25;
-    if (dd.drawdown_date && /^\d{2}\/\d{2}\/\d{4}$/.test(String(dd.drawdown_date))) {
-      dueDay = Math.min(lastDayOfMonth, Math.max(1, parseInt(String(dd.drawdown_date).slice(0, 2), 10) || 25));
-    }
+    const dueDay = Math.min(lastDayOfMonth, Math.max(1, Number(ln.interest_payment_day) || 16));
     if (todayDay + lookaheadDays < dueDay) continue;
 
-    const orderId = `LOAN-DUE-${dd.id}-${ymKey}`;
-    const existing = await dbGetP(`SELECT id FROM payment_orders WHERE id = ?`, [orderId]);
-    if (existing) continue;
+    const notifId = `NOTIF-LOAN-DUE-${ln.id}-${ymKey}`;
+    const existingNotif = await dbGetP(`SELECT id FROM Notification WHERE id = ?`, [notifId]);
+    if (existingNotif) continue;
+
+    const ratePct = Number(ln.interest_rate_val) || 0;
+    const estPrincipal = Math.min(remaining, Math.round((Number(ln.due_within_12m) || 0) / 12));
+    const estInterest = ratePct > 0 ? Math.round((remaining * (ratePct / 100)) / 12) : 0;
+    const estTotal = estPrincipal + estInterest;
+    if (estTotal <= 0) continue;
 
     const dueDateStr = `${String(dueDay).padStart(2, '0')}/${ymLabel}`;
-    const ddCode = dd.drawdown_code || dd.contract_code || dd.id;
-    const bankName = dd.bank_name || 'Ngân hàng';
-    const orderCode = `LC-VAY-${ymKey}-${String(ddCode).replace(/[^A-Za-z0-9]/g, '').slice(-4) || '001'}`;
-
-    await dbRunP(
-      `INSERT OR IGNORE INTO payment_orders (
-        id, order_code, ref_type, ref_id, ref_code, title,
-        beneficiary_name, beneficiary_code, department,
-        amount, amount_in_words, payment_method, bank_name, bank_account, bank_branch,
-        purpose, due_date, approved_by, approved_date, approval_note,
-        status, status_label, created_at, updated_at
-      ) VALUES (?, ?, 'bank_loan_repayment', ?, ?, ?, ?, 'BANK', 'Phòng Tài chính - Kế toán', ?, '', 'bank_transfer', ?, '', '', ?, ?, 'Tự động (Lịch vay NH)', ?, 'Kiểm tra thông báo lãi ngân hàng trước khi giải ngân', 'pending', 'Chờ xác nhận & chi', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-      [
-        orderId,
-        orderCode,
-        dd.id,
-        `TRANO-${ddCode}-${ymKey}`,
-        `Trả lãi vay ngân hàng kỳ ${ymLabel} - ${bankName} (${ddCode})`,
-        bankName,
-        estInterest,
-        bankName,
-        `Dự kiến lãi vay kỳ ${ymLabel} khế ước ${ddCode} (Dư nợ ${remaining.toLocaleString('vi-VN')} đ, LS ${ratePct}%/năm)`,
-        dueDateStr,
-        dueDateStr,
-      ]
+    const bankName = ln.bank_name || 'Ngân hàng';
+    const loanCode = ln.contract_code || ln.code || ln.id;
+    const acctUsers = await dbAllP(
+      `SELECT id FROM User WHERE UPPER(COALESCE(role, '')) IN ('ACCOUNTANT', 'FINANCE', 'ADMIN', 'SUPERADMIN') OR LOWER(COALESCE(department, '')) LIKE '%tài chính%' OR LOWER(COALESCE(department, '')) LIKE '%kế toán%'`
     );
-    createdLoanOrders++;
+    const targetIds = (acctUsers || []).map((u) => u.id).filter(Boolean);
+    if (targetIds.length > 0) {
+      const nowEpoch = Date.now();
+      await dbRunP(
+        `INSERT OR IGNORE INTO Notification (id, title, content, type, priority, audienceType, audienceValue, attachments, createdById, createdAt, updatedAt)
+         VALUES (?, ?, ?, 'warning', 'high', 'group', ?, ?, 'system', ?, ?)`,
+        [
+          notifId,
+          `🏦 Nhắc lịch trả nợ vay ${bankName} kỳ ${ymLabel} (Hạn ${dueDateStr})`,
+          `Sắp đến kỳ trả nợ vay ${bankName} (${loanCode}) ngày ${dueDateStr}. Dự kiến: Gốc ${estPrincipal.toLocaleString('vi-VN')} đ (TK 341) + Lãi ${estInterest.toLocaleString('vi-VN')} đ (TK 635) = ${estTotal.toLocaleString('vi-VN')} đ. Vui lòng đối chiếu giấy báo ngân hàng và trình Ban Giám đốc phê duyệt lệnh chi.`,
+          JSON.stringify(targetIds),
+          JSON.stringify({ link: '/finance/debts', entityType: 'bank_loan_due', entityId: ln.id }),
+          nowEpoch,
+          nowEpoch,
+        ]
+      );
+      createdLoanOrders++;
+    }
   }
 
   // 2. Tự động sinh lệnh chi nháp/pending cho các khoản Chi phí cố định định kỳ

@@ -2412,7 +2412,6 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         }
       }
     } catch {}
-    await dbRun(db, 'DELETE FROM bank_loan_repayments');
     await dbRun(db, 'DELETE FROM bank_loan_drawdowns');
     await dbRun(db, 'DELETE FROM bank_loans');
     if (prismaBankLoans.length > 0) {
@@ -2422,8 +2421,14 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         const totalDisbursed = disbs.reduce((s, d) => s + (Number(d.amount) || 0), 0) || limit;
         const totalPaidPrin = disbs.reduce((s, d) => s + (Number(d.paidPrincipal) || 0), 0);
         const remainPrin = Math.max(0, totalDisbursed - totalPaidPrin);
-        const avgRate = disbs.length > 0 && disbs[0].interestRate ? Number(disbs[0].interestRate) : 8.5;
+        const avgRate = disbs.length > 0 && disbs[0].interestRate ? Number(disbs[0].interestRate) : 13;
         const monthlyInt = Math.round((remainPrin * avgRate) / 100 / 12);
+        const startMs = bl.startDate ? Number(bl.startDate) : Date.now();
+        const matMs = bl.maturityDate ? Number(bl.maturityDate) : startMs + 72 * 30.4375 * 86400000;
+        const totalMonths = Math.max(12, Math.round((matMs - startMs) / (30.4375 * 86400000)));
+        const due12m = Math.min(remainPrin, Math.round((remainPrin / totalMonths) * 12));
+        const matDateObj = new Date(matMs);
+        const payDay = Number.isFinite(matDateObj.getDate()) ? matDateObj.getDate() : 16;
 
         await dbRun(
           db,
@@ -2433,7 +2438,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             interest_rate, interest_rate_val, interest_type, interest_payment_day,
             monthly_interest_est, start_date, maturity_date, collateral_name, collateral_value,
             status, status_label, loan_type, notes, updated_at
-          ) VALUES (?, ?, ?, ?, 'investment', ?, 'long_term', ?, ?, ?, ?, ?, ?, 'floating', 25, ?, ?, ?, ?, ?, 'active', 'Dư nợ trong hạn', ?, ?, CURRENT_TIMESTAMP)`,
+          ) VALUES (?, ?, ?, ?, 'investment', ?, 'long_term', ?, ?, ?, ?, ?, ?, 'floating', ?, ?, ?, ?, ?, ?, 'active', 'Dư nợ trong hạn', ?, ?, CURRENT_TIMESTAMP)`,
           [
             bl.id,
             bl.contractNumber || 'HD-VAY-01',
@@ -2443,9 +2448,10 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             limit,
             totalPaidPrin,
             remainPrin,
-            Math.round(remainPrin / 5),
+            due12m,
             `${avgRate}% / năm`,
             avgRate,
+            payDay,
             monthlyInt,
             formatEpochToVNDate(bl.startDate),
             formatEpochToVNDate(bl.maturityDate),

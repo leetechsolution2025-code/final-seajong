@@ -252,6 +252,81 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
   const [_isLoading, setIsLoading] = useState(false);
   const [selectedYear, setSelectedYear] = useState('2026');
   const [dbFixedAssets, setDbFixedAssets] = useState<any[]>([]);
+  // State Offcanvas trình duyệt trả nợ vay ngân hàng (Gốc TK 341 + Lãi TK 635)
+  const [loanRepayTarget, setLoanRepayTarget] = useState<LoanItem | null>(null);
+  const [loanRepayPeriod, setLoanRepayPeriod] = useState('');
+  const [loanRepayDueDate, setLoanRepayDueDate] = useState('');
+  const [loanRepayPrincipal, setLoanRepayPrincipal] = useState('');
+  const [loanRepayInterest, setLoanRepayInterest] = useState('');
+  const [loanRepayBankAcc, setLoanRepayBankAcc] = useState('');
+  const [loanRepayNote, setLoanRepayNote] = useState('');
+  const [loanRepaySubmitting, setLoanRepaySubmitting] = useState(false);
+
+  const handleOpenLoanRepayOffcanvas = (item: LoanItem) => {
+    const now = new Date();
+    const dueDay = Number(item.interestPaymentDay) || 16;
+    const nextMonth = now.getDate() > dueDay ? now.getMonth() + 2 : now.getMonth() + 1;
+    const targetYear = nextMonth > 12 ? now.getFullYear() + 1 : now.getFullYear();
+    const targetMonth = nextMonth > 12 ? 1 : nextMonth;
+    const mm = String(targetMonth).padStart(2, '0');
+    const estPrin = Math.min(
+      Math.round(Number(item.remainingPrincipal) || 0),
+      Math.round((Number(item.dueWithin12m) || 0) / 12)
+    );
+    const estInt = Math.round(
+      ((Number(item.remainingPrincipal) || 0) * (Number(item.interestRateVal) || 0)) / 100 / 12
+    );
+    setLoanRepayTarget(item);
+    setLoanRepayPeriod(`${mm}/${targetYear}`);
+    setLoanRepayDueDate(`${String(dueDay).padStart(2, '0')}/${mm}/${targetYear}`);
+    setLoanRepayPrincipal(String(estPrin));
+    setLoanRepayInterest(String(estInt));
+    setLoanRepayBankAcc(item.bankAccountNumber || '');
+    setLoanRepayNote('');
+  };
+
+  const handleSubmitLoanRepayment = async () => {
+    if (!loanRepayTarget) return;
+    const prinNum = Number(String(loanRepayPrincipal).replace(/\D/g, '')) || 0;
+    const intNum = Number(String(loanRepayInterest).replace(/\D/g, '')) || 0;
+    if (prinNum + intNum <= 0) {
+      onShowToast?.('warning', 'Số tiền không hợp lệ', 'Vui lòng nhập tiền gốc hoặc tiền lãi lớn hơn 0');
+      return;
+    }
+    const periodMatch = String(loanRepayPeriod).trim().match(/^(\d{1,2})\/(\d{4})$/);
+    const periodKey = periodMatch ? `${periodMatch[2]}${periodMatch[1].padStart(2, '0')}` : '';
+    setLoanRepaySubmitting(true);
+    try {
+      const res = await fetch(`/api/debts/loans/${loanRepayTarget.id}/submit-repayment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          periodKey,
+          dueDate: loanRepayDueDate,
+          principalAmount: prinNum,
+          interestAmount: intNum,
+          bankAccount: loanRepayBankAcc,
+          note: loanRepayNote,
+          requestedByName: getLoggedInUserName(activeUser) || 'Phòng Tài chính - Kế toán',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onShowToast?.('error', 'Không thể trình duyệt trả nợ vay', data?.error || `HTTP ${res.status}`);
+        return;
+      }
+      onShowToast?.(
+        'success',
+        'Đã trình Ban Giám đốc phê duyệt',
+        `Trả nợ vay ${loanRepayTarget.bankName} kỳ ${loanRepayPeriod}: Gốc ${formatNumberGroup(prinNum)} đ + Lãi ${formatNumberGroup(intNum)} đ`
+      );
+      setLoanRepayTarget(null);
+    } catch (err: any) {
+      onShowToast?.('error', 'Lỗi kết nối', err?.message || 'Vui lòng thử lại');
+    } finally {
+      setLoanRepaySubmitting(false);
+    }
+  };
 
   // Tính toán mức trích khấu hao TSCĐ định kỳ hàng tháng từ cơ sở dữ liệu fixed_assets
   const fixedAssetDepreciationMonthly = useMemo(() => {
@@ -5450,11 +5525,16 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                 {item.interestType === 'fixed' ? 'Cố định' : 'Thả nổi'}
                               </span>
                             </div>
+                            {Number(item.dueWithin12m) > 0 && (
+                              <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '2px', whiteSpace: 'nowrap' }}>
+                                Gốc trả/tháng: <span style={{ color: '#0f172a' }}>{formatNumberGroup(Math.round(Number(item.dueWithin12m) / 12))} đ/th</span>
+                              </div>
+                            )}
                             <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '2px', whiteSpace: 'nowrap' }}>
                               Lãi ước tính: <span style={{ color: '#0284c7' }}>~{formatNumberGroup(item.monthlyInterestEst)} đ/th</span>
                             </div>
                             <div style={{ fontSize: '0.6875rem', color: '#64748b', marginTop: '1px', whiteSpace: 'nowrap' }}>
-                              Chốt lãi ngày {item.interestPaymentDay || 25} hàng tháng
+                              Đáo hạn ngày {item.interestPaymentDay || 16} hàng tháng
                             </div>
                           </td>
 
@@ -5506,6 +5586,19 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
                                     textAlign: 'left',
                                   }}
                                 >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveRowMenuId(null);
+                                    handleOpenLoanRepayOffcanvas(item);
+                                  }}
+                                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 14px', background: 'none', border: 'none', fontSize: '0.8125rem', fontWeight: 600, color: '#047857', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#ecfdf5')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                >
+                                  <CashCoin size={13} style={{ color: '#059669' }} />
+                                  <span>Trình duyệt trả nợ (Gốc + Lãi)</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -8421,6 +8514,142 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
           }
         }}
       />
+
+      {/* ── 15. OFFCANVAS TRÌNH DUYỆT TRẢ NỢ VAY NGÂN HÀNG (GỐC TK 341 + LÃI TK 635 - RỘNG 400PX) ── */}
+      {loanRepayTarget && (
+        <Offcanvas
+          isOpen={Boolean(loanRepayTarget)}
+          onClose={() => setLoanRepayTarget(null)}
+          title="Trình duyệt trả nợ vay ngân hàng"
+          icon={<CashCoin size={20} style={{ color: '#059669' }} />}
+          width="400px"
+          position="right"
+          bodyStyle={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', width: '100%' }}>
+              <Button type="button" variant="secondary" onClick={() => setLoanRepayTarget(null)}>
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={loanRepaySubmitting}
+                onClick={handleSubmitLoanRepayment}
+                style={{ backgroundColor: '#0a3a78', borderColor: '#0a3a78', fontWeight: 700 }}
+              >
+                {loanRepaySubmitting ? 'Đang trình duyệt...' : 'Trình Giám đốc duyệt'}
+              </Button>
+            </div>
+          }
+        >
+          <div style={{ paddingBottom: '10px', borderBottom: '1px solid #e2e8f0' }}>
+            <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.9375rem' }}>
+              {loanRepayTarget.bankName} — {loanRepayTarget.contractCode || loanRepayTarget.code}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>
+              <div style={{ backgroundColor: '#f8fafc', padding: '8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.6875rem', color: '#64748b', fontWeight: 600 }}>Dư nợ gốc hiện tại</div>
+                <div style={{ fontSize: '0.875rem', fontWeight: 800, color: '#dc2626' }}>
+                  {formatNumberGroup(loanRepayTarget.remainingPrincipal)} đ
+                </div>
+              </div>
+              <div style={{ backgroundColor: '#f8fafc', padding: '8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '0.6875rem', color: '#64748b', fontWeight: 600 }}>Lãi suất áp dụng</div>
+                <div style={{ fontSize: '0.875rem', fontWeight: 800, color: '#0284c7' }}>
+                  {loanRepayTarget.interestRateVal}% / năm
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Kỳ thanh toán (MM/YYYY)
+              </label>
+              <Input
+                type="text"
+                value={loanRepayPeriod}
+                onChange={(e) => setLoanRepayPeriod(e.target.value)}
+                style={{ marginBottom: 0 }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Ngày đến hạn
+              </label>
+              <Input
+                type="text"
+                value={loanRepayDueDate}
+                onChange={(e) => setLoanRepayDueDate(e.target.value)}
+                style={{ marginBottom: 0 }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Tiền gốc trả kỳ này (Nợ TK 341) *
+            </label>
+            <Input
+              type="text"
+              value={formatMoneyInput(loanRepayPrincipal)}
+              onChange={(e) => setLoanRepayPrincipal(e.target.value.replace(/\D/g, ''))}
+              style={{ marginBottom: 0, fontWeight: 700 }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Tiền lãi vay kỳ này (Nợ TK 635) *
+            </label>
+            <Input
+              type="text"
+              value={formatMoneyInput(loanRepayInterest)}
+              onChange={(e) => setLoanRepayInterest(e.target.value.replace(/\D/g, ''))}
+              style={{ marginBottom: 0, fontWeight: 700 }}
+            />
+          </div>
+
+          <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0369a1' }}>Tổng đề nghị chi (Có TK 1121)</span>
+              <span style={{ fontSize: '0.9375rem', fontWeight: 800, color: '#0369a1' }}>
+                {formatNumberGroup(
+                  (Number(String(loanRepayPrincipal).replace(/\D/g, '')) || 0) +
+                  (Number(String(loanRepayInterest).replace(/\D/g, '')) || 0)
+                )} đ
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Tài khoản trích nợ
+            </label>
+            <Input
+              type="text"
+              value={loanRepayBankAcc}
+              onChange={(e) => setLoanRepayBankAcc(e.target.value)}
+              placeholder="VD: 59558686 - Techcombank"
+              style={{ marginBottom: 0 }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Ghi chú / Thông báo ngân hàng
+            </label>
+            <Input
+              type="text"
+              value={loanRepayNote}
+              onChange={(e) => setLoanRepayNote(e.target.value)}
+              placeholder="Đối chiếu giấy báo thu nợ PGBank..."
+              style={{ marginBottom: 0 }}
+            />
+          </div>
+        </Offcanvas>
+      )}
     </div>
   );
 };

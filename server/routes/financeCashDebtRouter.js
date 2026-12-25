@@ -4776,6 +4776,121 @@ router.delete('/api/debts/loans/:id', (req, res) => {
   });
 });
 
+// Trình Ban Giám đốc phê duyệt kỳ trả nợ vay ngân hàng (tách rõ Gốc TK 341 + Lãi TK 635)
+// Chỉ khi Giám đốc phê duyệt mới sinh Lệnh chi tiền (LC-VAY-...), và khi Kế toán thực chi mới trừ tiền & hạch toán
+router.post('/api/debts/loans/:id/submit-repayment', (req, res) => {
+  const loanId = String(req.params.id || '').trim();
+  const b = req.body || {};
+  const principalAmount = Math.max(0, Math.round(Number(b.principalAmount) || 0));
+  const interestAmount = Math.max(0, Math.round(Number(b.interestAmount) || 0));
+  const totalAmount = principalAmount + interestAmount;
+  if (totalAmount <= 0) {
+    return res.status(400).json({ error: 'Vui lòng nhập số tiền gốc hoặc lãi phải trả lớn hơn 0' });
+  }
+
+  db.get('SELECT * FROM bank_loans WHERE id = ? LIMIT 1', [loanId], (loanErr, loan) => {
+    if (loanErr) return res.status(500).json({ error: loanErr.message });
+    if (!loan) return res.status(404).json({ error: 'Không tìm thấy hợp đồng vay ngân hàng' });
+
+    db.get(
+      'SELECT * FROM bank_loan_drawdowns WHERE loan_id = ? ORDER BY remaining_principal DESC, id ASC LIMIT 1',
+      [loanId],
+      (ddErr, dd) => {
+        if (ddErr) return res.status(500).json({ error: ddErr.message });
+        const now = new Date();
+        const ymKey = String(b.periodKey || `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`).replace(/[^0-9]/g, '');
+        const ymLabel = ymKey.length === 6 ? `${ymKey.slice(4, 6)}/${ymKey.slice(0, 4)}` : `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        const dueDay = Number(loan.interest_payment_day) || 16;
+        const dueDateStr = String(b.dueDate || `${String(dueDay).padStart(2, '0')}/${ymLabel}`).trim();
+        const ddCode = dd?.drawdown_code || loan.contract_code || loan.code || loan.id;
+        const entityCode = `TRANO-${ddCode}-${ymKey}`;
+        const reqId = `apr-loan-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+        const requesterId = String(req.user?.id || b.requestedById || 'usr-admin');
+        const requesterName = String(req.user?.fullName || req.user?.name || b.requestedByName || 'Phòng Tài chính - Kế toán');
+        const bankName = loan.bank_name || 'Ngân hàng';
+        const entityTitle = `Đề nghị trả nợ vay ${bankName} kỳ ${ymLabel} (Gốc ${principalAmount.toLocaleString('vi-VN')} đ + Lãi ${interestAmount.toLocaleString('vi-VN')} đ)`;
+        const metaObj = {
+          loanId: loan.id,
+          drawdownId: dd?.id || '',
+          drawdownCode: ddCode,
+          contractCode: loan.contract_code || loan.code || '',
+          bankName,
+          periodKey: ymKey,
+          periodLabel: ymLabel,
+          dueDate: dueDateStr,
+          principalAmount,
+          interestAmount,
+          totalAmount,
+          amount: totalAmount,
+          bankAccount: String(b.bankAccount || loan.bank_account_number || '').trim(),
+          note: String(b.note || '').trim(),
+        };
+        const nowIso = now.toISOString();
+
+        db.run(
+          `INSERT INTO ApprovalRequest (
+            id, entityType, entityId, entityCode, entityTitle, status, priority,
+            department, metadata, requestedById, requestedByName, note, createdAt, updatedAt
+          ) VALUES (?, 'bank_loan_repayment', ?, ?, ?, 'pending', 'high', 'Phòng Tài chính - Kế toán', ?, ?, ?, ?, ?, ?)`,
+          [
+            reqId,
+            loan.id,
+            entityCode,
+            entityTitle,
+            JSON.stringify(metaObj),
+            requesterId,
+            requesterName,
+            String(b.note || `Trả nợ vay kỳ ${ymLabel} — Gốc (TK 341): ${principalAmount.toLocaleString('vi-VN')} đ | Lãi (TK 635): ${interestAmount.toLocaleString('vi-VN')} đ`).trim(),
+            nowIso,
+            nowIso,
+          ],
+          (insErr) => {
+            if (insErr) return res.status(500).json({ error: insErr.message });
+
+            // Gửi thông báo cho Ban Giám đốc phê duyệt
+            db.all(
+              `SELECT id FROM User WHERE UPPER(COALESCE(role, '')) IN ('DIRECTOR', 'ADMIN', 'SUPERADMIN')`,
+              [],
+              (_uErr, dirRows) => {
+                const targetIds = (dirRows || []).map((u) => u.id).filter(Boolean);
+                if (targetIds.length > 0) {
+                  const notifId = `notif-loan-apr-${Date.now()}`;
+                  const nowEpoch = Date.now();
+                  db.run(
+                    `INSERT INTO Notification (id, title, content, type, priority, audienceType, audienceValue, attachments, createdById, createdAt, updatedAt)
+                     VALUES (?, ?, ?, 'warning', 'high', 'group', ?, ?, ?, ?, ?)`,
+                    [
+                      notifId,
+                      `🏦 Trình duyệt trả nợ vay ${bankName} kỳ ${ymLabel}: ${totalAmount.toLocaleString('vi-VN')} đ`,
+                      `Đề nghị trả nợ vay ${bankName} (${ddCode}) kỳ ${ymLabel} — Tiền gốc: ${principalAmount.toLocaleString('vi-VN')} đ (TK 341) + Tiền lãi: ${interestAmount.toLocaleString('vi-VN')} đ (TK 635) = ${totalAmount.toLocaleString('vi-VN')} đ. Hạn thanh toán: ${dueDateStr}.`,
+                      JSON.stringify(targetIds),
+                      JSON.stringify({ link: '/director/approvals', entityType: 'bank_loan_repayment', entityId: reqId }),
+                      requesterId,
+                      nowEpoch,
+                      nowEpoch,
+                    ],
+                    () => {}
+                  );
+                }
+              }
+            );
+
+            res.json({
+              success: true,
+              approvalRequestId: reqId,
+              entityCode,
+              principalAmount,
+              interestAmount,
+              totalAmount,
+              message: 'Đã trình Ban Giám đốc phê duyệt. Khi Giám đốc duyệt hệ thống sẽ tự động sinh Lệnh chi tiền.',
+            });
+          }
+        );
+      }
+    );
+  });
+});
+
 // Lấy danh sách khế ước giải ngân (KUNN) theo Hợp đồng vay
 router.get('/api/debts/loans/:id/drawdowns', (req, res) => {
   db.all(
