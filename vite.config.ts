@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
+import fs from 'fs'
 import { fileURLToPath } from 'url'
 import { spawn, type ChildProcess } from 'child_process'
 import net from 'net'
@@ -39,6 +40,19 @@ function autoBackendPlugin(): Plugin {
   let backendChild: ChildProcess | null = null
   let restartTimer: NodeJS.Timeout | null = null
   let isShuttingDown = false
+  let crashRetryCount = 0
+
+  const refreshPrismaDylibInodeOnMac = () => {
+    if (process.platform !== 'darwin') return
+    try {
+      const dylibPath = path.join(__dirname, 'node_modules', '.prisma', 'client', 'libquery_engine-darwin-arm64.dylib.node')
+      if (fs.existsSync(dylibPath)) {
+        const tmpPath = `${dylibPath}.inode_refresh_${Date.now()}`
+        fs.copyFileSync(dylibPath, tmpPath)
+        fs.renameSync(tmpPath, dylibPath)
+      }
+    } catch {}
+  }
 
   const startBackend = async () => {
     if (isShuttingDown) return
@@ -46,6 +60,7 @@ function autoBackendPlugin(): Plugin {
 
     const alreadyRunning = await isPortOpen(3005)
     if (alreadyRunning) {
+      crashRetryCount = 0
       console.log('\x1b[32m%s\x1b[0m', '✓ [Vite Plugin] Backend Express đã sẵn sàng tại http://localhost:3005')
       return
     }
@@ -60,6 +75,15 @@ function autoBackendPlugin(): Plugin {
       backendChild = null
       if (!isShuttingDown && signal !== 'SIGTERM' && signal !== 'SIGINT') {
         console.warn(`\x1b[33m⚠ [Vite Plugin] Backend dừng (code=${code}, signal=${signal})\x1b[0m`)
+        if (signal === 'SIGBUS' || code === 138) {
+          refreshPrismaDylibInodeOnMac()
+        }
+        if (crashRetryCount < 5) {
+          crashRetryCount += 1
+          const delay = Math.min(3000, crashRetryCount * 600)
+          console.log('\x1b[36m%s\x1b[0m', `↻ [Vite Plugin] Tự khởi động lại Backend Express sau ${delay}ms (lần ${crashRetryCount}/5)...`)
+          setTimeout(() => startBackend(), delay)
+        }
       }
     })
   }
