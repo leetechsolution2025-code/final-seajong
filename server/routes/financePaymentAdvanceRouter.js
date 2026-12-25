@@ -384,7 +384,7 @@ router.post('/api/advance-payments', (req, res) => {
 });
 
 // 3. Cập nhật phiếu tạm ứng (Duyệt, từ chối, chỉnh sửa)
-router.put('/api/advance-payments/:id', (req, res) => {
+router.put('/api/advance-payments/:id', async (req, res) => {
   const { id } = req.params;
   const {
     status,
@@ -402,6 +402,46 @@ router.put('/api/advance-payments/:id', (req, res) => {
     paymentMethod,
     bankInfo,
   } = req.body;
+
+  // Khóa định mức chi tại Backend: chỉ Ban Giám đốc / Admin mới được duyệt trực tiếp các khoản tạm ứng vượt định mức kế toán
+  if (String(status || '').toLowerCase() === 'approved') {
+    const roleUpper = String(req.user?.role || '').toUpperCase();
+    const isDirectorOrAdmin = ['ADMIN', 'SUPER_ADMIN', 'DIRECTOR', 'BOM', 'GIAM_DOC', 'BAN_GIAM_DOC'].includes(roleUpper);
+    if (!isDirectorOrAdmin) {
+      try {
+        const [advExisting, policyRow] = await Promise.all([
+          new Promise((resolve) =>
+            db.get('SELECT amount, approved_amount FROM advance_payments WHERE id = ? OR code = ? LIMIT 1', [id, id], (e, r) => resolve(e ? null : r))
+          ),
+          new Promise((resolve) =>
+            db.get(`SELECT content FROM "LaborPolicy" WHERE clientId = 'seajong' AND type = 'system_settings' LIMIT 1`, [], (e, r) => resolve(e ? null : r))
+          ),
+        ]);
+        let settings = {};
+        try {
+          settings = policyRow?.content ? JSON.parse(policyRow.content) : {};
+        } catch {}
+        const autoEnabled = settings.accounting_auto_enabled !== undefined ? Boolean(settings.accounting_auto_enabled) : true;
+        const singleVal = Number(settings.accounting_single_limit) > 0 ? Number(settings.accounting_single_limit) : 0;
+        const emergencyVal = Number(settings.accounting_emergency_advance) > 0 ? Number(settings.accounting_emergency_advance) : 0;
+        const advanceLimit = singleVal > 0 && emergencyVal > 0 ? Math.min(singleVal, emergencyVal) : (singleVal || emergencyVal || 3000000);
+        const effectiveAmount = Number(approvedAmount || amount || advExisting?.approved_amount || advExisting?.amount || 0);
+
+        if (!autoEnabled || effectiveAmount > advanceLimit) {
+          return res.status(403).json({
+            error: !autoEnabled
+              ? 'Hệ thống đang tắt quyền tự duyệt chi của Kế toán. Vui lòng bấm Trình Ban Giám đốc phê duyệt.'
+              : `Số tiền tạm ứng (${effectiveAmount.toLocaleString('vi-VN')} đ) vượt định mức phê duyệt của Kế toán (${advanceLimit.toLocaleString('vi-VN')} đ). Vui lòng bấm Trình Ban Giám đốc phê duyệt.`,
+            code: 'EXCEEDS_ACCOUNTING_LIMIT',
+            advanceLimit,
+            effectiveAmount,
+          });
+        }
+      } catch (limitErr) {
+        console.warn('⚠️ Lỗi kiểm tra định mức duyệt tạm ứng:', limitErr?.message);
+      }
+    }
+  }
 
   let query = 'UPDATE advance_payments SET updated_at = CURRENT_TIMESTAMP';
   const params = [];

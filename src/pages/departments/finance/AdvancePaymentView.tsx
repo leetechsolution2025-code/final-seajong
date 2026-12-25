@@ -442,7 +442,12 @@ export const AdvancePaymentView: React.FC<AdvancePaymentViewProps> = ({
           `Phiếu ${item.code} đã được duyệt với số tiền ${formatVND(finalAmount)} và tự động sinh Lệnh chi tiền trên Trang Tổng quan.`
         );
       } else {
-        onShowToast?.('error', 'Lỗi', 'Không thể duyệt phiếu tạm ứng trên hệ thống.');
+        const errData = await res.json().catch(() => ({}));
+        onShowToast?.(
+          res.status === 403 ? 'warning' : 'error',
+          res.status === 403 ? 'Vượt định mức phê duyệt của Kế toán' : 'Lỗi',
+          errData?.error || 'Không thể duyệt phiếu tạm ứng trên hệ thống.'
+        );
       }
     } catch (e) {
       onShowToast?.('error', 'Lỗi mạng', 'Không thể kết nối đến máy chủ.');

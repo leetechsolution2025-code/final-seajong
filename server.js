@@ -23281,9 +23281,12 @@ app.post('/api/personal-requests', async (req, res) => {
           : `Chuyển khoản (${body.bankName || 'Ngân hàng'}${body.bankAccount ? ` - STK: ${body.bankAccount}` : ''})`;
         const approverName = body.approver || 'Phòng Tài chính – Kế toán';
 
+        const isWaitingHr = isAdvReq && finalStatus !== 'APPROVED';
         const notifTitle = isRefundReq
           ? `[Hoàn tạm ứng TK 141] Yêu cầu quyết toán hoàn ứng ${reqCode} — ${applicantName}`
-          : `[Tạm ứng TK 141] Đề nghị tạm ứng mới ${reqCode} (${advAmount.toLocaleString('vi-VN')} đ) — ${applicantName}`;
+          : isWaitingHr
+            ? `[Chờ Nhân sự duyệt] Đề nghị tạm ứng mới ${reqCode} (${advAmount.toLocaleString('vi-VN')} đ) — ${applicantName}`
+            : `[Tạm ứng TK 141] Đề nghị tạm ứng mới ${reqCode} (${advAmount.toLocaleString('vi-VN')} đ) — ${applicantName}`;
 
         const notifContent = isRefundReq
           ? [
@@ -23295,17 +23298,27 @@ app.post('/api/personal-requests', async (req, res) => {
             `• Người tiếp nhận xử lý: **${approverName}**`,
             `Vui lòng kiểm tra chứng từ và đối soát tại trang **Quản lý tạm ứng và hoàn tạm ứng**.`,
           ].join('\n')
-          : [
-            `Bộ phận **Phòng Tài chính - Kế toán** vừa nhận được đề nghị tạm ứng mới cần thẩm định và xử lý:`,
-            `• Mã phiếu tạm ứng: **${reqCode}**`,
-            `• Người đề xuất: **${applicantName}** (${deptName})`,
-            `• Số tiền xin tạm ứng: **${advAmount.toLocaleString('vi-VN')} đ**`,
-            `• Mục đích tạm ứng: **${purpose}**`,
-            `• Phương thức nhận tiền: **${payMethodText}**`,
-            `• Hạn hoàn ứng dự kiến: **${dueDate}**`,
-            `• Người phê duyệt: **${approverName}**`,
-            `Vui lòng kiểm tra và xử lý tại trang **Quản lý tạm ứng và hoàn tạm ứng**.`,
-          ].join('\n');
+          : isWaitingHr
+            ? [
+              `**Phòng Nhân sự** vừa nhận được đề nghị tạm ứng mới cần kiểm tra và phê duyệt bước 1 trước khi chuyển sang Phòng Kế toán:`,
+              `• Mã phiếu tạm ứng: **${reqCode}**`,
+              `• Người đề xuất: **${applicantName}** (${deptName})`,
+              `• Số tiền xin tạm ứng: **${advAmount.toLocaleString('vi-VN')} đ**`,
+              `• Mục đích tạm ứng: **${purpose}**`,
+              `• Hạn hoàn ứng dự kiến: **${dueDate}**`,
+              `Vui lòng kiểm tra và duyệt tại **Tổng quan Nhân sự** để hồ sơ tự động chuyển sang Kế toán xét duyệt theo định mức chi.`,
+            ].join('\n')
+            : [
+              `Bộ phận **Phòng Tài chính - Kế toán** vừa nhận được đề nghị tạm ứng mới cần thẩm định và xử lý:`,
+              `• Mã phiếu tạm ứng: **${reqCode}**`,
+              `• Người đề xuất: **${applicantName}** (${deptName})`,
+              `• Số tiền xin tạm ứng: **${advAmount.toLocaleString('vi-VN')} đ**`,
+              `• Mục đích tạm ứng: **${purpose}**`,
+              `• Phương thức nhận tiền: **${payMethodText}**`,
+              `• Hạn hoàn ứng dự kiến: **${dueDate}**`,
+              `• Người phê duyệt: **${approverName}**`,
+              `Vui lòng kiểm tra và xử lý tại trang **Quản lý tạm ứng và hoàn tạm ứng**.`,
+            ].join('\n');
 
         await sendCrossDeptNotification({
           title: notifTitle,
@@ -23313,10 +23326,10 @@ app.post('/api/personal-requests', async (req, res) => {
           type: body.priority === 'urgent' ? 'urgent' : 'warning',
           priority: body.priority === 'urgent' ? 'urgent' : 'high',
           sourceDept: deptName,
-          targetDept: 'finance',
+          targetDept: isWaitingHr ? 'hr' : 'finance',
           senderUserId: employee.userId || body.userId || null,
           senderName: applicantName,
-          link: '/finance/advances',
+          link: isWaitingHr ? '/hr' : '/finance/advances',
           entityType: 'advance_payment',
           entityId: created.id,
           allowSelfNotify: true,
@@ -23548,6 +23561,30 @@ app.put('/api/personal-requests/:id', async (req, res) => {
         await syncPersonalRequestAdvanceToFinance(updated.id, prisma);
       } catch (syncAdvErr) {
         console.warn('⚠️ Lỗi đồng bộ phiếu tạm ứng sau PUT:', syncAdvErr.message);
+      }
+
+      // Khi Nhân sự vừa duyệt bước 1 (PENDING -> APPROVED): thông báo ngay sang Phòng Tài chính - Kế toán để xét duyệt theo định mức chi
+      if (nextStatusUpper === 'APPROVED' && String(existing.status || '').toUpperCase() !== 'APPROVED') {
+        try {
+          const empName = existing.employee?.fullName || mergedDetails.applicantName || 'Nhân viên';
+          const advAmt = Number(mergedDetails.advanceAmount || mergedDetails.amount || 0);
+          const reqCode = mergedDetails.code || updated.id;
+          await sendCrossDeptNotification({
+            title: `[Nhân sự đã duyệt] Đề nghị tạm ứng ${reqCode} (${advAmt.toLocaleString('vi-VN')} đ) — ${empName}`,
+            content: `Phòng Nhân sự đã duyệt bước 1 cho đề nghị tạm ứng **${reqCode}** của **${empName}** (${advAmt.toLocaleString('vi-VN')} đ). Hồ sơ đã chuyển sang Phòng Tài chính - Kế toán để xét duyệt theo định mức chi hoặc trình Ban Giám đốc.`,
+            type: 'info',
+            priority: 'high',
+            sourceDept: 'hr',
+            targetDept: 'finance',
+            senderName: body.reviewerName || 'Phòng Nhân sự',
+            link: '/finance/advances',
+            entityType: 'advance_payment',
+            entityId: updated.id,
+            allowSelfNotify: true,
+          });
+        } catch (hrToFinNotifErr) {
+          console.warn('⚠️ Lỗi gửi thông báo HR -> Kế toán cho phiếu tạm ứng:', hrToFinNotifErr?.message);
+        }
       }
     }
 
