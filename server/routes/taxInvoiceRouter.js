@@ -91,12 +91,39 @@ router.post('/api/finance/tax/invoices', async (req, res) => {
       : 'Đủ điều kiện khấu trừ theo quy định';
 
     const id = b.id || `INV-${Date.now()}`;
+    const linkedCode = String(b.linkedOrderCode || '').trim();
+    // Đối soát 3 chiều theo mã định danh (ID-First): invoices <-> PurchaseOrder / SaleOrder <-> Debt
+    let resolvedPartnerId = b.partnerId ? String(b.partnerId).trim() : null;
+    let resolvedSaleOrderId = b.saleOrderId ? String(b.saleOrderId).trim() : null;
+    let resolvedPurchaseOrderId = b.purchaseOrderId ? String(b.purchaseOrderId).trim() : null;
+    if (linkedCode) {
+      if (invoiceType === 'output' && !resolvedSaleOrderId) {
+        const soRow = await dbGet(`SELECT id, customerId FROM "SaleOrder" WHERE code = ? LIMIT 1`, [linkedCode]).catch(() => null);
+        if (soRow) {
+          resolvedSaleOrderId = soRow.id;
+          if (!resolvedPartnerId && soRow.customerId) resolvedPartnerId = soRow.customerId;
+        }
+      } else if (invoiceType === 'input' && !resolvedPurchaseOrderId) {
+        const poRow = await dbGet(`SELECT id, supplierId FROM "PurchaseOrder" WHERE code = ? LIMIT 1`, [linkedCode]).catch(() => null);
+        if (poRow) {
+          resolvedPurchaseOrderId = poRow.id;
+          if (!resolvedPartnerId && poRow.supplierId) resolvedPartnerId = poRow.supplierId;
+        }
+      }
+    }
+    if (!resolvedPartnerId && partnerName) {
+      const partnerTbl = invoiceType === 'output' ? 'Customer' : 'Supplier';
+      const pRow = await dbGet(`SELECT id FROM "${partnerTbl}" WHERE TRIM(name) = ? LIMIT 1`, [String(partnerName).trim()]).catch(() => null);
+      if (pRow?.id) resolvedPartnerId = pRow.id;
+    }
+
     await dbRun(
       `INSERT INTO invoices (
         id, invoice_number, invoice_series, invoice_type, issue_date,
-        partner_name, partner_tax_code, subtotal, vat_rate, vat_amount, total_amount,
+        partner_name, partner_tax_code, partner_id, sale_order_id, purchase_order_id,
+        subtotal, vat_rate, vat_amount, total_amount,
         payment_method, is_vat_deductible, is_cit_deductible, deductible_note, status, linked_order_code, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(id) DO UPDATE SET
         invoice_number = excluded.invoice_number,
         invoice_series = excluded.invoice_series,
@@ -104,6 +131,9 @@ router.post('/api/finance/tax/invoices', async (req, res) => {
         issue_date = excluded.issue_date,
         partner_name = excluded.partner_name,
         partner_tax_code = excluded.partner_tax_code,
+        partner_id = COALESCE(excluded.partner_id, invoices.partner_id),
+        sale_order_id = COALESCE(excluded.sale_order_id, invoices.sale_order_id),
+        purchase_order_id = COALESCE(excluded.purchase_order_id, invoices.purchase_order_id),
         subtotal = excluded.subtotal,
         vat_rate = excluded.vat_rate,
         vat_amount = excluded.vat_amount,
@@ -122,6 +152,9 @@ router.post('/api/finance/tax/invoices', async (req, res) => {
         issueDate,
         partnerName,
         String(b.partnerTaxCode || '').trim(),
+        resolvedPartnerId,
+        resolvedSaleOrderId,
+        resolvedPurchaseOrderId,
         subtotal,
         vatRate,
         vatAmount,
@@ -131,9 +164,13 @@ router.post('/api/finance/tax/invoices', async (req, res) => {
         isCitDeductible,
         deductibleNote,
         String(b.status || 'recorded'),
-        String(b.linkedOrderCode || '').trim(),
+        linkedCode,
       ]
     );
+    // Tự động gắn invoiceId vào sổ công nợ Debt nếu có đơn hàng liên kết
+    if (linkedCode) {
+      await dbRun(`UPDATE "Debt" SET "invoiceId" = ? WHERE "referenceId" = ? AND ("invoiceId" IS NULL OR "invoiceId" = '')`, [id, linkedCode]).catch(() => {});
+    }
 
     res.json({ success: true, id, isVatDeductible: Boolean(isVatDeductible), isCitDeductible: Boolean(isCitDeductible), deductibleNote });
   } catch (err) {

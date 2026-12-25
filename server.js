@@ -24740,7 +24740,7 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
 
     let extraResolutionMeta = {};
 
-    // 1. Phương án 1: "Cấn trừ công nợ" -> Tạo Debt PAYABLE và đồng bộ kế toán ngay
+    // 1. Phương án 1: "Cấn trừ công nợ" -> Tạo Debt PAYABLE chuẩn ID-First (txType='return_deduction', isNonCash=1) và đồng bộ kế toán ngay
     if (normalizedAction === 'DEBT_DEDUCTION' && deductAmount > 0) {
       const refId = `NCC-DED-${ins.code}`;
       await prisma.debt.deleteMany({ where: { referenceId: refId } });
@@ -24753,6 +24753,10 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
           paidAmount: deductAmount,
           dueDate: new Date(),
           status: 'PAID',
+          txType: 'return_deduction',
+          isNonCash: 1,
+          debitAccount: '331',
+          creditAccount: '156',
           description: `Cấn trừ công nợ do hàng lỗi theo biên bản ${ins.code}${poCode ? ` (Đơn PO: ${poCode})` : ''}`,
           referenceId: refId,
         },
@@ -24887,10 +24891,14 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
           for (const di of defItems) {
             const qtyOut = Number(di.failQuantity || di.soLuongLoi || 0);
             if (qtyOut <= 0) continue;
-            const matchedPoIt = poItemsList.find(
-              (pi) => pi.tenHang?.toLowerCase() === String(di.productName || '').toLowerCase()
-            );
-            const invId = matchedPoIt?.inventoryItemId || di.inventoryItemId || null;
+            const matchedPoIt =
+              (di.inventoryItemId
+                ? poItemsList.find((pi) => pi.inventoryItemId === di.inventoryItemId)
+                : null) ||
+              poItemsList.find(
+                (pi) => pi.tenHang?.toLowerCase() === String(di.productName || '').toLowerCase()
+              );
+            const invId = di.inventoryItemId || matchedPoIt?.inventoryItemId || null;
             if (!invId) continue;
             const stockRow = await prisma.inventoryStock.findUnique({
               where: { inventoryItemId_warehouseId: { inventoryItemId: invId, warehouseId: defectWh.id } },
@@ -24947,6 +24955,11 @@ app.post('/api/purchase/defective-goods/:id/resolve', async (req, res) => {
         metadata: JSON.stringify(meta),
       },
     });
+
+    // Đồng bộ kho lỗi / công nợ / hoàn tiền sang Sổ cái ngay sau khi chốt xử lý hàng lỗi
+    try {
+      scheduleAccountingSync(sqliteDb);
+    } catch {}
 
     // Gửi thông báo liên phòng ban
     try {
@@ -25042,6 +25055,11 @@ app.post('/api/purchase/defective-goods/:id/reopen', async (req, res) => {
         metadata: JSON.stringify(meta),
       },
     });
+
+    // Đồng bộ kho lỗi / công nợ / hoàn tiền sang Sổ cái ngay sau khi chốt xử lý hàng lỗi
+    try {
+      scheduleAccountingSync(sqliteDb);
+    } catch {}
 
     // Nếu trước đó có cấn trừ công nợ, xóa bản ghi Debt tương ứng và đồng bộ lại
     if (prevAction === 'DEBT_DEDUCTION') {
