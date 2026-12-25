@@ -38,7 +38,7 @@ interface BatchItem {
   viTriKho: string | null;
   tongSoLuong: number;
   tongDaNhat: number;
-  thucTon: number;
+  thucTon?: number;
   ngayGiao?: string;
   orders: BatchItemOrder[];
 }
@@ -52,7 +52,7 @@ interface OrderGroupItem {
   images?: string[];
   viTriKho: string | null;
   soLuongYeuCau: number;
-  thucTon: number;
+  thucTon?: number;
   daNhat: number;
 }
 
@@ -626,7 +626,9 @@ export function LogisticsMaterialPicking({ currentStep = 1, onStepChange }: Logi
           images: batchItem.images,
           viTriKho: batchItem.viTriKho,
           soLuongYeuCau: order.soLuongTrongDon,
-          thucTon: batchItem.thucTon || 0,
+          thucTon: (order as any).thucTon !== undefined
+            ? Number((order as any).thucTon)
+            : (batchItem.thucTon !== undefined ? Number(batchItem.thucTon) : undefined),
           daNhat: order.daNhatTrongDon || 0
         });
       });

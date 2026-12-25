@@ -47,7 +47,7 @@ interface BatchItem {
   warehouseStocks?: BatchWarehouseStock[];
   tongSoLuong: number;
   tongDaNhat: number;
-  thucTon: number;
+  thucTon?: number;
   ngayGiao?: string;
   orders: BatchItemOrder[];
 }
@@ -62,7 +62,7 @@ interface OrderGroupItem {
   viTriKho: string | null;
   warehouseStocks?: BatchWarehouseStock[];
   soLuongYeuCau: number;
-  thucTon: number;
+  thucTon?: number;
   daNhat: number;
 }
 
@@ -639,7 +639,9 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
           viTriKho: batchItem.viTriKho,
           warehouseStocks: batchItem.warehouseStocks,
           soLuongYeuCau: order.soLuongTrongDon,
-          thucTon: batchItem.thucTon || 0,
+          thucTon: (order as any).thucTon !== undefined
+            ? Number((order as any).thucTon)
+            : (batchItem.thucTon !== undefined ? Number(batchItem.thucTon) : undefined),
           daNhat: order.daNhatTrongDon || 0
         });
       });
