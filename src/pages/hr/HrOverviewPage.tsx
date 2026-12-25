@@ -102,6 +102,16 @@ const REQUEST_TYPE_META: Record<string, { label: string; badgeClass: string; ico
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     icon: 'bi-cash-coin',
   },
+  'salary-advance': {
+    label: 'Tạm ứng lương',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    icon: 'bi-cash-coin',
+  },
+  salary_advance: {
+    label: 'Tạm ứng lương',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    icon: 'bi-cash-coin',
+  },
   refund: {
     label: 'Hoàn ứng',
     badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
@@ -257,13 +267,9 @@ export const HrOverviewPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Chỉ lọc các yêu cầu Nhân sự (tách biệt hoàn toàn khỏi phiếu Tạm ứng / Hoàn ứng thuộc Kế toán & Ban Giám đốc)
+  // Lọc các yêu cầu chờ Nhân sự duyệt bước 1 (bao gồm Nghỉ phép, Đi muộn/về sớm, Tạm ứng...; chỉ tách riêng Hoàn ứng/Chi phí đi thẳng Kế toán)
   const pendingRequests = useMemo(() => {
-    const FINANCE_REQ_TYPES = new Set([
-      'advance',
-      'salary-advance',
-      'salary_advance',
-      'advance_payment',
+    const DIRECT_FINANCE_REQ_TYPES = new Set([
       'refund',
       'advance-refund',
       'advance_refund',
@@ -272,8 +278,14 @@ export const HrOverviewPage: React.FC = () => {
     return requests.filter((r) => {
       if (String(r.status || '').toLowerCase() !== 'pending') return false;
       const t = String(r.type || '').toLowerCase().trim();
-      if (FINANCE_REQ_TYPES.has(t) || t.includes('tạm ứng') || t.includes('hoàn ứng')) return false;
-      if (String((r as any).targetDepartment || '').toLowerCase() === 'finance') return false;
+      if (DIRECT_FINANCE_REQ_TYPES.has(t) || t.includes('hoàn ứng')) return false;
+      const isAdvance =
+        t === 'advance' ||
+        t === 'salary-advance' ||
+        t === 'salary_advance' ||
+        t === 'advance_payment' ||
+        t.includes('tạm ứng');
+      if (!isAdvance && String((r as any).targetDepartment || '').toLowerCase() === 'finance') return false;
       return true;
     });
   }, [requests]);
