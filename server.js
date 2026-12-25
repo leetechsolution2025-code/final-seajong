@@ -8587,7 +8587,12 @@ app.get('/api/logistics/overview-orders', async (req, res) => {
         .map(t => {
           let parsedItems = [];
           try {
-            if (t.actualResult) parsedItems = JSON.parse(t.actualResult);
+            if (t.actualResult) {
+              const rawParsed = JSON.parse(t.actualResult);
+              parsedItems = Array.isArray(rawParsed)
+                ? rawParsed
+                : (rawParsed && Array.isArray(rawParsed.items) ? rawParsed.items : []);
+            }
           } catch (_) { }
           const orderCodeMatch = t.title.match(/cho (?:đơn hàng|lệnh)\s+(\S+)/i);
           const orderCode = orderCodeMatch ? orderCodeMatch[1] : 'KVP';
@@ -8607,7 +8612,12 @@ app.get('/api/logistics/overview-orders', async (req, res) => {
       ...filteredInboundTasks.map(t => {
         let parsedItems = [];
         try {
-          if (t.actualResult) parsedItems = JSON.parse(t.actualResult);
+          if (t.actualResult) {
+            const rawParsed = JSON.parse(t.actualResult);
+            parsedItems = Array.isArray(rawParsed)
+              ? rawParsed
+              : (rawParsed && Array.isArray(rawParsed.items) ? rawParsed.items : []);
+          }
         } catch (_) { }
 
         const qcCodeMatch = t.title.match(/\(([^)]+)\)/);
