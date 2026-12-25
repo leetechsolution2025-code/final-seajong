@@ -48,6 +48,7 @@ interface BatchItem {
   tongSoLuong: number;
   tongDaNhat: number;
   thucTon?: number;
+  tonHeThong?: number;
   ngayGiao?: string;
   orders: BatchItemOrder[];
 }
@@ -63,6 +64,7 @@ interface OrderGroupItem {
   warehouseStocks?: BatchWarehouseStock[];
   soLuongYeuCau: number;
   thucTon?: number;
+  tonHeThong?: number;
   daNhat: number;
 }
 
@@ -642,6 +644,9 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
           thucTon: (order as any).thucTon !== undefined
             ? Number((order as any).thucTon)
             : (batchItem.thucTon !== undefined ? Number(batchItem.thucTon) : undefined),
+          tonHeThong: (order as any).tonHeThong !== undefined
+            ? Number((order as any).tonHeThong)
+            : (batchItem.tonHeThong !== undefined ? Number(batchItem.tonHeThong) : undefined),
           daNhat: order.daNhatTrongDon || 0
         });
       });
@@ -906,7 +911,7 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
                 Mặt hàng
               </th>
               <th className="hidden md:table-cell py-2.5 px-3.5 whitespace-nowrap min-w-[150px] text-center border-0 align-middle">
-                {isManager ? "Yêu cầu | Thực tồn" : "Số lượng yêu cầu"}
+                Yêu cầu | Thực tồn (Tồn HT)
               </th>
               <th className="hidden md:table-cell py-2.5 px-3.5 w-28 text-center border-0 align-middle">
                 Đã nhặt
@@ -1230,12 +1235,9 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
                                 <div className="flex md:hidden items-center flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-500">
                                   <span className="inline-flex items-center">
                                     <span>Yêu cầu: <b className="font-mono font-bold text-slate-800">{it.soLuongYeuCau}</b></span>
-                                    {isManager && (
-                                      <>
-                                        <span className="text-slate-300 mx-1.5">|</span>
-                                        <b className={`font-mono font-bold ${isShortageStock ? "text-rose-600" : "text-emerald-600"}`} title="Số lượng tồn khả dụng">{it.thucTon ?? 0}</b>
-                                      </>
-                                    )}
+                                    <span className="text-slate-300 mx-1.5">|</span>
+                                    <b className={`font-mono font-bold ${isShortageStock ? "text-rose-600" : "text-emerald-600"}`} title="Thực tồn khả dụng">{it.thucTon ?? 0}</b>
+                                    <span className="font-mono text-[10px] text-slate-400 ml-0.5" title="Tồn hệ thống">({it.tonHeThong ?? it.thucTon ?? 0})</span>
                                   </span>
                                   <span className="inline-flex items-center gap-1.5">
                                     <span>Đã nhặt:</span>
@@ -1271,19 +1273,16 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
                             </div>
                           </td>
 
-                          {/* Số lượng yêu cầu (và Thực tồn nếu là Thủ kho) */}
+                          {/* Yêu cầu | Thực tồn (tồn hệ thống) */}
                           <td className="hidden md:table-cell text-center py-2.5 px-3.5 align-middle whitespace-nowrap">
                             <span className="inline-block min-w-[28px] px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-mono font-bold text-sm">
                               {it.soLuongYeuCau}
                             </span>
-                            {isManager && (
-                              <>
-                                <span className="text-slate-300 mx-1.5">/</span>
-                                <span className={`inline-block min-w-[28px] px-2 py-0.5 rounded font-mono font-bold text-xs ${isShortageStock ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700"}`} title="Số lượng tồn khả dụng">
-                                  {it.thucTon ?? 0}
-                                </span>
-                              </>
-                            )}
+                            <span className="text-slate-300 mx-1.5">|</span>
+                            <span className={`inline-flex items-baseline gap-0.5 px-2 py-0.5 rounded font-mono font-bold text-xs ${isShortageStock ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-700"}`} title="Thực tồn khả dụng (Tồn hệ thống)">
+                              <span>{it.thucTon ?? 0}</span>
+                              <span className="text-[10px] font-normal text-slate-400">({it.tonHeThong ?? it.thucTon ?? 0})</span>
+                            </span>
                           </td>
 
                           {/* Ô nhập số lượng Đã nhặt hoặc nhãn badge khi đã hoàn thành */}
@@ -1583,12 +1582,9 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
                               <div className="flex md:hidden items-center flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-500">
                                 <span className="inline-flex items-center">
                                   <span>Yêu cầu: <b className="font-mono font-bold text-slate-800">{item.tongSoLuong}</b></span>
-                                  {isManager && (
-                                    <>
-                                      <span className="text-slate-300 mx-1.5">|</span>
-                                      <b className="font-mono font-bold text-emerald-600" title="Số lượng thực tồn kho">{item.thucTon ?? 0}</b>
-                                    </>
-                                  )}
+                                  <span className="text-slate-300 mx-1.5">|</span>
+                                  <b className="font-mono font-bold text-emerald-600" title="Thực tồn khả dụng">{item.thucTon ?? 0}</b>
+                                  <span className="font-mono text-[10px] text-slate-400 ml-0.5" title="Tồn hệ thống">({item.tonHeThong ?? item.thucTon ?? 0})</span>
                                 </span>
                                 <span className="inline-flex items-center gap-1.5">
                                   <span>Đã nhặt:</span>
@@ -1642,19 +1638,16 @@ export function LogisticsBatchPacking({ currentStep = 1, onStepChange }: Logisti
                           </div>
                         </td>
 
-                        {/* Yêu cầu (và Thực tồn nếu là Thủ kho) */}
+                        {/* Yêu cầu | Thực tồn (tồn hệ thống) */}
                         <td className="hidden md:table-cell text-center py-2.5 px-3.5 align-middle whitespace-nowrap">
                           <span className="inline-block min-w-[28px] px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-mono font-bold text-sm">
                             {item.tongSoLuong}
                           </span>
-                          {isManager && (
-                            <>
-                              <span className="text-slate-300 mx-1.5">/</span>
-                              <span className="inline-block min-w-[28px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono font-bold text-xs" title="Số lượng thực tồn kho">
-                                {item.thucTon || 0}
-                              </span>
-                            </>
-                          )}
+                          <span className="text-slate-300 mx-1.5">|</span>
+                          <span className="inline-flex items-baseline gap-0.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono font-bold text-xs" title="Thực tồn khả dụng (Tồn hệ thống)">
+                            <span>{item.thucTon ?? 0}</span>
+                            <span className="text-[10px] font-normal text-slate-400">({item.tonHeThong ?? item.thucTon ?? 0})</span>
+                          </span>
                         </td>
 
                         {/* Đã nhặt hoặc nhãn badge khi đã hoàn thành */}

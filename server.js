@@ -10198,7 +10198,8 @@ app.get('/api/logistics/material-picking', async (req, res) => {
             tongSoLuong: 0,
             tongDaNhat: 0,
             _heldAcc: 0,
-            thucTon: userCtx.isManager ? stockInfo.thucTon : undefined,
+            thucTon: stockInfo.thucTon,
+            tonHeThong: stockInfo.totalStock,
             ngayGiao: ticket.saleOrder?.ngayGiao || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString('vi-VN') : undefined),
             orders: []
           });
@@ -10208,9 +10209,8 @@ app.get('/api/logistics/material-picking', async (req, res) => {
         batchItem.tongSoLuong += (item.requestedQty || 0);
         batchItem.tongDaNhat += (item.pickedQty || 0);
         batchItem._heldAcc = (batchItem._heldAcc || 0) + stockInfo.heldForThisItem;
-        if (userCtx.isManager) {
-          batchItem.thucTon = Math.min(stockInfo.totalStock, stockInfo.freeStock + Math.min(stockInfo.totalHeld, batchItem._heldAcc));
-        }
+        batchItem.thucTon = Math.min(stockInfo.totalStock, stockInfo.freeStock + Math.min(stockInfo.totalHeld, batchItem._heldAcc));
+        batchItem.tonHeThong = stockInfo.totalStock;
 
         let custName = ticket.saleOrder?.customer?.name;
         let custAddress = ticket.saleOrder?.diaChiGiaoHang || ticket.saleOrder?.customer?.address || null;
@@ -10232,6 +10232,7 @@ app.get('/api/logistics/material-picking', async (req, res) => {
           soLuongTrongDon: item.requestedQty || 0,
           daNhatTrongDon: item.pickedQty || 0,
           thucTon: stockInfo.thucTon,
+          tonHeThong: stockInfo.totalStock,
           ngayGiao: ticket.saleOrder?.ngayGiao || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString('vi-VN') : undefined),
           createdAt: ticket.createdAt,
           assignedTo: ticket.assignedTo?.fullName,
@@ -10492,7 +10493,8 @@ app.get('/api/logistics/batch-packing', async (req, res) => {
             tongSoLuong: 0,
             tongDaNhat: 0,
             _heldAcc: 0,
-            thucTon: userCtx.isManager ? stockInfo.thucTon : undefined,
+            thucTon: stockInfo.thucTon,
+            tonHeThong: stockInfo.totalStock,
             ngayGiao: ticket.saleOrder?.ngayGiao || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString('vi-VN') : undefined),
             orders: []
           });
@@ -10502,9 +10504,8 @@ app.get('/api/logistics/batch-packing', async (req, res) => {
         batchItem.tongSoLuong += (item.requestedQty || 0);
         batchItem.tongDaNhat += (item.pickedQty || 0);
         batchItem._heldAcc = (batchItem._heldAcc || 0) + stockInfo.heldForThisItem;
-        if (userCtx.isManager) {
-          batchItem.thucTon = Math.min(stockInfo.totalStock, stockInfo.freeStock + Math.min(stockInfo.totalHeld, batchItem._heldAcc));
-        }
+        batchItem.thucTon = Math.min(stockInfo.totalStock, stockInfo.freeStock + Math.min(stockInfo.totalHeld, batchItem._heldAcc));
+        batchItem.tonHeThong = stockInfo.totalStock;
 
         let custName = ticket.saleOrder?.customer?.name;
         let custAddress = ticket.saleOrder?.diaChiGiaoHang || ticket.saleOrder?.customer?.address || null;
@@ -10526,6 +10527,7 @@ app.get('/api/logistics/batch-packing', async (req, res) => {
           soLuongTrongDon: item.requestedQty || 0,
           daNhatTrongDon: item.pickedQty || 0,
           thucTon: stockInfo.thucTon,
+          tonHeThong: stockInfo.totalStock,
           ngayGiao: ticket.saleOrder?.ngayGiao || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString('vi-VN') : undefined),
           createdAt: ticket.createdAt,
           assignedTo: ticket.assignedTo?.fullName,
