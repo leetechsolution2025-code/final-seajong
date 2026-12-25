@@ -16174,15 +16174,19 @@ app.post('/api/production/defects', async (req, res) => {
       }
     }
 
-    // Fallback tìm customerId qua mã đơn hàng hoặc tên khách hàng nếu chưa có
-    if (!customerId && body.orderNumber) {
+    // Fallback tìm customerId & saleOrderId qua mã đơn hàng (ID-First)
+    let resolvedSaleOrderId = body.saleOrderId ? String(body.saleOrderId).trim() : null;
+    if (body.orderNumber) {
       const foundOrder = await prisma.saleOrder.findFirst({
         where: { code: String(body.orderNumber).trim() },
-        select: { customerId: true, customer: { select: { id: true, name: true } } }
+        select: { id: true, customerId: true, customer: { select: { id: true, name: true } } }
       });
-      if (foundOrder?.customerId) {
-        customerId = foundOrder.customerId;
-        if (!customerName && foundOrder.customer?.name) customerName = foundOrder.customer.name;
+      if (foundOrder) {
+        if (!resolvedSaleOrderId) resolvedSaleOrderId = foundOrder.id;
+        if (!customerId && foundOrder.customerId) {
+          customerId = foundOrder.customerId;
+          if (!customerName && foundOrder.customer?.name) customerName = foundOrder.customer.name;
+        }
       }
     }
     if (!customerId && customerName) {
@@ -16212,13 +16216,31 @@ app.post('/api/production/defects', async (req, res) => {
           ? body.code
           : `${prefix}-${timestamp}-${String(nextNumber + i).padStart(2, '0')}`;
 
+      const itemProductCode = it.productCode || body.productCode || 'SP-001';
+      const itemProductName = it.productName || body.productName || 'Sản phẩm';
+      let resolvedInvId = it.inventoryItemId || body.inventoryItemId || null;
+      if (!resolvedInvId) {
+        const foundInv = await prisma.inventoryItem.findFirst({
+          where: {
+            OR: [
+              ...(itemProductCode ? [{ code: String(itemProductCode).trim() }] : []),
+              ...(itemProductName ? [{ tenHang: String(itemProductName).trim() }] : []),
+            ],
+          },
+          select: { id: true },
+        });
+        if (foundInv?.id) resolvedInvId = foundInv.id;
+      }
+
       const created = await prisma.defectRecord.create({
         data: {
           code: itemCode,
           source,
           status: body.status || 'NEW',
-          productName: it.productName || body.productName || 'Sản phẩm',
-          productCode: it.productCode || body.productCode || 'SP-001',
+          productName: itemProductName,
+          productCode: itemProductCode,
+          inventoryItemId: resolvedInvId,
+          saleOrderId: resolvedSaleOrderId,
           quantity: parseInt(it.quantity, 10) || 1,
           description: body.description || '',
           mediaUrls: JSON.stringify(mediaUrls),
@@ -16251,6 +16273,10 @@ app.post('/api/production/defects', async (req, res) => {
           paidAmount: Math.abs(refundAmount),
           dueDate: new Date(),
           status: 'PAID',
+          txType: 'return_deduction',
+          isNonCash: 1,
+          debitAccount: '5212',
+          creditAccount: '131',
           description: descDebt,
           referenceId: code,
         }

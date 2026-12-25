@@ -270,19 +270,23 @@ export const EventOffcanvas: React.FC<EventOffcanvasProps> = ({
     return [];
   });
 
-  // Tải danh sách sự kiện thực tế từ SQLite Database
+  // Tải danh sách sự kiện thực tế từ SQLite Database (khóa theo email/id để tránh vòng lặp vô hạn)
+  const sessionUserKey = `${sessionUser.id || ''}|${sessionUser.email || ''}`;
+  const onEventsChangeRef = React.useRef(onEventsChange);
+  onEventsChangeRef.current = onEventsChange;
   useEffect(() => {
     let isMounted = true;
     calendarEventService.getMyEvents(sessionUser).then((items) => {
       if (isMounted && Array.isArray(items)) {
         setPlannerItems(items);
-        onEventsChange?.(items);
+        onEventsChangeRef.current?.(items);
       }
     });
     return () => {
       isMounted = false;
     };
-  }, [isOpen, sessionUser, onEventsChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, sessionUserKey]);
 
   const savePlannerItems = useCallback((newItems: PlannerItem[]) => {
     setPlannerItems(newItems);

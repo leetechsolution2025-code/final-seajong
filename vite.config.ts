@@ -169,11 +169,19 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:3005',
+        target: 'http://127.0.0.1:3005',
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (_err, _req, res) => {
+            if (res && !res.headersSent && typeof (res as any).writeHead === 'function') {
+              (res as any).writeHead(503, { 'Content-Type': 'application/json' });
+              (res as any).end(JSON.stringify({ error: 'Backend đang khởi động lại, vui lòng thử lại sau 1 giây.' }));
+            }
+          });
+        },
       },
       '/uploads': {
-        target: 'http://localhost:3005',
+        target: 'http://127.0.0.1:3005',
         changeOrigin: true,
       },
     },

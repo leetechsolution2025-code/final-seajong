@@ -247,6 +247,7 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
   });
 
   // Tải danh sách sự kiện từ SQLite Database cho đúng tài khoản đang đăng nhập
+  const sessionUserKey = `${sessionUser.id || ''}|${sessionUser.email || ''}`;
   useEffect(() => {
     let isMounted = true;
     calendarEventService.getMyEvents(sessionUser).then((items) => {
@@ -257,7 +258,8 @@ export const BomOverviewView: React.FC<BomOverviewViewProps> = ({ onNavigate: _o
     return () => {
       isMounted = false;
     };
-  }, [sessionUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUserKey]);
 
   // Tính số lượng sự kiện diễn ra trong ngày hôm nay
   const todayEventsCount = useMemo(() => {

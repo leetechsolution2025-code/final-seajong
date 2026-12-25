@@ -141,50 +141,72 @@ export function setLocalCachedEvents(userEmail: string, items: PlannerItem[]): v
  * Service quản lý Lịch sự kiện cá nhân kết nối SQLite Database
  * Đảm bảo: Lịch của ai người đó xem (Phân quyền và cô lập dữ liệu cấp người dùng)
  */
+const inFlightEventsRequests = new Map<string, Promise<PlannerItem[]>>();
+const lastFetchedAtByUser = new Map<string, number>();
+
 export const calendarEventService = {
   /**
    * Tải danh sách sự kiện từ SQLite Database cho người dùng hiện tại
+   * (Có khử trùng lặp request song song & chống spam khi backend đang khởi động lại)
    */
   async getMyEvents(customUser?: UserProfile): Promise<PlannerItem[]> {
     const user = customUser || getCurrentSessionUser();
     const userEmail = user.email || user.id;
+    const reqKey = `${userEmail}|${user.id || ''}`;
 
-    try {
-      const queryParams = new URLSearchParams({
-        userEmail: userEmail,
-        userId: user.id || userEmail,
-      });
+    const existing = inFlightEventsRequests.get(reqKey);
+    if (existing) return existing;
 
-      const res = await fetch(`/api/calendar-events?${queryParams.toString()}`);
-      if (res.ok) {
-        const events: CalendarEventDTO[] = await res.json();
-        const plannerItems: PlannerItem[] = events.map((ev) => ({
-          id: ev.id,
-          title: ev.title,
-          description: ev.description || '',
-          date: ev.date,
-          endDate: ev.endDate || undefined,
-          timeStart: ev.timeStart || '08:00',
-          timeEnd: ev.timeEnd || '09:00',
-          location: ev.location || undefined,
-          category: (ev.category as any) || 'meeting',
-          priority: (ev.priority as any) || 'high',
-          status: (ev.status as any) || 'todo',
-          assigneeName: ev.assigneeName || user.name,
-          type: 'event',
-          createdAt: ev.createdAt || new Date().toISOString(),
-        }));
-
-        // Đồng bộ vào cache của chính người dùng này
-        setLocalCachedEvents(userEmail, plannerItems);
-        return plannerItems;
-      }
-    } catch (err) {
-      console.warn('Không thể kết nối đến máy chủ SQLite DB, sử dụng dữ liệu bộ nhớ đệm:', err);
+    const lastAt = lastFetchedAtByUser.get(reqKey) || 0;
+    if (Date.now() - lastAt < 1500) {
+      return getLocalCachedEvents(userEmail);
     }
 
-    // Nếu mạng chậm hoặc server chưa sẵn sàng, trả về cache của user
-    return getLocalCachedEvents(userEmail);
+    const promise = (async () => {
+      try {
+        const queryParams = new URLSearchParams({
+          userEmail: userEmail,
+          userId: user.id || userEmail,
+        });
+
+        const res = await fetch(`/api/calendar-events?${queryParams.toString()}`);
+        lastFetchedAtByUser.set(reqKey, Date.now());
+        if (res.ok) {
+          const events: CalendarEventDTO[] = await res.json();
+          const plannerItems: PlannerItem[] = events.map((ev) => ({
+            id: ev.id,
+            title: ev.title,
+            description: ev.description || '',
+            date: ev.date,
+            endDate: ev.endDate || undefined,
+            timeStart: ev.timeStart || '08:00',
+            timeEnd: ev.timeEnd || '09:00',
+            location: ev.location || undefined,
+            category: (ev.category as any) || 'meeting',
+            priority: (ev.priority as any) || 'high',
+            status: (ev.status as any) || 'todo',
+            assigneeName: ev.assigneeName || user.name,
+            type: 'event',
+            createdAt: ev.createdAt || new Date().toISOString(),
+          }));
+
+          // Đồng bộ vào cache của chính người dùng này
+          setLocalCachedEvents(userEmail, plannerItems);
+          return plannerItems;
+        }
+      } catch (err) {
+        lastFetchedAtByUser.set(reqKey, Date.now());
+        console.warn('Không thể kết nối đến máy chủ SQLite DB, sử dụng dữ liệu bộ nhớ đệm:', err);
+      } finally {
+        inFlightEventsRequests.delete(reqKey);
+      }
+
+      // Nếu mạng chậm hoặc server chưa sẵn sàng, trả về cache của user
+      return getLocalCachedEvents(userEmail);
+    })();
+
+    inFlightEventsRequests.set(reqKey, promise);
+    return promise;
   },
 
   /**

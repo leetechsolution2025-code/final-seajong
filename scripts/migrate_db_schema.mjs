@@ -308,6 +308,62 @@ export const MIGRATIONS = [
       }
     },
   },
+  {
+    version: '003_defect_record_id_links',
+    name: 'Khép kín luồng Hàng lỗi/Trả hàng khách hàng: bổ sung saleOrderId & inventoryItemId cho DefectRecord + gắn txType return_deduction',
+    async up(db, { dbRun, hasTable, ensureColumn }) {
+      if (await hasTable(db, 'DefectRecord')) {
+        await ensureColumn(db, 'DefectRecord', 'saleOrderId', 'TEXT');
+        await ensureColumn(db, 'DefectRecord', 'inventoryItemId', 'TEXT');
+
+        // Backfill saleOrderId theo mã đơn khớp tuyệt đối (SaleOrder.code = DefectRecord.orderNumber)
+        if (await hasTable(db, 'SaleOrder')) {
+          await dbRun(
+            db,
+            `UPDATE "DefectRecord"
+             SET "saleOrderId" = (
+               SELECT so.id FROM "SaleOrder" so
+               WHERE TRIM(so.code) = TRIM("DefectRecord"."orderNumber")
+               LIMIT 1
+             )
+             WHERE ("saleOrderId" IS NULL OR "saleOrderId" = '')
+               AND "orderNumber" IS NOT NULL AND TRIM("orderNumber") != ''`
+          );
+        }
+
+        // Backfill inventoryItemId theo mã hàng khớp tuyệt đối (ưu tiên code, sau đó tên hàng chính xác)
+        if (await hasTable(db, 'InventoryItem')) {
+          await dbRun(
+            db,
+            `UPDATE "DefectRecord"
+             SET "inventoryItemId" = COALESCE(
+               (SELECT ii.id FROM "InventoryItem" ii WHERE TRIM(ii.code) = TRIM("DefectRecord"."productCode") LIMIT 1),
+               (SELECT ii.id FROM "InventoryItem" ii WHERE TRIM(ii.tenHang) = TRIM("DefectRecord"."productName") LIMIT 1)
+             )
+             WHERE ("inventoryItemId" IS NULL OR "inventoryItemId" = '')`
+          );
+        }
+
+        await dbRun(db, `CREATE INDEX IF NOT EXISTS idx_defect_sale_order ON "DefectRecord"("saleOrderId")`);
+        await dbRun(db, `CREATE INDEX IF NOT EXISTS idx_defect_inventory_item ON "DefectRecord"("inventoryItemId")`);
+      }
+
+      // Chuẩn hóa các bản ghi Debt trả lại hàng cũ (ERR-/WR-) sang txType = 'return_deduction' & isNonCash = 1
+      if (await hasTable(db, 'Debt')) {
+        await dbRun(
+          db,
+          `UPDATE "Debt"
+           SET "txType" = 'return_deduction',
+               "isNonCash" = 1,
+               "debitAccount" = COALESCE("debitAccount", '5212'),
+               "creditAccount" = COALESCE("creditAccount", '131')
+           WHERE "type" = 'RECEIVABLE'
+             AND ("referenceId" LIKE 'ERR-%' OR "referenceId" LIKE 'WR-%' OR "referenceId" LIKE 'KH-TRA-%')
+             AND ("txType" IS NULL OR "txType" = '' OR "txType" = 'manual')`
+        );
+      }
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {

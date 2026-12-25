@@ -3055,6 +3055,8 @@ model DefectRecord {
 
   customerName    String?
   customerId      String?
+  saleOrderId     String?
+  inventoryItemId String?
   orderNumber     String?
   customerPhone   String?
   customerAddress String?
