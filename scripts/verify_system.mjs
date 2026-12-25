@@ -345,6 +345,21 @@ async function runLayer4StaticCodeAndSqlAudit() {
       } else {
         fail('Phát hiện tên cột SQL không tồn tại trong DB', [...new Set(badSqlCols)].slice(0, 8).join('; '));
       }
+
+      // 4.3. Khóa Schema: 100% bảng thật trong dev.db phải được khai báo trong prisma/schema.prisma
+      const prismaSchemaSrc = fs.readFileSync(path.join(ROOT, 'prisma', 'schema.prisma'), 'utf8');
+      const schemaMapped = new Set([...prismaSchemaSrc.matchAll(/@@map\("([^"]+)"\)/g)].map((m) => m[1]));
+      const schemaModels = new Set([...prismaSchemaSrc.matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]));
+      const implicitTables = new Set(['_ClientToModule', '_ProductCategories']);
+      const unmappedTables = tableRows
+        .map((r) => r.name)
+        .filter((n) => !n.startsWith('sqlite_') && !n.startsWith('_prisma_') && !implicitTables.has(n))
+        .filter((n) => !schemaMapped.has(n) && !schemaModels.has(n));
+      if (unmappedTables.length === 0) {
+        pass(`Khóa Schema (100% bảng trong dev.db đã có trong prisma/schema.prisma)`, `${tableRows.length} bảng`);
+      } else {
+        fail('Phát hiện bảng nằm ngoài prisma/schema.prisma', unmappedTables.slice(0, 8).join(', '));
+      }
     } finally {
       db.close();
     }

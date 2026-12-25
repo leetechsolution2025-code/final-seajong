@@ -3515,3 +3515,922 @@ model SupplierSupplementaryItem {
   @@index([supplierId, status])
   @@index([qualityInspectionId])
 }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RAW SQLITE TABLES MAPPED TO PRISMA SCHEMA (Step DB-1: Single Schema-as-Code)
+// ══════════════════════════════════════════════════════════════════════════════
+
+model InternalArchiveDocument {
+  id String @id
+  code String?
+  title String?
+  category String?
+  departmentCode String?
+  departmentName String?
+  version String?
+  effectiveDate String?
+  status String?
+  visibility String?
+  summary String?
+  fileName String?
+  fileType String?
+  fileSize Int?
+  fileUrl String?
+  isPinned Int?
+  downloadCount Int?
+  uploadedById String?
+  uploadedByName String?
+  createdAt String?
+  updatedAt String?
+}
+
+model LogisticsRetentionConfig {
+  scope String @id
+  enabled Int?
+  retentionDays Int?
+  applyInProgress Int?
+  applyCompleted Int?
+  lastRunAt String?
+  lastDeletedCount Int?
+  updatedAt String?
+}
+
+model SeajongMigrations {
+  version String @id
+  name String?
+  applied_at String?
+  @@map("_seajong_migrations")
+}
+
+model AccountingChartOfAccounts {
+  code String @id
+  name String?
+  level Int?
+  parent_code String?
+  nature String?
+  is_active Int?
+  created_at String?
+  @@map("accounting_chart_of_accounts")
+}
+
+model AccountingJournalEntries {
+  id String @id
+  entry_number String?
+  entry_date String?
+  document_date String?
+  reference_code String?
+  source_module String?
+  source_label String?
+  description String?
+  total_amount Float?
+  status String?
+  status_label String?
+  created_by String?
+  posted_by String?
+  created_at String?
+  updated_at String?
+  @@map("accounting_journal_entries")
+}
+
+model AccountingJournalLines {
+  id String @id
+  entry_id String?
+  line_number Int?
+  account_id String?
+  account_code String?
+  account_name String?
+  type String?
+  amount Float?
+  description String?
+  partner String?
+  partner_type String?
+  created_at String?
+  @@map("accounting_journal_lines")
+}
+
+model AccountingOpeningBalances {
+  id String @id
+  period String?
+  account_code String?
+  opening_debit Float?
+  opening_credit Float?
+  created_at String?
+  @@map("accounting_opening_balances")
+}
+
+model AdminHrItems {
+  id String @id
+  category String?
+  title String?
+  sub String?
+  value String?
+  status String?
+  date String?
+  department String?
+  owner String?
+  priority String?
+  description String?
+  progress Int?
+  target Int?
+  email String?
+  phone String?
+  location String?
+  tags String?
+  salary String?
+  deadline String?
+  extra_json String?
+  updated_at String?
+  @@map("admin_hr_items")
+}
+
+model AdvancePayments {
+  id String @id
+  code String?
+  employee_name String?
+  employee_code String?
+  department String?
+  purpose String?
+  project String?
+  amount Float?
+  requested_date String?
+  payment_method String?
+  bank_name String?
+  bank_account String?
+  bank_account_name String?
+  status String?
+  review_status String?
+  approver String?
+  approved_date String?
+  reject_reason String?
+  rejected_date String?
+  deadline_refund String?
+  note String?
+  attached_docs_count Int?
+  created_at String?
+  updated_at String?
+  approved_amount Float?
+  @@map("advance_payments")
+}
+
+model AdvanceSettlements {
+  id String @id
+  advance_id String?
+  advance_code String?
+  settlement_code String?
+  employee_name String?
+  employee_code String?
+  department String?
+  purpose String?
+  project String?
+  advance_amount Float?
+  approved_date String?
+  approver String?
+  deadline_refund String?
+  settlement_date String?
+  actual_spent Float?
+  status String?
+  invoices String?
+  note String?
+  created_at String?
+  updated_at String?
+  @@map("advance_settlements")
+}
+
+model BankLoanDrawdowns {
+  id String @id
+  loan_id String?
+  drawdown_code String?
+  drawdown_date String?
+  maturity_date String?
+  amount Float?
+  paid_principal Float?
+  remaining_principal Float?
+  interest_rate Float?
+  purpose String?
+  status String?
+  created_at String?
+  @@map("bank_loan_drawdowns")
+}
+
+model BankLoanRepayments {
+  id String @id
+  loan_id String?
+  repayment_code String?
+  repayment_date String?
+  principal_amount Float?
+  interest_amount Float?
+  payment_method String?
+  created_by String?
+  created_at String?
+  @@map("bank_loan_repayments")
+}
+
+model BankLoans {
+  id String @id
+  code String?
+  bank_name String?
+  contract_code String?
+  facility_type String?
+  facility_label String?
+  term_type String?
+  loan_limit Float?
+  paid_principal Float?
+  remaining_principal Float?
+  due_within_12m Float?
+  interest_rate String?
+  interest_rate_val Float?
+  interest_type String?
+  interest_payment_day Int?
+  monthly_interest_est Float?
+  start_date String?
+  maturity_date String?
+  collateral_asset_id String?
+  collateral_name String?
+  collateral_value Float?
+  bank_account_id String?
+  bank_account_number String?
+  status String?
+  status_label String?
+  loan_type String?
+  notes String?
+  created_at String?
+  updated_at String?
+  @@map("bank_loans")
+}
+
+model CalendarEvents {
+  id String @id
+  userId String?
+  userEmail String?
+  title String?
+  description String?
+  date String?
+  endDate String?
+  timeStart String?
+  timeEnd String?
+  location String?
+  category String?
+  priority String?
+  status String?
+  assigneeName String?
+  createdAt String?
+  updatedAt String?
+  @@map("calendar_events")
+}
+
+model CashAndBankAssets {
+  id String @id
+  code String?
+  name String?
+  type String?
+  account_number String?
+  bank_name String?
+  branch String?
+  balance Float?
+  currency String?
+  term_months Int?
+  interest_rate Float?
+  start_date String?
+  maturity_date String?
+  manager_name String?
+  status String?
+  notes String?
+  created_at String?
+  updated_at String?
+  @@map("cash_and_bank_assets")
+}
+
+model Contracts {
+  id String @id
+  contract_code String?
+  project_name String?
+  investor_name String?
+  package_scope String?
+  contract_value Float?
+  disbursed_value Float?
+  disbursed_percent Float?
+  sign_date String?
+  handover_deadline String?
+  warranty_months Int?
+  status String?
+  status_label String?
+  lead_person String?
+  lead_role String?
+  bank_guarantee String?
+  documents_count Int?
+  payment_stages_json String?
+  history_json String?
+  created_at String?
+  updated_at String?
+  quotation_code String?
+  @@map("contracts")
+}
+
+model DebtOrderSnapshots {
+  order_code String @id
+  order_id String?
+  order_type String?
+  partner_id String?
+  partner_name String?
+  total_amount Float?
+  items_json String?
+  updated_at String?
+  @@map("debt_order_snapshots")
+}
+
+model DebtPayables {
+  id String @id
+  code String?
+  supplier_name String?
+  supplier_address String?
+  po_code String?
+  total_amount Float?
+  paid_amount Float?
+  remaining_amount Float?
+  due_date String?
+  status String?
+  status_label String?
+  accountant String?
+  notes String?
+  entries_json String?
+  created_at String?
+  updated_at String?
+  partner_type String?
+  @@map("debt_payables")
+}
+
+model DebtReceivables {
+  id String @id
+  code String?
+  customer_name String?
+  customer_address String?
+  project_name String?
+  contract_value Float?
+  paid_amount Float?
+  remaining_amount Float?
+  due_date String?
+  status String?
+  status_label String?
+  manager_name String?
+  notes String?
+  entries_json String?
+  created_at String?
+  updated_at String?
+  customer_id String?
+  @@map("debt_receivables")
+}
+
+model DebtTransactions {
+  id String @id
+  debt_kind String?
+  debt_id String?
+  partner_id String?
+  partner_code String?
+  doc_type String?
+  doc_code String?
+  doc_date String?
+  amount Float?
+  paid_amount Float?
+  description String?
+  created_at String?
+  @@map("debt_transactions")
+}
+
+model FinancialExpenses {
+  id String @id
+  code String?
+  title String?
+  category String?
+  category_label String?
+  amount Float?
+  department String?
+  spend_date String?
+  spender String?
+  status String?
+  status_label String?
+  notes String?
+  created_at String?
+  updated_at String?
+  debit_account String?
+  debit_account_name String?
+  credit_account String?
+  credit_account_name String?
+  operation_type String?
+  proposer String?
+  @@map("financial_expenses")
+}
+
+model FinancialInitialDeclarations {
+  period String @id
+  data_json String?
+  updated_at String?
+  @@map("financial_initial_declarations")
+}
+
+model FinancialReportSnapshots {
+  id String @id
+  period_key String?
+  year Int?
+  month Int?
+  report_type String?
+  payload_json String?
+  created_by String?
+  created_at String?
+  @@map("financial_report_snapshots")
+}
+
+model FinancialVouchers {
+  id String @id
+  voucher_code String?
+  voucher_type String?
+  date String?
+  partner_type String?
+  partner_name String?
+  partner_code String?
+  payer_receiver_name String?
+  address String?
+  phone String?
+  amount Float?
+  amount_in_words String?
+  reason String?
+  payment_method String?
+  debit_account String?
+  credit_account String?
+  reference_code String?
+  stage_title String?
+  notes String?
+  creator String?
+  accountant String?
+  cashier String?
+  director String?
+  has_stamp Int?
+  status String?
+  metadata_json String?
+  created_at String?
+  updated_at String?
+  tx_type String?
+  partner_id String?
+  @@map("financial_vouchers")
+}
+
+model FiscalPeriods {
+  id String @id
+  year Int?
+  month Int?
+  period_key String?
+  status String?
+  locked_by String?
+  locked_at String?
+  unlocked_by String?
+  unlocked_at String?
+  note String?
+  created_at String?
+  updated_at String?
+  @@map("fiscal_periods")
+}
+
+model FiscalYearRollovers {
+  id String @id
+  from_year Int?
+  to_year Int?
+  revenue_vnd Float?
+  expense_vnd Float?
+  profit_before_tax_vnd Float?
+  cit_rate_pct Float?
+  cit_expense_vnd Float?
+  net_profit_vnd Float?
+  vat_carryforward_vnd Float?
+  carried_accounts_count Int?
+  closing_entry_id String?
+  snapshot_id String?
+  closed_by String?
+  closed_at String?
+  created_at String?
+  updated_at String?
+  @@map("fiscal_year_rollovers")
+}
+
+model FixedAssetDepreciations {
+  id String @id
+  asset_id String?
+  period String?
+  depreciation_amount Float?
+  residual_value_after Float?
+  journal_entry_id String?
+  created_at String?
+  @@map("fixed_asset_depreciations")
+}
+
+model FixedAssetMaintenances {
+  id String @id
+  asset_id String?
+  maintenance_date String?
+  title String?
+  description String?
+  cost Float?
+  technician String?
+  status String?
+  created_at String?
+  @@map("fixed_asset_maintenances")
+}
+
+model FixedAssets {
+  id String @id
+  code String?
+  name String?
+  category String?
+  category_label String?
+  original_price Float?
+  residual_value Float?
+  accumulated_depreciation Float?
+  department String?
+  department_key String?
+  manager_name String?
+  status String?
+  status_label String?
+  serial_number String?
+  purchased_date String?
+  depreciation_months Int?
+  depreciation_start_date String?
+  maintenance_cycle String?
+  warranty_expire_date String?
+  notes String?
+  account_code String?
+  depreciation_account_code String?
+  created_at String?
+  updated_at String?
+  @@map("fixed_assets")
+}
+
+model Goods {
+  id String @id
+  code String?
+  name String?
+  category String?
+  warehouse String?
+  image_url String?
+  system_stock Float?
+  reserved_stock Float?
+  min_stock Float?
+  actual_stock Float?
+  unit String?
+  purchase_price Float?
+  cost_price Float?
+  selling_price Float?
+  supplier String?
+  brand String?
+  length Float?
+  width Float?
+  thickness Float?
+  status String?
+  status_label String?
+  notes String?
+  created_at String?
+  updated_at String?
+  @@map("goods")
+}
+
+model InvoiceEmailConfigs {
+  id String @id
+  label String?
+  provider_type String?
+  imap_host String?
+  imap_port Int?
+  use_tls Int?
+  reject_unauthorized Int?
+  email_address String?
+  username String?
+  encrypted_password String?
+  mailbox_folder String?
+  sync_interval_minutes Int?
+  lookback_days Int?
+  auto_sync_enabled Int?
+  mark_as_seen Int?
+  last_synced_at String?
+  last_sync_status String?
+  last_sync_message String?
+  total_imported_count Int?
+  is_active Int?
+  created_at String?
+  updated_at String?
+  @@map("invoice_email_configs")
+}
+
+model Invoices {
+  id String @id
+  invoice_number String?
+  invoice_series String?
+  invoice_type String?
+  issue_date String?
+  partner_name String?
+  partner_tax_code String?
+  subtotal Float?
+  vat_rate Float?
+  vat_amount Float?
+  total_amount Float?
+  payment_method String?
+  is_vat_deductible Int?
+  is_cit_deductible Int?
+  deductible_note String?
+  status String?
+  linked_order_code String?
+  journal_entry_id String?
+  created_at String?
+  updated_at String?
+  purchase_order_id String?
+  sale_order_id String?
+  match_status String?
+  match_note String?
+  @@map("invoices")
+}
+
+model MonthlyPayrolls {
+  id Int @id
+  user_id Int?
+  employee_code String?
+  employee_name String?
+  department String?
+  position String?
+  month Int?
+  year Int?
+  base_salary Float?
+  insurance_salary Float?
+  standard_workdays Float?
+  actual_workdays Float?
+  work_salary Float?
+  meal_allowance Float?
+  fuel_allowance Float?
+  phone_allowance Float?
+  seniority_allowance Float?
+  total_allowance Float?
+  total_ot_converted Float?
+  ot_salary Float?
+  bonus_amount Float?
+  insurance_deduction Float?
+  corporate_insurance Float?
+  tax_deduction Float?
+  advance_or_penalties Float?
+  net_salary Float?
+  status String?
+  is_payroll_confirmed Int?
+  notes String?
+  updated_at String?
+  @@map("monthly_payrolls")
+}
+
+model OpeningBalanceLocks {
+  id String @id
+  year Int?
+  is_locked Int?
+  locked_by String?
+  locked_at String?
+  note String?
+  created_at String?
+  updated_at String?
+  @@map("opening_balance_locks")
+}
+
+model PaymentOrders {
+  id String @id
+  order_code String?
+  ref_type String?
+  ref_id String?
+  ref_code String?
+  title String?
+  beneficiary_name String?
+  beneficiary_code String?
+  department String?
+  amount Float?
+  amount_in_words String?
+  payment_method String?
+  bank_name String?
+  bank_account String?
+  bank_branch String?
+  purpose String?
+  due_date String?
+  approved_by String?
+  approved_date String?
+  approval_note String?
+  status String?
+  status_label String?
+  executed_by String?
+  executed_date String?
+  voucher_id String?
+  created_at String?
+  updated_at String?
+  @@map("payment_orders")
+}
+
+model Quotations {
+  id String @id
+  code String?
+  customer_name String?
+  project_name String?
+  contact_person String?
+  phone String?
+  category String?
+  total_value Float?
+  created_date String?
+  effective_date String?
+  creator_name String?
+  status String?
+  status_label String?
+  notes String?
+  items_json String?
+  created_at String?
+  updated_at String?
+  customer_address String?
+  attachment_name String?
+  attachment_size String?
+  attachment_url String?
+  attachments String?
+  tender_code String?
+  customer_multiplier Float?
+  total_quantity Int?
+  vat_rate Float?
+  @@map("quotations")
+}
+
+model RecruitmentCandidates {
+  id String @id
+  code String?
+  name String?
+  phone String?
+  email String?
+  position String?
+  department String?
+  source String?
+  experience String?
+  expected_salary String?
+  applied_date String?
+  stage String?
+  rating Int?
+  cv_file String?
+  interviewer String?
+  notes String?
+  extra_json String?
+  created_at String?
+  updated_at String?
+  @@map("recruitment_candidates")
+}
+
+model RecruitmentInterviews {
+  id String @id
+  code String?
+  candidate_id String?
+  candidate_name String?
+  phone String?
+  position String?
+  department String?
+  round String?
+  interview_date String?
+  interview_time String?
+  format String?
+  location String?
+  interviewer String?
+  score Float?
+  result String?
+  notes String?
+  extra_json String?
+  created_at String?
+  updated_at String?
+  @@map("recruitment_interviews")
+}
+
+model RecruitmentRequests {
+  id String @id
+  code String?
+  title String?
+  department String?
+  requester String?
+  quantity Int?
+  filled Int?
+  type String?
+  salary_range String?
+  experience String?
+  deadline String?
+  priority String?
+  status String?
+  description String?
+  extra_json String?
+  created_at String?
+  updated_at String?
+  @@map("recruitment_requests")
+}
+
+model RecurringExpenseSchedules {
+  id String @id
+  code String?
+  title String?
+  beneficiary_name String?
+  department String?
+  amount Float?
+  is_variable Int?
+  due_day Int?
+  cycle String?
+  debit_account String?
+  payment_method String?
+  bank_name String?
+  bank_account String?
+  status String?
+  notes String?
+  created_at String?
+  updated_at String?
+  @@map("recurring_expense_schedules")
+}
+
+model SystemSettings {
+  id String @id
+  key String?
+  value String?
+  description String?
+  updated_at String?
+  @@map("system_settings")
+}
+
+model TaxObligations {
+  id String @id
+  tax_type String?
+  form_code String?
+  sub_item_code String?
+  period_type String?
+  period_key String?
+  year Int?
+  month Int?
+  quarter Int?
+  due_date String?
+  taxable_amount Float?
+  tax_amount Float?
+  deductible_amount Float?
+  payable_amount Float?
+  paid_amount Float?
+  status String?
+  note String?
+  created_at String?
+  updated_at String?
+  @@map("tax_obligations")
+}
+
+model TaxPitDependents {
+  id String @id
+  employee_id String?
+  employee_name String?
+  dependent_name String?
+  relationship String?
+  id_number String?
+  tax_code String?
+  birth_date String?
+  deduction_from String?
+  deduction_to String?
+  is_active Int?
+  note String?
+  created_at String?
+  updated_at String?
+  @@map("tax_pit_dependents")
+}
+
+model TrainingCourses {
+  id String @id
+  code String?
+  title String?
+  category String?
+  department String?
+  trainer String?
+  format String?
+  location String?
+  start_date String?
+  end_date String?
+  duration_hours Int?
+  budget Float?
+  status String?
+  progress Int?
+  enrolled_count Int?
+  max_capacity Int?
+  completion_rate Int?
+  avg_score Float?
+  description String?
+  materials String?
+  extra_json String?
+  created_at String?
+  updated_at String?
+  @@map("training_courses")
+}
+
+model UserPasswordOverrides {
+  user_id String @id
+  updated_at String?
+  @@map("user_password_overrides")
+}
+
+model WarehouseMovements {
+  id String @id
+  good_id String?
+  period String?
+  opening_stock Float?
+  in_stock Float?
+  out_stock Float?
+  closing_stock Float?
+  unit_price Float?
+  created_at String?
+  @@map("warehouse_movements")
+}
