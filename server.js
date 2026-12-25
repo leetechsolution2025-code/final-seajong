@@ -10130,6 +10130,7 @@ app.get('/api/logistics/material-picking', async (req, res) => {
       where: {
         type: { in: ['MATERIAL_PICKING', 'WARRANTY_MATERIAL'] },
         status: statusFilter,
+        ...(step === '1' ? { assignedToId: { not: null } } : {}),
       },
       orderBy: { updatedAt: 'desc' },
       take: step === '2' ? 100 : undefined,
@@ -10404,7 +10405,8 @@ app.get('/api/logistics/batch-packing', async (req, res) => {
     const rawTickets = await prisma.logisticsTicket.findMany({
       where: {
         type: "BATCH_PACKING",
-        status: statusFilter
+        status: statusFilter,
+        ...(step === '1' ? { assignedToId: { not: null } } : {}),
       },
       orderBy: { updatedAt: 'desc' },
       take: step === '2' ? 100 : undefined,
