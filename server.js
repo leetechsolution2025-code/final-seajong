@@ -15565,6 +15565,7 @@ app.post('/api/finance/bank-loans', async (req, res) => {
       },
       include: { disbursements: true }
     });
+    scheduleAccountingSync();
     res.status(201).json(newLoan);
   } catch (error) {
     console.error('POST /api/finance/bank-loans error:', error);
@@ -15576,6 +15577,7 @@ app.delete('/api/finance/bank-loans/:id', async (req, res) => {
   try {
     const { id } = req.params;
     await prisma.bankLoan.delete({ where: { id } });
+    scheduleAccountingSync();
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -15749,6 +15751,7 @@ app.post('/api/finance/expenses', async (req, res) => {
         ghiChu: body.ghiChu || '',
       }
     });
+    scheduleAccountingSync();
     res.status(201).json(created);
   } catch (err) {
     console.error('Lỗi POST /api/finance/expenses:', err);
@@ -15770,6 +15773,7 @@ app.patch('/api/finance/expenses/:id', async (req, res) => {
         ...(body.ghiChu !== undefined && { ghiChu: body.ghiChu }),
       }
     });
+    scheduleAccountingSync();
     res.json(updated);
   } catch (err) {
     console.error('Lỗi PATCH /api/finance/expenses/:id:', err);
@@ -15781,6 +15785,7 @@ app.delete('/api/finance/expenses/:id', async (req, res) => {
   try {
     const { id } = req.params;
     await prisma.expense.delete({ where: { id } });
+    scheduleAccountingSync();
     res.json({ success: true });
   } catch (err) {
     console.error('Lỗi DELETE /api/finance/expenses/:id:', err);
