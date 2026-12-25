@@ -2368,15 +2368,20 @@ function _runSyncAllSubledgersToJournal(db) {
                 '635': 'Chi phí tài chính (Lãi vay)',
                 '334': 'Phải trả người lao động',
                 '338': 'Phải trả, phải nộp khác (BHXH, BHYT, BHTN)',
+                '3388': 'Phải trả, phải nộp khác',
                 '341': 'Vay và nợ thuê tài chính',
                 '1111': 'Tiền mặt tại quỹ (VNĐ)',
                 '1121': 'Tiền gửi Ngân hàng (VNĐ)',
               };
               const debitName = accountNameMap[debitAcc] || `Tài khoản ${debitAcc}`;
               const creditName = accountNameMap[creditAcc] || (creditAcc === '1111' ? 'Tiền mặt tại quỹ (VNĐ)' : 'Tiền gửi Ngân hàng (VNĐ)');
-              const isHrVoucher = debitAcc.startsWith('334') || debitAcc.startsWith('338');
+              const isHrVoucher = debitAcc.startsWith('334') || (debitAcc.startsWith('338') && debitAcc !== '3388');
               const srcModule = isHrVoucher ? 'HR' : 'CASH';
-              const srcLabel = isHrVoucher ? 'Tiền lương & BHXH' : 'Chi phí hoạt động';
+              const srcLabel = isHrVoucher
+                ? 'Tiền lương & BHXH'
+                : debitAcc === '3388'
+                  ? 'Hoàn trả nợ mượn / Chi khác'
+                  : 'Chi phí hoạt động';
 
               const entryId = `JE-EXP-${v.id || idx + 1}`;
               const entryNo = `PKT-CP-${vCode}`;

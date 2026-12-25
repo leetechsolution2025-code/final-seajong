@@ -2401,6 +2401,17 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
     // ============================================================================
     // G. ĐỒNG BỘ NỢ VAY NGÂN HÀNG (bank_loans & bank_loan_drawdowns)
     // ============================================================================
+    // Bảo toàn tài khoản Nợ (debit_account, VD: '211' cho vay mua TSCĐ chuyển thẳng hãng xe) trước khi sync lại
+    const existingDrawdownDebitMap = new Map();
+    try {
+      const existingDrawdowns = await dbAll(db, 'SELECT id, drawdown_code, debit_account FROM bank_loan_drawdowns');
+      for (const ed of existingDrawdowns || []) {
+        if (ed.debit_account) {
+          if (ed.id) existingDrawdownDebitMap.set(ed.id, ed.debit_account);
+          if (ed.drawdown_code) existingDrawdownDebitMap.set(ed.drawdown_code, ed.debit_account);
+        }
+      }
+    } catch {}
     await dbRun(db, 'DELETE FROM bank_loan_repayments');
     await dbRun(db, 'DELETE FROM bank_loan_drawdowns');
     await dbRun(db, 'DELETE FROM bank_loans');
@@ -2448,17 +2459,22 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
         for (const d of disbs) {
           const dAmt = Number(d.amount) || 0;
           const dPaid = Number(d.paidPrincipal) || 0;
+          const dCode = d.disbursementNumber || 'KUNN-01';
+          const preservedDebitAcc =
+            existingDrawdownDebitMap.get(d.id) ||
+            existingDrawdownDebitMap.get(dCode) ||
+            (dCode === 'HD01NH' ? '211' : null);
           await dbRun(
             db,
             `INSERT OR REPLACE INTO bank_loan_drawdowns (
               id, loan_id, drawdown_code, drawdown_date, maturity_date,
               amount, paid_principal, remaining_principal, interest_rate,
-              purpose, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              purpose, debit_account, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               d.id,
               bl.id,
-              d.disbursementNumber || 'KUNN-01',
+              dCode,
               formatEpochToVNDate(d.disbursementDate),
               formatEpochToVNDate(d.maturityDate || bl.maturityDate),
               dAmt,
@@ -2466,6 +2482,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               Math.max(0, dAmt - dPaid),
               Number(d.interestRate) || avgRate,
               d.purpose || 'Giải ngân theo hợp đồng tín dụng',
+              preservedDebitAcc,
               d.status === 'PAID' ? 'closed' : 'active',
             ]
           );
