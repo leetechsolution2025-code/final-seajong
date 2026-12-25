@@ -83,6 +83,7 @@ function _runSyncAllSubledgersToJournal(db) {
         poAccountMetaRows,
         fixedAssetRows,
         lockedFiscalYearsRows,
+        partnerDirectoryRows,
       ] = await Promise.all([
         dbAllAsync('SELECT * FROM debt_receivables'),
         dbAllAsync('SELECT * FROM debt_payables'),
@@ -280,7 +281,23 @@ function _runSyncAllSubledgersToJournal(db) {
              AND COALESCE(status, 'active') NOT IN ('disposed', 'liquidated', 'thanh-ly', 'cancelled')`
         ),
         dbAllAsync('SELECT from_year FROM fiscal_year_rollovers'),
+        dbAllAsync(`
+          SELECT id, TRIM(name) AS name, 'customer' AS ptype FROM "Customer" WHERE name IS NOT NULL AND TRIM(name) != ''
+          UNION ALL
+          SELECT id, TRIM(name) AS name, 'supplier' AS ptype FROM "Supplier" WHERE name IS NOT NULL AND TRIM(name) != ''
+          UNION ALL
+          SELECT id, TRIM(name) AS name, 'carrier' AS ptype FROM "Carrier" WHERE name IS NOT NULL AND TRIM(name) != ''
+          UNION ALL
+          SELECT id, TRIM(fullName) AS name, 'employee' AS ptype FROM "Employee" WHERE fullName IS NOT NULL AND TRIM(fullName) != ''
+        `),
       ]);
+      const partnerIdLookup = new Map();
+      (partnerDirectoryRows || []).forEach((p) => {
+        const key = String(p?.name || '').trim().toLowerCase();
+        if (key && p?.id && !partnerIdLookup.has(key)) {
+          partnerIdLookup.set(key, { id: String(p.id), type: p.ptype || null });
+        }
+      });
       const lockedFiscalYears = new Set(
         (lockedFiscalYearsRows || [])
           .map((r) => String(r?.from_year || '').trim())
@@ -427,8 +444,9 @@ function _runSyncAllSubledgersToJournal(db) {
             const rawInsertLineStmt = db.prepare(`
               INSERT OR REPLACE INTO accounting_journal_lines (
                 id, entry_id, line_number, account_id, account_code,
-                account_name, type, amount, description, partner, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                account_name, type, amount, description, partner,
+                partner_id, partner_type, is_cit_deductible, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             `);
             rawInsertLineStmt.on('error', (stmtErr) => {
               console.warn('⚠️ [journalSyncService] insertLineStmt error:', stmtErr.message);
@@ -453,7 +471,22 @@ function _runSyncAllSubledgersToJournal(db) {
               run: (...args) => {
                 const entryId = args[1];
                 if (entryId && skippedLockedEntryIds.has(entryId)) return;
-                return rawInsertLineStmt.run(...args);
+                // Chuẩn hóa đủ 13 tham số (tự động gắn partner_id, partner_type & is_cit_deductible)
+                const base = args.slice(0, 10);
+                while (base.length < 10) base.push(null);
+                let partnerId = args.length > 10 ? args[10] : null;
+                let partnerType = args.length > 11 ? args[11] : null;
+                const isCitDeductible = args.length > 12 && args[12] !== undefined ? Number(args[12]) : 1;
+                if (!partnerId && base[9]) {
+                  const rawPartner = String(base[9]).trim();
+                  const stripped = rawPartner.split('–')[0].split(' - ')[0].trim().toLowerCase();
+                  const hit = partnerIdLookup.get(rawPartner.toLowerCase()) || partnerIdLookup.get(stripped);
+                  if (hit) {
+                    partnerId = hit.id;
+                    partnerType = partnerType || hit.type;
+                  }
+                }
+                return rawInsertLineStmt.run(...base, partnerId, partnerType, isCitDeductible);
               },
               finalize: (...args) => rawInsertLineStmt.finalize(...args),
             };

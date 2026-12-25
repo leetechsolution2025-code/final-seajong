@@ -10,6 +10,10 @@ import {
   syncAllSubledgersToJournal,
   syncPrismaFinanceToAccountingTables,
 } from '../financeCore.js';
+import { resolvePayablePartnerId } from '../utils/entityResolver.js';
+
+const dbGetAsync = (sql, params = []) =>
+  new Promise((resolve) => db.get(sql, params, (err, row) => resolve(err ? null : row || null)));
 
 const router = express.Router();
 
@@ -3422,36 +3426,39 @@ router.post('/api/debts/payables/:id/payments', (req, res) => {
       },
     ]);
     const debtDescWithLog = `${newPaymentLog.title}\n\n[PAYMENT_LOGS]: ${debtPaymentLogMeta}`;
-    db.get(
-      isTransporter
-        ? 'SELECT id FROM Carrier WHERE name = ? COLLATE NOCASE'
-        : 'SELECT id FROM Supplier WHERE name = ? COLLATE NOCASE',
-      [row.supplier_name || receiverName],
-      (lookupErr, partnerRow) => {
-        const resolvedCarrierId = isTransporter ? (partnerRow?.id || null) : null;
-        const resolvedSupplierId = !isTransporter ? (partnerRow?.id || null) : null;
-        db.run(
-          `INSERT OR REPLACE INTO "Debt" (
-            "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
-            "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt", "txType"
-          ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?, ?)`,
-          [
-            `debt-pay-${paymentCode}`,
-            resolvedCarrierId,
-            resolvedSupplierId,
-            row.supplier_name || receiverName || 'Nhà cung cấp',
-            payAmt,
-            nowEpoch,
-            debtDescWithLog,
-            paymentCode,
-            nowEpoch,
-            nowEpoch,
-            isNonCashAdjustment ? 'adjustment' : 'payment',
-          ],
-          () => {}
-        );
-      }
-    );
+    resolvePayablePartnerId(dbGetAsync, {
+      isCarrier: isTransporter,
+      partnerId: row.supplier_id || row.partner_id || null,
+      partnerCode: row.supplier_code || row.code || null,
+      partnerName: row.supplier_name || receiverName || '',
+    }).then((resolvedPartnerId) => {
+      const resolvedCarrierId = isTransporter ? resolvedPartnerId : null;
+      const resolvedSupplierId = !isTransporter ? resolvedPartnerId : null;
+      db.run(
+        `INSERT OR REPLACE INTO "Debt" (
+          "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
+          "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt",
+          "txType", "debitAccount", "creditAccount", "isNonCash"
+        ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `debt-pay-${paymentCode}`,
+          resolvedCarrierId,
+          resolvedSupplierId,
+          row.supplier_name || receiverName || 'Nhà cung cấp',
+          payAmt,
+          nowEpoch,
+          debtDescWithLog,
+          paymentCode,
+          nowEpoch,
+          nowEpoch,
+          isNonCashAdjustment ? 'adjustment' : 'payment',
+          debitAccount || null,
+          creditAccount || null,
+          isNonCashAdjustment ? 1 : 0,
+        ],
+        () => {}
+      );
+    });
 
     db.run(
       'UPDATE debt_payables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
@@ -3851,35 +3858,38 @@ router.post('/api/debts/payables/:id/adjustments', (req, res) => {
     const nowEpoch = Date.now();
     const recordEpoch = parsedDate.epochMs;
     const isTransporter = row.partner_type === 'transporter' || row.code?.startsWith('CNVC');
-    db.get(
-      isTransporter
-        ? 'SELECT id FROM Carrier WHERE name = ? COLLATE NOCASE'
-        : 'SELECT id FROM Supplier WHERE name = ? COLLATE NOCASE',
-      [row.supplier_name],
-      (_lookupErr, partnerRow) => {
-        const resolvedCarrierId = isTransporter ? (partnerRow?.id || null) : null;
-        const resolvedSupplierId = !isTransporter ? (partnerRow?.id || null) : null;
-        db.run(
-          `INSERT OR REPLACE INTO "Debt" (
-            "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
-            "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
-          ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
-          [
-            `debt-pay-adj-${voucherCode}`,
-            resolvedCarrierId,
-            resolvedSupplierId,
-            row.supplier_name || 'Nhà cung cấp',
-            totalAmt,
-            recordEpoch,
-            adjEntry.title,
-            voucherCode,
-            recordEpoch,
-            nowEpoch,
-          ],
-          () => {}
-        );
-      }
-    );
+    resolvePayablePartnerId(dbGetAsync, {
+      isCarrier: isTransporter,
+      partnerId: row.supplier_id || row.partner_id || null,
+      partnerCode: row.supplier_code || row.code || null,
+      partnerName: row.supplier_name || '',
+    }).then((resolvedPartnerId) => {
+      const resolvedCarrierId = isTransporter ? resolvedPartnerId : null;
+      const resolvedSupplierId = !isTransporter ? resolvedPartnerId : null;
+      db.run(
+        `INSERT OR REPLACE INTO "Debt" (
+          "id", "type", "carrierId", "supplierId", "partnerName", "amount", "paidAmount",
+          "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt",
+          "txType", "debitAccount", "creditAccount", "isNonCash"
+        ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          `debt-pay-adj-${voucherCode}`,
+          resolvedCarrierId,
+          resolvedSupplierId,
+          row.supplier_name || 'Nhà cung cấp',
+          totalAmt,
+          recordEpoch,
+          adjEntry.title,
+          voucherCode,
+          recordEpoch,
+          nowEpoch,
+          resolvedTxType || 'adjustment',
+          adjEntry.debitAccount || null,
+          adjEntry.creditAccount || null,
+        ],
+        () => {}
+      );
+    });
 
     db.run(
       'UPDATE debt_payables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
@@ -4186,11 +4196,14 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
         };
         const debtDescription = `${dsEntry.title}\n[RECON_META]:${JSON.stringify(reconMeta)}`;
 
-        // Lưu bản ghi Debt vào bảng Prisma chuẩn (không có cột remainingAmount) để tồn tại bền vững trong DB
+        // Lưu bản ghi Debt vào bảng Prisma chuẩn kèm supplierId/carrierId & cờ đối soát ID-First
+        const isReconCarrier = row?.partner_type === 'transporter' || String(row?.code || '').startsWith('CNVC');
+        const reconSupplierId = !isReconCarrier ? (row?.supplier_id || null) : null;
+        const reconCarrierId = isReconCarrier ? (row?.supplier_id || null) : null;
         db.run(
-          `INSERT INTO Debt (id, type, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt)
-           VALUES (?, 'PAYABLE', ?, 0, ?, 'PAID', ?, ?, ?, ?, ?)`,
-          [dsEntry.id, partnerName, finalDelta, dsCode, debtDescription, nowMs, nowMs, nowMs],
+          `INSERT INTO Debt (id, type, supplierId, carrierId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, isNonCash)
+           VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, 'PAID', ?, ?, ?, ?, ?, 'adjustment', 1)`,
+          [dsEntry.id, reconSupplierId, reconCarrierId, partnerName, finalDelta, dsCode, debtDescription, nowMs, nowMs, nowMs],
           (debtErr) => {
             if (debtErr) {
               console.error('[reconcile-entry] Lỗi INSERT Debt (PAYABLE):', debtErr.message);
@@ -4386,10 +4399,10 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
         };
         const debtDescription = `${dsReceipt.title}\n[RECON_META]:${JSON.stringify(reconMeta)}`;
 
-        // Lưu bản ghi Debt vào bảng Prisma chuẩn (không có cột remainingAmount) để tồn tại bền vững trong DB
+        // Lưu bản ghi Debt vào bảng Prisma chuẩn kèm customerId & cờ đối soát ID-First
         db.run(
-          `INSERT INTO Debt (id, type, customerId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt)
-           VALUES (?, 'RECEIVABLE', ?, ?, 0, ?, 'PAID', ?, ?, ?, ?, ?)`,
+          `INSERT INTO Debt (id, type, customerId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, isNonCash)
+           VALUES (?, 'RECEIVABLE', ?, ?, 0, ?, 'PAID', ?, ?, ?, ?, ?, 'adjustment', 1)`,
           [
             dsReceipt.id,
             row?.customer_id || null,
