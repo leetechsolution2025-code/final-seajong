@@ -590,9 +590,23 @@ function formatRelativeTime(date) {
 }
 
 // Helper: Tìm danh sách userId của Trưởng bộ phận theo mã phòng ban
-async function getDepartmentHeadUserIds(departmentCode) {
+async function getDepartmentHeadUserIds(departmentCode, { excludeDirector = false } = {}) {
   if (!departmentCode) return [];
   const dept = String(departmentCode).toLowerCase().trim();
+
+  const isDirectorUser = (u, emp) => {
+    const pos = String(emp?.position || '').toLowerCase();
+    const name = String(u?.name || emp?.fullName || '').toLowerCase();
+    const email = String(u?.email || '').toLowerCase();
+    return (
+      pos.includes('giám đốc') ||
+      pos === 'director' ||
+      pos === 'ceo' ||
+      email === 'lecongvu@seajong.vn' ||
+      name.includes('lê công vụ') ||
+      name.includes('— admin')
+    );
+  };
 
   const leaderPosTitles = [
     'trưởng phòng',
@@ -630,7 +644,7 @@ async function getDepartmentHeadUserIds(departmentCode) {
       const posName = posMap.get(emp.position) || (emp.position || '').toLowerCase();
       const isLeader = leaderPosTitles.some((title) => posName.includes(title));
       const uId = emp.user?.id;
-      if (uId) {
+      if (uId && (!excludeDirector || !isDirectorUser(emp.user, emp))) {
         deptUserIds.push(uId);
         if (isLeader) {
           leaderUserIds.push(uId);
@@ -646,10 +660,10 @@ async function getDepartmentHeadUserIds(departmentCode) {
       return [...new Set(deptUserIds)];
     }
 
-    const extraOrConditions = [
-      { deptAccess: { contains: dept } },
-      { role: 'ADMIN' },
-    ];
+    const extraOrConditions = [{ deptAccess: { contains: dept } }];
+    if (!excludeDirector) {
+      extraOrConditions.push({ role: 'ADMIN' });
+    }
     if (dept === 'finance' || dept === 'accounting') {
       extraOrConditions.push({ email: { contains: 'tranthilinh' } });
       extraOrConditions.push({ name: { contains: 'Trần Thị Linh' } });
@@ -659,17 +673,22 @@ async function getDepartmentHeadUserIds(departmentCode) {
       where: {
         OR: extraOrConditions,
       },
-      select: { id: true, name: true, role: true, email: true },
+      include: { employee: { select: { position: true, fullName: true, departmentCode: true } } },
       take: 15,
     });
 
-    if (usersWithDeptAccess.length > 0) {
-      return [...new Set(usersWithDeptAccess.map((u) => u.id))];
+    const filteredUsers = excludeDirector
+      ? usersWithDeptAccess.filter((u) => !isDirectorUser(u, u.employee))
+      : usersWithDeptAccess;
+
+    if (filteredUsers.length > 0) {
+      return [...new Set(filteredUsers.map((u) => u.id))];
     }
   } catch (err) {
     console.warn('[getDepartmentHeadUserIds] Error:', err.message);
   }
 
+  if (excludeDirector) return [];
   const admin = await prisma.user.findFirst({
     where: { role: 'ADMIN' },
     select: { id: true },
@@ -692,6 +711,7 @@ async function sendCrossDeptNotification({
   entityType = null,
   entityId = null,
   allowSelfNotify = false,
+  excludeDirector = false,
 }) {
   try {
     let finalRecipientIds = [];
@@ -703,7 +723,7 @@ async function sendCrossDeptNotification({
 
     // Nếu không có người nhận cụ thể, gửi cho Trưởng bộ phận phòng ban đích
     if (finalRecipientIds.length === 0 && targetDept) {
-      finalRecipientIds = await getDepartmentHeadUserIds(targetDept);
+      finalRecipientIds = await getDepartmentHeadUserIds(targetDept, { excludeDirector });
     }
 
     // Lọc bỏ chính người tạo thông báo để không thông báo cho chính mình (trừ khi allowSelfNotify = true)
@@ -711,8 +731,8 @@ async function sendCrossDeptNotification({
       finalRecipientIds = finalRecipientIds.filter((id) => id !== senderUserId);
     }
 
-    // Nếu vẫn rỗng, fallback gửi cho quản trị viên khác
-    if (finalRecipientIds.length === 0) {
+    // Nếu vẫn rỗng, fallback gửi cho quản trị viên khác (chỉ khi không chặn Giám đốc)
+    if (finalRecipientIds.length === 0 && !excludeDirector) {
       const fallbackAdmins = await prisma.user.findMany({
         where: {
           role: 'ADMIN',
@@ -23333,6 +23353,7 @@ app.post('/api/personal-requests', async (req, res) => {
           entityType: 'advance_payment',
           entityId: created.id,
           allowSelfNotify: true,
+          excludeDirector: true,
         });
       } else if (
         reqTypeLower === 'late_early' ||
@@ -23581,6 +23602,7 @@ app.put('/api/personal-requests/:id', async (req, res) => {
             entityType: 'advance_payment',
             entityId: updated.id,
             allowSelfNotify: true,
+            excludeDirector: true,
           });
         } catch (hrToFinNotifErr) {
           console.warn('⚠️ Lỗi gửi thông báo HR -> Kế toán cho phiếu tạm ứng:', hrToFinNotifErr?.message);
