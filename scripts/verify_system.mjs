@@ -250,12 +250,114 @@ async function runLayer3BrainCompliance() {
   }
 }
 
+async function runLayer4StaticCodeAndSqlAudit() {
+  console.log(`\n${BLUE}=== LỚP 4: KIỂM TRA TĨNH THAM CHIẾU ROUTER & TÊN CỘT SQL ===${NC}`);
+
+  // 4.1. Quét các router đã tách từ server.js phát hiện biến/hàm chưa truyền vào createXxxRouter
+  const srvSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const srvDefs = new Set();
+  for (const m of srvSrc.matchAll(/^(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)/gm)) srvDefs.add(m[1]);
+  for (const m of srvSrc.matchAll(/^(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=/gm)) srvDefs.add(m[1]);
+  for (const m of srvSrc.matchAll(/^import\s+(?:([A-Za-z_$][A-Za-z0-9_$]*)|\{([^}]+)\})\s+from/gm)) {
+    if (m[1]) srvDefs.add(m[1]);
+    if (m[2]) {
+      for (const p of m[2].split(',')) {
+        const n = p.trim().split(/\s+as\s+/).pop().trim();
+        if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n)) srvDefs.add(n);
+      }
+    }
+  }
+  const ignoreSyms = new Set([
+    'app', 'express', 'router', 'PORT', 'server', 'req', 'res', 'next', 'err', 'error',
+    'data', 'result', 'rows', 'items', 'id', 'code', 'name', 'type', 'status', 'date',
+    'now', 'today', 'db', 'pool', 'client', 'path', 'fs',
+  ]);
+  const extractedRouters = [
+    'server/routes/purchaseRouter.js',
+    'server/routes/hrRouter.js',
+    'server/routes/logisticsRouter.js',
+    'server/routes/salesRouter.js',
+  ];
+  const missingRefs = [];
+  for (const rel of extractedRouters) {
+    const rsrc = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const localDefs = new Set();
+    const sigMatch = rsrc.match(/export\s+function\s+create\w+Router\(\{([^}]*)\}\)/s);
+    if (sigMatch) {
+      for (const p of sigMatch[1].split(',')) {
+        const n = p.trim().split(':')[0].split('=')[0].trim();
+        if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n)) localDefs.add(n);
+      }
+    }
+    for (const m of rsrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) localDefs.add(m[1]);
+    for (const m of rsrc.matchAll(/(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=/g)) localDefs.add(m[1]);
+    for (const m of rsrc.matchAll(/^import\s+(?:([A-Za-z_$][A-Za-z0-9_$]*)|\{([^}]+)\})\s+from/gm)) {
+      if (m[1]) localDefs.add(m[1]);
+      if (m[2]) {
+        for (const p of m[2].split(',')) {
+          const n = p.trim().split(/\s+as\s+/).pop().trim();
+          if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(n)) localDefs.add(n);
+        }
+      }
+    }
+    for (const sym of srvDefs) {
+      if (sym.length <= 3 || localDefs.has(sym) || ignoreSyms.has(sym)) continue;
+      const re = new RegExp(`(?<![.\\w$])${sym}(?!\\s*:)(?=\\s*\\(|\\s*[,\\)\\];\\.\\[])`);
+      if (re.test(rsrc)) missingRefs.push(`${rel}: ${sym}`);
+    }
+  }
+  if (missingRefs.length === 0) {
+    pass(`Kiểm tra tĩnh tham chiếu biến trên ${extractedRouters.length} router đã tách`, '0 biến thiếu');
+  } else {
+    fail('Phát hiện biến/hàm từ server.js chưa truyền vào router', missingRefs.slice(0, 8).join('; '));
+  }
+
+  // 4.2. Đối chiếu cột trong câu lệnh INSERT INTO <table> (...) với PRAGMA table_info thực tế
+  const dbPath = path.join(ROOT, 'prisma', 'dev.db');
+  if (fs.existsSync(dbPath)) {
+    const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY);
+    try {
+      const tableRows = await dbAll(db, `SELECT name FROM sqlite_master WHERE type='table'`);
+      const colMap = new Map();
+      for (const { name } of tableRows) {
+        const cols = await dbAll(db, `PRAGMA table_info("${name}")`);
+        colMap.set(name, new Set(cols.map((c) => c.name)));
+      }
+      const routeFiles = listJsFiles('server/routes');
+      const badSqlCols = [];
+      for (const file of routeFiles) {
+        const src = fs.readFileSync(file, 'utf8');
+        const re = /INSERT\s+(?:OR\s+(?:REPLACE|IGNORE)\s+)?INTO\s+"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(([^)]+)\)\s*VALUES/gi;
+        for (const m of src.matchAll(re)) {
+          const tbl = m[1];
+          const knownCols = colMap.get(tbl);
+          if (!knownCols) continue;
+          const cols = m[2].split(',').map((c) => c.replace(/["'`\s]/g, '')).filter(Boolean);
+          for (const col of cols) {
+            if (!knownCols.has(col)) {
+              badSqlCols.push(`${path.relative(ROOT, file)} -> ${tbl}.${col}`);
+            }
+          }
+        }
+      }
+      if (badSqlCols.length === 0) {
+        pass(`Đối chiếu tên cột INSERT SQL với CSDL thật (${routeFiles.length} router)`, '0 cột sai');
+      } else {
+        fail('Phát hiện tên cột SQL không tồn tại trong DB', [...new Set(badSqlCols)].slice(0, 8).join('; '));
+      }
+    } finally {
+      db.close();
+    }
+  }
+}
+
 (async () => {
   const t0 = Date.now();
   try {
     await runLayer1SyntaxAndImports();
     await runLayer2DatabaseInvariants();
     await runLayer3BrainCompliance();
+    await runLayer4StaticCodeAndSqlAudit();
   } catch (err) {
     fail('Lỗi không mong muốn khi chạy verify_system', err?.message || String(err));
   }

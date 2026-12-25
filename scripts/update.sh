@@ -164,6 +164,19 @@ if [ -f "prisma/dev.db" ]; then
     if [ -f "scripts/extract_base64_images.mjs" ]; then
         node scripts/extract_base64_images.mjs || echo "⚠️ Bỏ qua trích xuất ảnh base64."
     fi
+    if [ -f "scripts/migrate_db_schema.mjs" ]; then
+        echo "-> Chụp bản backup nóng trước khi chạy Versioned Migration (Auto-Rollback nếu lỗi)..."
+        sqlite3 prisma/dev.db ".backup 'prisma/dev.db.pre_migrate'"
+        if node scripts/migrate_db_schema.mjs; then
+            rm -f prisma/dev.db.pre_migrate
+            echo "✓ Versioned Migration hoàn tất an toàn!"
+        else
+            echo "❌ MIGRATION THẤT BẠI -> Tự động khôi phục prisma/dev.db từ bản backup nóng!"
+            cp -f prisma/dev.db.pre_migrate prisma/dev.db
+            rm -f prisma/dev.db.pre_migrate
+            exit 1
+        fi
+    fi
 fi
 npx prisma generate
 
