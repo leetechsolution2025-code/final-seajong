@@ -8887,22 +8887,25 @@ app.post('/api/logistics/overview-orders/batch-delete', async (req, res) => {
     if (taskIds.length > 0) {
       await prisma.task.deleteMany({ where: { id: { in: taskIds } } });
     }
+    // QUY TẮC BẢO VỆ LIÊN PHÒNG BAN:
+    // Màn hình Kho dọn lệnh tồn đọng TUYỆT ĐỐI KHÔNG ĐƯỢC hủy (cancelled) đơn bán hàng / hợp đồng / hóa đơn của Kinh doanh & Kế toán.
+    // Chỉ đánh dấu hoàn tất khâu xử lý kho ('completed') tương đồng với việc dọn phiếu LogisticsTicket ở trên.
     if (contractIds.length > 0) {
       await prisma.contract.updateMany({
-        where: { id: { in: contractIds } },
-        data: { trangThai: 'cancelled' },
+        where: { id: { in: contractIds }, trangThai: { not: 'cancelled' } },
+        data: { trangThai: 'completed' },
       });
     }
     if (saleOrderIds.length > 0) {
       await prisma.saleOrder.updateMany({
-        where: { id: { in: saleOrderIds } },
-        data: { trangThai: 'cancelled' },
+        where: { id: { in: saleOrderIds }, trangThai: { not: 'cancelled' } },
+        data: { trangThai: 'completed' },
       });
     }
     if (retailIds.length > 0) {
       await prisma.retailInvoice.updateMany({
-        where: { id: { in: retailIds } },
-        data: { trangThai: 'cancelled' },
+        where: { id: { in: retailIds }, trangThai: { not: 'cancelled' } },
+        data: { trangThai: 'completed' },
       });
     }
 
