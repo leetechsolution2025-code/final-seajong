@@ -1476,7 +1476,7 @@ router.patch('/api/finance/payment-orders/:id/execute', async (req, res) => {
             });
             await new Promise((resolve) => {
               db.run(
-                `UPDATE LoanDisbursement
+                `UPDATE BankDisbursement
                  SET paidPrincipal = COALESCE(paidPrincipal, 0) + ?,
                      updatedAt = ?
                  WHERE id = ?`,
