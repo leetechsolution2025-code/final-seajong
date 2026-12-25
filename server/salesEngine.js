@@ -186,7 +186,7 @@ export const SalesEngine = {
       const existingDebts = await prisma.debt.findMany({
         where: {
           customerId: customerRecord.id,
-          OR: [{ type: 'RECEIVABLE' }, { type: 'phai-thu' }],
+          type: { in: ['RECEIVABLE', 'phai-thu'] },
           status: { in: ['UNPAID', 'PARTIAL'] }
         }
       });
@@ -442,7 +442,7 @@ export const SalesEngine = {
 
       debtRecord = await prisma.debt.create({
         data: {
-          type: 'phai-thu',
+          type: 'RECEIVABLE',
           partnerName: doiTuong,
           customerId: existing.customerId || null,
           amount: existing.tongTien,

@@ -1010,28 +1010,9 @@ router.get('/api/finance/compliance/reports', async (req, res) => {
 
 // ── CHỐT NĂM TÀI CHÍNH & CHUYỂN SỐ DƯ ĐẦU KỲ SANG NĂM MỚI (TT 99/2025/TT-BTC) ──
 
+// Bảng fiscal_year_rollovers đã khai báo trong prisma/schema.prisma & khởi tạo bởi migration
 async function ensureFiscalYearRolloversTable() {
-  await dbRun(`
-    CREATE TABLE IF NOT EXISTS "fiscal_year_rollovers" (
-      "id" TEXT NOT NULL PRIMARY KEY,
-      "from_year" INTEGER NOT NULL UNIQUE,
-      "to_year" INTEGER NOT NULL,
-      "revenue_vnd" REAL NOT NULL DEFAULT 0,
-      "expense_vnd" REAL NOT NULL DEFAULT 0,
-      "profit_before_tax_vnd" REAL NOT NULL DEFAULT 0,
-      "cit_rate_pct" REAL NOT NULL DEFAULT 20,
-      "cit_expense_vnd" REAL NOT NULL DEFAULT 0,
-      "net_profit_vnd" REAL NOT NULL DEFAULT 0,
-      "vat_carryforward_vnd" REAL NOT NULL DEFAULT 0,
-      "carried_accounts_count" INTEGER NOT NULL DEFAULT 0,
-      "closing_entry_id" TEXT,
-      "snapshot_id" TEXT,
-      "closed_by" TEXT,
-      "closed_at" TEXT,
-      "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `).catch(() => {});
+  return;
 }
 
 async function computeYearEndClosingPreview(fromYear) {

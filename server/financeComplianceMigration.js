@@ -81,27 +81,6 @@ export async function ensureFinanceComplianceTables(prisma) {
       )
     `);
 
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "fiscal_year_rollovers" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "from_year" INTEGER NOT NULL UNIQUE,
-        "to_year" INTEGER NOT NULL,
-        "revenue_vnd" REAL NOT NULL DEFAULT 0,
-        "expense_vnd" REAL NOT NULL DEFAULT 0,
-        "profit_before_tax_vnd" REAL NOT NULL DEFAULT 0,
-        "cit_rate_pct" REAL NOT NULL DEFAULT 20,
-        "cit_expense_vnd" REAL NOT NULL DEFAULT 0,
-        "net_profit_vnd" REAL NOT NULL DEFAULT 0,
-        "vat_carryforward_vnd" REAL NOT NULL DEFAULT 0,
-        "carried_accounts_count" INTEGER NOT NULL DEFAULT 0,
-        "closing_entry_id" TEXT,
-        "snapshot_id" TEXT,
-        "closed_by" TEXT,
-        "closed_at" TEXT,
-        "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
     await prisma.$executeRawUnsafe(
       `CREATE INDEX IF NOT EXISTS "invoices_type_date_idx" ON "invoices"("invoice_type", "issue_date")`
     );
@@ -130,27 +109,6 @@ export async function ensureFinanceComplianceTables(prisma) {
       )
     `);
 
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "fiscal_year_rollovers" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "from_year" INTEGER NOT NULL UNIQUE,
-        "to_year" INTEGER NOT NULL,
-        "revenue_vnd" REAL NOT NULL DEFAULT 0,
-        "expense_vnd" REAL NOT NULL DEFAULT 0,
-        "profit_before_tax_vnd" REAL NOT NULL DEFAULT 0,
-        "cit_rate_pct" REAL NOT NULL DEFAULT 20,
-        "cit_expense_vnd" REAL NOT NULL DEFAULT 0,
-        "net_profit_vnd" REAL NOT NULL DEFAULT 0,
-        "vat_carryforward_vnd" REAL NOT NULL DEFAULT 0,
-        "carried_accounts_count" INTEGER NOT NULL DEFAULT 0,
-        "closing_entry_id" TEXT,
-        "snapshot_id" TEXT,
-        "closed_by" TEXT,
-        "closed_at" TEXT,
-        "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
     await prisma.$executeRawUnsafe(
       `CREATE INDEX IF NOT EXISTS "tax_obligations_period_idx" ON "tax_obligations"("year", "tax_type", "period_key")`
     );
@@ -174,27 +132,6 @@ export async function ensureFinanceComplianceTables(prisma) {
       )
     `);
 
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "fiscal_year_rollovers" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "from_year" INTEGER NOT NULL UNIQUE,
-        "to_year" INTEGER NOT NULL,
-        "revenue_vnd" REAL NOT NULL DEFAULT 0,
-        "expense_vnd" REAL NOT NULL DEFAULT 0,
-        "profit_before_tax_vnd" REAL NOT NULL DEFAULT 0,
-        "cit_rate_pct" REAL NOT NULL DEFAULT 20,
-        "cit_expense_vnd" REAL NOT NULL DEFAULT 0,
-        "net_profit_vnd" REAL NOT NULL DEFAULT 0,
-        "vat_carryforward_vnd" REAL NOT NULL DEFAULT 0,
-        "carried_accounts_count" INTEGER NOT NULL DEFAULT 0,
-        "closing_entry_id" TEXT,
-        "snapshot_id" TEXT,
-        "closed_by" TEXT,
-        "closed_at" TEXT,
-        "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
     await prisma.$executeRawUnsafe(
       `CREATE INDEX IF NOT EXISTS "tax_pit_dependents_emp_idx" ON "tax_pit_dependents"("employee_id", "is_active")`
     );

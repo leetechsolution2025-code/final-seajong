@@ -1787,26 +1787,9 @@ function saveAuditCleanupConfig(cfg) {
   }
 }
 
-let logisticsRetentionTableReady = false;
+// Bảng LogisticsRetentionConfig đã khai báo trong prisma/schema.prisma
 async function ensureLogisticsRetentionTable() {
-  if (logisticsRetentionTableReady) return;
-  try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "LogisticsRetentionConfig" (
-        "scope" TEXT NOT NULL PRIMARY KEY,
-        "enabled" INTEGER NOT NULL DEFAULT 1,
-        "retentionDays" INTEGER NOT NULL DEFAULT 30,
-        "applyInProgress" INTEGER NOT NULL DEFAULT 0,
-        "applyCompleted" INTEGER NOT NULL DEFAULT 1,
-        "lastRunAt" TEXT,
-        "lastDeletedCount" INTEGER NOT NULL DEFAULT 0,
-        "updatedAt" TEXT NOT NULL
-      )
-    `);
-    logisticsRetentionTableReady = true;
-  } catch (err) {
-    console.error('Lỗi khởi tạo bảng LogisticsRetentionConfig trong DB:', err);
-  }
+  return;
 }
 
 async function getLogisticsCleanupConfigFromDB(scope = 'ALL') {

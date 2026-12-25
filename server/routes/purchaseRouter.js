@@ -983,7 +983,7 @@ router.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
 
         const existingDebt = await prisma.debt.findFirst({
           where: {
-            type: 'phai-tra',
+            type: { in: ['PAYABLE', 'phai-tra'] },
             referenceId: refId,
           },
         });
@@ -1002,7 +1002,7 @@ router.patch('/api/plan-finance/purchasing/:id', async (req, res) => {
         } else {
           await prisma.debt.create({
             data: {
-              type: 'phai-tra',
+              type: 'PAYABLE',
               carrierId: finalCarrierId,
               partnerName,
               amount: finalFee,

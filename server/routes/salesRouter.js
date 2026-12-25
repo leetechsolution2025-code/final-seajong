@@ -3363,18 +3363,6 @@ async function snapshotOrderItemsToFinanceBeforeDelete(orderType, order) {
       }));
     }
     if (items.length === 0) return;
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "debt_order_snapshots" (
-        "order_code" TEXT NOT NULL PRIMARY KEY,
-        "order_id" TEXT,
-        "order_type" TEXT NOT NULL DEFAULT 'sale',
-        "partner_id" TEXT,
-        "partner_name" TEXT,
-        "total_amount" REAL NOT NULL DEFAULT 0,
-        "items_json" TEXT NOT NULL DEFAULT '[]',
-        "updated_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
     await prisma.$executeRawUnsafe(
       `INSERT OR REPLACE INTO "debt_order_snapshots" (
         "order_code", "order_id", "order_type", "partner_id", "partner_name", "total_amount", "items_json", "updated_at"
@@ -3764,7 +3752,7 @@ const handleUpdateSaleOrder = async (req, res) => {
             : `Khách hàng lẻ – Đơn ${order.code || order.id}`;
           await prisma.debt.create({
             data: {
-              type: 'phai-thu',
+              type: 'RECEIVABLE',
               partnerName: doiTuong,
               customerId: order.customerId || null,
               amount: order.tongTien,

@@ -360,6 +360,34 @@ async function runLayer4StaticCodeAndSqlAudit() {
       } else {
         fail('Phát hiện bảng nằm ngoài prisma/schema.prisma', unmappedTables.slice(0, 8).join(', '));
       }
+
+      // 4.4. Chống thoái lui Gói A1: cấm ghi cứng 'phai-thu'/'phai-tra' và cấm CREATE TABLE trong server/routes/
+      const routeCreateTables = [];
+      for (const file of routeFiles) {
+        const src = fs.readFileSync(file, 'utf8');
+        if (/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS/i.test(src)) {
+          routeCreateTables.push(path.relative(ROOT, file));
+        }
+      }
+      const backendCheckFiles = ['server.js', ...routeFiles, ...listJsFiles('services'), ...listJsFiles('server').filter((f) => !f.includes('routes/') && !f.includes('constants/'))];
+      const legacyDebtWrites = [];
+      for (const file of backendCheckFiles) {
+        const full = path.isAbsolute(file) ? file : path.join(ROOT, file);
+        if (!fs.existsSync(full)) continue;
+        const src = fs.readFileSync(full, 'utf8');
+        // Chỉ bắt ghi mới (type: 'phai-thu' / 'phai-tra' trong create hoặc INSERT VALUES)
+        if (/type\s*:\s*['"]phai-(thu|tra)['"]|VALUES\s*\([^)]*['"]phai-(thu|tra)['"]/i.test(src)) {
+          legacyDebtWrites.push(path.relative(ROOT, full));
+        }
+      }
+      if (routeCreateTables.length === 0 && legacyDebtWrites.length === 0) {
+        pass('Chuẩn hóa Enum công nợ & Cấm CREATE TABLE trong router', '0 vi phạm');
+      } else {
+        fail(
+          'Phát hiện ghi cứng phai-thu/phai-tra hoặc CREATE TABLE trong router',
+          `CREATE TABLE: [${routeCreateTables.join(', ')}] | Legacy writes: [${legacyDebtWrites.join(', ')}]`
+        );
+      }
     } finally {
       db.close();
     }

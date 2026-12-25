@@ -4341,7 +4341,7 @@ app.get('/api/sales/dashboard', async (req, res) => {
         orderBy: { createdAt: 'desc' },
       }),
       prisma.debt.findMany({
-        where: { OR: [{ type: 'RECEIVABLE' }, { type: 'phai-thu' }] },
+        where: { type: { in: ['RECEIVABLE', 'phai-thu'] } },
       }),
       prisma.saleOrderItem.findMany({
         include: { saleOrder: true },
@@ -10848,7 +10848,7 @@ async function syncLogisticsShipmentCarrierDebt({
         await prisma.debt.create({
           data: {
             id: shipmentId ? `debt-${shipmentId}` : undefined,
-            type: 'phai-tra',
+            type: 'PAYABLE',
             carrierId: finalCarrierId,
             partnerName: finalCarrierName,
             amount: fee,
@@ -12956,7 +12956,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
     const paid = Math.trunc(Number(po.daThanhToan) || 0);
     if (po.supplierId && amt > 0) {
       const existingDebt = await prisma.debt.findFirst({
-        where: { type: 'phai-tra', referenceId: poCode },
+        where: { type: { in: ['PAYABLE', 'phai-tra'] }, referenceId: poCode },
       });
       if (existingDebt) {
         await prisma.debt.update({
@@ -12974,7 +12974,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
       } else {
         await prisma.debt.create({
           data: {
-            type: 'phai-tra',
+            type: 'PAYABLE',
             supplierId: po.supplierId,
             partnerName: supplierName,
             amount: amt,
@@ -12995,7 +12995,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
       const carrierName = po.carrier?.name || 'Đơn vị vận chuyển';
       const carrierDesc = `Chi phí vận chuyển đơn mua hàng ${poCode}${po.shippingDepot ? ` (Bến bãi: ${po.shippingDepot})` : ''}`;
       const existingCarrierDebt = await prisma.debt.findFirst({
-        where: { type: 'phai-tra', referenceId: carrierRefId },
+        where: { type: { in: ['PAYABLE', 'phai-tra'] }, referenceId: carrierRefId },
       });
       if (existingCarrierDebt) {
         await prisma.debt.update({
@@ -13011,7 +13011,7 @@ async function recordPurchaseOrderDebtOnApprove(approvalReq, approverName, note)
       } else {
         await prisma.debt.create({
           data: {
-            type: 'phai-tra',
+            type: 'PAYABLE',
             carrierId: po.carrierId,
             partnerName: carrierName,
             amount: shipFee,

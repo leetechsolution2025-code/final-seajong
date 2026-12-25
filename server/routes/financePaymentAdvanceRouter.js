@@ -2220,28 +2220,8 @@ router.get('/api/finance/cashflow-notices', (req, res) => {
 // ==========================================
 // LỊCH CHI ĐỊNH KỲ & TỰ ĐỘNG SINH LỆNH CHI (VAY NGÂN HÀNG + CHI PHÍ CỐ ĐỊNH HÀNG THÁNG)
 // Chỉ tạo ở trạng thái pending (Chờ kế toán xác nhận & giải ngân), có khóa idempotent theo kỳ tháng
+// (Bảng recurring_expense_schedules đã được khai báo trong prisma/schema.prisma)
 // ==========================================
-db.run(`
-  CREATE TABLE IF NOT EXISTS recurring_expense_schedules (
-    id TEXT PRIMARY KEY,
-    code TEXT UNIQUE,
-    title TEXT NOT NULL,
-    beneficiary_name TEXT,
-    department TEXT DEFAULT 'Phòng Tài chính - Kế toán',
-    amount REAL NOT NULL DEFAULT 0,
-    is_variable INTEGER NOT NULL DEFAULT 0,
-    due_day INTEGER NOT NULL DEFAULT 25,
-    cycle TEXT NOT NULL DEFAULT 'monthly',
-    debit_account TEXT DEFAULT '642',
-    payment_method TEXT DEFAULT 'bank_transfer',
-    bank_name TEXT DEFAULT '',
-    bank_account TEXT DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'active',
-    notes TEXT DEFAULT '',
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  )
-`);
 
 async function generateDueRecurringPaymentOrders(lookaheadDays = 5) {
   const dbAllP = (sql, params = []) =>

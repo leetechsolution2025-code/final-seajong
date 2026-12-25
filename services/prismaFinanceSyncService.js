@@ -365,7 +365,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
             `INSERT OR REPLACE INTO "Debt" (
               "id", "type", "carrierId", "partnerName", "amount", "paidAmount",
               "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
-            ) VALUES (?, 'phai-tra', ?, ?, ?, 0, ?, 'UNPAID', ?, ?, ?, ?)`,
+            ) VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, 'UNPAID', ?, ?, ?, ?)`,
             [
               newDebtId,
               resolvedCarrierId,
@@ -380,7 +380,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
           );
           prismaDebts.push({
             id: newDebtId,
-            type: 'phai-tra',
+            type: 'PAYABLE',
             carrierId: resolvedCarrierId,
             partnerName: resolvedCarrierName,
             amount: fee,
