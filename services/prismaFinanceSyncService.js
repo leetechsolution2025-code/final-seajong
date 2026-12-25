@@ -1319,7 +1319,7 @@ async function _runSyncPrismaFinanceToAccountingTables(db) {
               : `Đơn bán hàng ${latestInvoiceRef}`;
 
         const status = remain <= 0 ? 'completed' : totalPaid > 0 ? 'ontime' : 'due';
-        const statusLabel = remain <= 0 ? 'Đã thu đủ' : totalPaid > 0 ? 'Đang thu hồi nợ' : 'Chờ thu nợ';
+        const statusLabel = remain < 0 ? 'Khách ứng trước' : remain === 0 ? 'Đã thu đủ' : totalPaid > 0 ? 'Đang thu hồi nợ' : 'Chờ thu nợ';
 
         await dbRun(
           db,

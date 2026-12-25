@@ -428,6 +428,60 @@ export const MIGRATIONS = [
       }
     },
   },
+  {
+    version: '006_fix_debt_receivables_fk_view',
+    name: 'Gỡ khóa ngoại lỗi REFERENCES customers(id) (customers là VIEW) trên bảng debt_receivables',
+    async up(db, { dbGet, dbRun }) {
+      const tbl = await dbGet(
+        db,
+        `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'debt_receivables'`
+      );
+      if (!tbl || !/REFERENCES\s+["'`]?customers["'`]?/i.test(tbl.sql || '')) {
+        return;
+      }
+
+      await dbRun(
+        db,
+        `CREATE TABLE debt_receivables__new (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL,
+          customer_name TEXT NOT NULL,
+          customer_address TEXT,
+          project_name TEXT,
+          contract_value REAL DEFAULT 0,
+          paid_amount REAL DEFAULT 0,
+          remaining_amount REAL DEFAULT 0,
+          due_date TEXT,
+          status TEXT DEFAULT 'ontime',
+          status_label TEXT DEFAULT 'Trong hạn thanh toán',
+          manager_name TEXT,
+          notes TEXT,
+          entries_json TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          customer_id TEXT
+        )`
+      );
+      await dbRun(
+        db,
+        `INSERT INTO debt_receivables__new (
+          id, code, customer_name, customer_address, project_name,
+          contract_value, paid_amount, remaining_amount, due_date,
+          status, status_label, manager_name, notes, entries_json,
+          created_at, updated_at, customer_id
+        )
+        SELECT
+          id, code, customer_name, customer_address, project_name,
+          contract_value, paid_amount, remaining_amount, due_date,
+          status, status_label, manager_name, notes, entries_json,
+          created_at, updated_at, customer_id
+        FROM debt_receivables`
+      );
+      await dbRun(db, `DROP TABLE debt_receivables`);
+      await dbRun(db, `ALTER TABLE debt_receivables__new RENAME TO debt_receivables`);
+      await dbRun(db, `CREATE INDEX IF NOT EXISTS idx_dr_customer ON debt_receivables(customer_id)`);
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {

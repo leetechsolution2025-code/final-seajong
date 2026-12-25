@@ -2118,7 +2118,10 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
   const actualCredit = creditAccount || '131';
 
   db.get('SELECT * FROM debt_receivables WHERE id = ?', [id], (err, row) => {
-    if (err) return res.status(500).json({ error: err.message });
+    if (err) {
+      console.error('[POST /api/debts/receivables/:id/payments] SELECT error:', err.message);
+      return res.status(500).json({ error: err.message });
+    }
     if (!row) return res.status(404).json({ error: 'Không tìm thấy khoản công nợ' });
 
     let entries = [];
@@ -2284,11 +2287,13 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
 
     const newPaid = entries.reduce((sum, s) => sum + (Number(s.paidAmount) || 0), 0);
     const contractVal = Number(row.contract_value) || 0;
-    const newRemaining = Math.max(0, contractVal - newPaid);
+    // Cho phép số dư âm khi khách hàng thanh toán vượt công nợ (ứng trước / dư Có TK 131)
+    const newRemaining = contractVal - newPaid;
+    const isOverpaid = newRemaining < 0;
     const newStatus = newRemaining <= 0 ? 'completed' : (newPaid > 0 ? 'in_progress' : 'ontime');
-    const newStatusLabel = isCustomerAdvance && contractVal === 0
+    const newStatusLabel = isOverpaid || (isCustomerAdvance && contractVal === 0)
       ? 'Khách ứng trước'
-      : newRemaining <= 0
+      : newRemaining === 0
         ? 'Đã thu đủ'
         : newPaid > 0
           ? 'Đang thu'
@@ -2297,11 +2302,13 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
     // Lưu đồng thời vào bảng Prisma Debt để đồng bộ bền vững khi syncPrismaFinanceToAccountingTables chạy
     const nowEpoch = Date.now();
     const recordEpoch = parsedPayDate.epochMs;
+    const finalTxType = isOverpaid && resolvedTxType === 'payment' ? 'payment' : resolvedTxType;
     db.run(
       `INSERT OR REPLACE INTO "Debt" (
         "id", "type", "customerId", "partnerName", "amount", "paidAmount",
-        "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt"
-      ) VALUES (?, 'RECEIVABLE', ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?)`,
+        "dueDate", "status", "description", "referenceId", "createdAt", "updatedAt",
+        "txType", "debitAccount", "creditAccount", "isNonCash"
+      ) VALUES (?, 'RECEIVABLE', ?, ?, 0, ?, ?, 'PAID', ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         `debt-rec-${resolvedVCode}`,
         row.customer_id || null,
@@ -2312,15 +2319,25 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
         resolvedVCode,
         recordEpoch,
         nowEpoch,
+        finalTxType,
+        actualDebit,
+        actualCredit,
+        isNonCashAdjustment ? 1 : 0,
       ],
-      () => {}
-    );
+      (debtInsertErr) => {
+        if (debtInsertErr) {
+          console.error('[POST /api/debts/receivables/:id/payments] INSERT Debt error:', debtInsertErr.message);
+          return res.status(500).json({ error: debtInsertErr.message });
+        }
 
-    db.run(
-      'UPDATE debt_receivables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [newPaid, newRemaining, newStatus, newStatusLabel, JSON.stringify(entries), id],
-      function(updateErr) {
-        if (updateErr) return res.status(500).json({ error: updateErr.message });
+        db.run(
+          'UPDATE debt_receivables SET paid_amount = ?, remaining_amount = ?, status = ?, status_label = ?, entries_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [newPaid, newRemaining, newStatus, newStatusLabel, JSON.stringify(entries), id],
+          function(updateErr) {
+            if (updateErr) {
+              console.error('[POST /api/debts/receivables/:id/payments] UPDATE debt_receivables error:', updateErr.message);
+              return res.status(500).json({ error: updateErr.message });
+            }
         // Tự động ghi / cập nhật vào bảng financial_vouchers để sẵn sàng truy xuất lại
         const vCode = payRecord.code || payRecord.receiptCode;
         const notesStr = [
@@ -2430,6 +2447,8 @@ router.post('/api/debts/receivables/:id/payments', (req, res) => {
         } else {
           sendResponse();
         }
+          }
+        );
       }
     );
   });

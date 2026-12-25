@@ -112,7 +112,10 @@ export const calculateReceivableAgingStatus = (
   remainingAmount: number,
   config: DebtAgingConfig
 ): { status: 'completed' | 'ontime' | 'due' | 'overdue'; statusLabel: string; diffDays: number } => {
-  if (remainingAmount <= 0) {
+  if (remainingAmount < 0) {
+    return { status: 'completed', statusLabel: 'Khách ứng trước', diffDays: 0 };
+  }
+  if (remainingAmount === 0) {
     return { status: 'completed', statusLabel: 'Đã thu đủ', diffDays: 0 };
   }
 
@@ -1861,24 +1864,6 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
       ],
     }));
 
-    const newPaymentRecord = {
-      id: `PAY-${Date.now()}`,
-      code: newHistItem.code,
-      receiptCode: newHistItem.code,
-      title: paymentNote || `Thu tiền khách hàng theo phiếu ${newHistItem.code}`,
-      date: paymentDate.includes(' ') ? paymentDate.split(' ')[1] : paymentDate,
-      time: paymentDate.includes(' ') ? paymentDate.split(' ')[0] : '08:30',
-      amount: paidNum,
-      method: paymentMethod,
-      note: paymentNote,
-      debitAccount: paymentDebitAccount,
-      creditAccount: paymentCreditAccount,
-      bankAccount: isBankTransfer ? paymentBankAccount : '',
-      bankRef: isBankTransfer ? paymentBankRef : '',
-      payerName: paymentPayerName || currentItem.customerName,
-      accountant: paymentAccountantName,
-    };
-
     // Chuẩn bị dữ liệu phiếu thu A4 cho PrintPreview
     const receiptPayload: ReceiptVoucherData = {
       code: newHistItem.code,
@@ -1940,47 +1925,19 @@ export const DebtCostManagementView: React.FC<DebtCostManagementViewProps> = ({
         const updated = await res.json();
         setReceivables((prev) => prev.map((rec) => (rec.id === updated.id ? { ...rec, ...updated } : rec)));
       } else {
-        setReceivables((prev) =>
-          prev.map((rec) => {
-            if (rec.id !== currentItem.id) return rec;
-            let updatedEntries = rec.entries || [];
-            let newPaidTotal = rec.paidAmount || 0;
-
-            if (targetStage) {
-              updatedEntries = updatedEntries.map((ent) => {
-                if (ent.id === targetStage.id || ent.code === targetStage.code) {
-                  const newPaidAmt = (ent.paidAmount || 0) + paidNum;
-                  const newRem = Math.max(0, ent.contractValue - newPaidAmt);
-                  return {
-                    ...ent,
-                    paidAmount: newPaidAmt,
-                    remainingAmount: newRem,
-                    status: (newRem <= 0 ? 'completed' : 'ontime') as any,
-                    statusLabel: newRem <= 0 ? 'Đã thu đủ' : 'Thu một phần',
-                    payments: [...(ent.payments || []), newPaymentRecord],
-                  };
-                }
-                return ent;
-              });
-              newPaidTotal = updatedEntries.reduce((sum, s) => sum + (s.paidAmount || 0), 0);
-            } else {
-              // Ứng trước hoặc thu ngoài đơn: tăng tổng đã thanh toán của đối tác
-              newPaidTotal = (rec.paidAmount || 0) + paidNum;
-            }
-            const newRemainTotal = Math.max(0, rec.contractValue - newPaidTotal);
-            return {
-              ...rec,
-              paidAmount: newPaidTotal,
-              remainingAmount: newRemainTotal,
-              status: (newRemainTotal <= 0 ? 'completed' : rec.status) as any,
-              statusLabel: newRemainTotal <= 0 ? 'Đã thu đủ' : rec.statusLabel,
-              entries: updatedEntries,
-            };
-          })
-        );
+        const errPayload = await res.json().catch(() => ({}));
+        const errMsg = errPayload?.error || errPayload?.message || `Máy chủ trả về lỗi HTTP ${res.status}`;
+        if (onShowToast) {
+          onShowToast('error', 'Không thể ghi nhận thanh toán', errMsg);
+        }
+        return;
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error recording payment:', err);
+      if (onShowToast) {
+        onShowToast('error', 'Lỗi kết nối khi ghi nhận thanh toán', err?.message || 'Vui lòng thử lại sau');
+      }
+      return;
     }
 
     setPaymentOffcanvasOpen(false);
