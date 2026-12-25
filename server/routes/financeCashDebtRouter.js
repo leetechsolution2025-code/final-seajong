@@ -4128,6 +4128,12 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
 
   const isPayableFlow = type === 'payable' || type === 'outflow';
   const isReceivableFlow = type === 'receivable' || type === 'inflow';
+  const isPaymentDoc =
+    Boolean(paymentCode) ||
+    /^(PT|PC|UNC|CHI|THU|LC|YCU|YCCHI|UT|NCC-DED|ERR|WR|DS)-/i.test(targetCode);
+  const isOrderTarget =
+    !isPaymentDoc &&
+    (/^(DBH|DH|DHBL|PO|HD|LSX)-/i.test(targetCode) || targetCode.endsWith('-VC'));
 
   // 1. Nếu là Công nợ phải trả (payable / outflow): giữ nguyên chứng từ gốc, thêm chứng từ Đối soát (DS-...) vào danh sách công nợ & DB
   if (isPayableFlow) {
@@ -4188,6 +4194,7 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
 
         const reconMeta = {
           refVoucherCode: targetCode,
+          targetKind: isOrderTarget ? 'order' : 'payment',
           originalAmount: resolvedOrig,
           reconciledAmount: reconciledVal,
           deltaAmount: finalDelta,
@@ -4196,14 +4203,26 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
         };
         const debtDescription = `${dsEntry.title}\n[RECON_META]:${JSON.stringify(reconMeta)}`;
 
+        // Chuẩn hóa dấu tăng/giảm công nợ:
+        // - Đối soát ĐƠN HÀNG: thực tế > gốc (finalDelta > 0) -> tăng công nợ (amount = +delta, paidAmount = 0);
+        //                      thực tế < gốc (finalDelta < 0) -> giảm công nợ (amount = 0, paidAmount = +|delta|).
+        // - Đối soát PHIẾU CHI: giữ nguyên paidAmount = finalDelta.
+        const debtAmountVal = isOrderTarget && finalDelta > 0 ? finalDelta : 0;
+        const debtPaidVal = isOrderTarget
+          ? (finalDelta < 0 ? Math.abs(finalDelta) : 0)
+          : finalDelta;
+        const debtStatusVal = debtAmountVal > 0 ? 'UNPAID' : 'PAID';
+        const debitAccVal = isOrderTarget ? (finalDelta > 0 ? '156' : '331') : null;
+        const creditAccVal = isOrderTarget ? (finalDelta > 0 ? '331' : '156') : null;
+
         // Lưu bản ghi Debt vào bảng Prisma chuẩn kèm supplierId/carrierId & cờ đối soát ID-First
         const isReconCarrier = row?.partner_type === 'transporter' || String(row?.code || '').startsWith('CNVC');
         const reconSupplierId = !isReconCarrier ? (row?.supplier_id || null) : null;
         const reconCarrierId = isReconCarrier ? (row?.supplier_id || null) : null;
         db.run(
-          `INSERT INTO Debt (id, type, supplierId, carrierId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, isNonCash)
-           VALUES (?, 'PAYABLE', ?, ?, ?, 0, ?, 'PAID', ?, ?, ?, ?, ?, 'adjustment', 1)`,
-          [dsEntry.id, reconSupplierId, reconCarrierId, partnerName, finalDelta, dsCode, debtDescription, nowMs, nowMs, nowMs],
+          `INSERT INTO Debt (id, type, supplierId, carrierId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, debitAccount, creditAccount, isNonCash)
+           VALUES (?, 'PAYABLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reconciliation', ?, ?, 1)`,
+          [dsEntry.id, reconSupplierId, reconCarrierId, partnerName, debtAmountVal, debtPaidVal, debtStatusVal, dsCode, debtDescription, nowMs, nowMs, nowMs, debitAccVal, creditAccVal],
           (debtErr) => {
             if (debtErr) {
               console.error('[reconcile-entry] Lỗi INSERT Debt (PAYABLE):', debtErr.message);
@@ -4288,7 +4307,8 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
                WHERE id = ?`,
               [finalTotal, finalPaid, finalRemain, finalStatus, finalStatusLabel, JSON.stringify(entries), row.id],
               () => {
-                syncAllSubledgersToJournal(db)
+                syncPrismaFinanceToAccountingTables(db)
+                  .then(() => syncAllSubledgersToJournal(db))
                   .catch(() => {})
                   .finally(() => {
                     res.json({
@@ -4391,6 +4411,7 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
 
         const reconMeta = {
           refVoucherCode: targetCode,
+          targetKind: isOrderTarget ? 'order' : 'payment',
           originalAmount: resolvedOrig,
           reconciledAmount: reconciledVal,
           deltaAmount: finalDelta,
@@ -4399,20 +4420,36 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
         };
         const debtDescription = `${dsReceipt.title}\n[RECON_META]:${JSON.stringify(reconMeta)}`;
 
+        // Chuẩn hóa dấu tăng/giảm công nợ phải thu:
+        // - Đối soát ĐƠN BÁN HÀNG: thực tế > gốc (finalDelta > 0) -> tăng công nợ (amount = +delta, paidAmount = 0);
+        //                          thực tế < gốc (finalDelta < 0) -> giảm công nợ (amount = 0, paidAmount = +|delta|).
+        // - Đối soát PHIẾU THU: giữ nguyên paidAmount = finalDelta.
+        const debtAmountVal = isOrderTarget && finalDelta > 0 ? finalDelta : 0;
+        const debtPaidVal = isOrderTarget
+          ? (finalDelta < 0 ? Math.abs(finalDelta) : 0)
+          : finalDelta;
+        const debtStatusVal = debtAmountVal > 0 ? 'UNPAID' : 'PAID';
+        const debitAccVal = isOrderTarget ? (finalDelta > 0 ? '131' : '5213') : null;
+        const creditAccVal = isOrderTarget ? (finalDelta > 0 ? '5111' : '131') : null;
+
         // Lưu bản ghi Debt vào bảng Prisma chuẩn kèm customerId & cờ đối soát ID-First
         db.run(
-          `INSERT INTO Debt (id, type, customerId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, isNonCash)
-           VALUES (?, 'RECEIVABLE', ?, ?, 0, ?, 'PAID', ?, ?, ?, ?, ?, 'adjustment', 1)`,
+          `INSERT INTO Debt (id, type, customerId, partnerName, amount, paidAmount, status, referenceId, description, dueDate, createdAt, updatedAt, txType, debitAccount, creditAccount, isNonCash)
+           VALUES (?, 'RECEIVABLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reconciliation', ?, ?, 1)`,
           [
             dsReceipt.id,
             row?.customer_id || null,
             partnerName,
-            finalDelta,
+            debtAmountVal,
+            debtPaidVal,
+            debtStatusVal,
             dsCode,
             debtDescription,
             nowMs,
             nowMs,
             nowMs,
+            debitAccVal,
+            creditAccVal,
           ],
           (debtErr) => {
             if (debtErr) {
@@ -4479,7 +4516,8 @@ router.post('/api/debts/reconcile-entry', (req, res) => {
                WHERE id = ?`,
               [finalContract, finalPaid, finalRemain, finalStatus, finalStatusLabel, JSON.stringify(entries), row.id],
               () => {
-                syncAllSubledgersToJournal(db)
+                syncPrismaFinanceToAccountingTables(db)
+                  .then(() => syncAllSubledgersToJournal(db))
                   .catch(() => {})
                   .finally(() => {
                     res.json({

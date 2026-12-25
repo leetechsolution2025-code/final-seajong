@@ -379,6 +379,55 @@ export const MIGRATIONS = [
       }
     },
   },
+  {
+    version: '005_fix_order_reconciliation_sign',
+    name: 'Sửa đúng dấu tăng/giảm cho các chứng từ đối soát DS-... áp dụng trực tiếp lên đơn hàng (DBH-/DH-)',
+    async up(db, { dbAll, dbRun, hasTable }) {
+      if (!(await hasTable(db, 'Debt'))) return;
+      const dsRows = await dbAll(
+        db,
+        `SELECT id, type, amount, paidAmount, description FROM "Debt"
+         WHERE "referenceId" LIKE 'DS-%' AND COALESCE("amount", 0) = 0 AND COALESCE("paidAmount", 0) != 0`
+      );
+      for (const r of dsRows) {
+        const desc = String(r.description || '');
+        if (!desc.includes('[RECON_META]:')) continue;
+        let meta = null;
+        try {
+          meta = JSON.parse(desc.split('[RECON_META]:')[1].trim());
+        } catch {
+          continue;
+        }
+        const refCode = String(meta?.refVoucherCode || '').trim();
+        const isOrderRef = /^(DBH|DH|DHBL|PO|HD|LSX)-/i.test(refCode) || refCode.endsWith('-VC');
+        if (!isOrderRef) continue;
+        const delta = Number(meta?.deltaAmount ?? r.paidAmount) || 0;
+        if (delta === 0) continue;
+        const isPayable = String(r.type || '').toUpperCase() === 'PAYABLE';
+        if (delta > 0) {
+          // Đơn thực tế > đơn gốc -> tăng công nợ (amount = +delta, paidAmount = 0)
+          await dbRun(
+            db,
+            `UPDATE "Debt"
+             SET "amount" = ?, "paidAmount" = 0, "status" = 'UNPAID', "txType" = 'reconciliation', "isNonCash" = 1,
+                 "debitAccount" = ?, "creditAccount" = ?
+             WHERE id = ?`,
+            [delta, isPayable ? '156' : '131', isPayable ? '331' : '5111', r.id]
+          );
+        } else {
+          // Đơn thực tế < đơn gốc -> giảm công nợ (amount = 0, paidAmount = +|delta|)
+          await dbRun(
+            db,
+            `UPDATE "Debt"
+             SET "amount" = 0, "paidAmount" = ?, "status" = 'PAID', "txType" = 'reconciliation', "isNonCash" = 1,
+                 "debitAccount" = ?, "creditAccount" = ?
+             WHERE id = ?`,
+            [Math.abs(delta), isPayable ? '331' : '5213', isPayable ? '156' : '131', r.id]
+          );
+        }
+      }
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {
