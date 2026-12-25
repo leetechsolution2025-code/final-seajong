@@ -364,6 +364,21 @@ export const MIGRATIONS = [
       }
     },
   },
+  {
+    version: '004_normalize_stock_movement_datetime',
+    name: 'Chuẩn hóa định dạng DateTime ISO-8601 trong StockMovement.createdAt để tránh lỗi Prisma DateTime',
+    async up(db, { dbRun, hasTable }) {
+      if (await hasTable(db, 'StockMovement')) {
+        await dbRun(
+          db,
+          `UPDATE "StockMovement"
+           SET "createdAt" = REPLACE("createdAt", ' ', 'T') || '.000Z'
+           WHERE typeof("createdAt") = 'text'
+             AND "createdAt" LIKE '____-__-__ __:__:__'`
+        );
+      }
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {

@@ -8077,7 +8077,7 @@ app.get('/api/logistics/summary', async (req, res) => {
     });
 
     const pendingTickets = await prisma.logisticsTicket.count({
-      where: { status: { in: ['PENDING', 'PROCESSING', 'ASSIGNED'] } }
+      where: { status: { in: ['PENDING', 'PICKING', 'PACKED'] } }
     });
     const pendingTasks = await prisma.task.count({
       where: { deptCode: 'logistics', status: { not: 'completed' } }
@@ -19734,10 +19734,11 @@ async function ensureValidChatUserId(rawId) {
     where: {
       OR: [{ id: idStr }, { code: idStr }],
     },
-    include: { users: { take: 1 } },
-  });
-  if (cust && cust.users?.[0]) {
-    return cust.users[0].id;
+    select: { id: true, email: true },
+  }).catch(() => null);
+  if (cust?.email) {
+    const custUser = await prisma.user.findUnique({ where: { email: cust.email }, select: { id: true } }).catch(() => null);
+    if (custUser?.id) return custUser.id;
   }
 
   return null;
