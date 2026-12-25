@@ -906,10 +906,16 @@ model Debt {
   dueDate      DateTime?
   interestRate Float?
   status       String    @default("UNPAID")
-  description  String?
-  referenceId  String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  description       String?
+  referenceId       String?
+  txType            String?
+  paymentMethodCode String?
+  debitAccount      String?
+  creditAccount     String?
+  isNonCash         Int?      @default(0)
+  invoiceId         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([type])
   @@index([status])
@@ -3604,6 +3610,8 @@ model AccountingJournalLines {
   description String?
   partner String?
   partner_type String?
+  partner_id String?
+  is_cit_deductible Int?
   created_at String?
   @@map("accounting_journal_lines")
 }
@@ -3917,6 +3925,9 @@ model FinancialExpenses {
   credit_account_name String?
   operation_type String?
   proposer String?
+  is_cit_deductible Int?
+  payment_method String?
+  invoice_id String?
   @@map("financial_expenses")
 }
 
@@ -4141,6 +4152,8 @@ model Invoices {
   sale_order_id String?
   match_status String?
   match_note String?
+  partner_id String?
+  tax_authority_code String?
   @@map("invoices")
 }
 

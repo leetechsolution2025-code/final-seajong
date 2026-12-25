@@ -83,6 +83,124 @@ export const MIGRATIONS = [
       await dbRun(db, `PRAGMA busy_timeout = 15000`);
     },
   },
+  {
+    version: '001_brain2026_columns_id_enums_indexes',
+    name: 'Bước DB-2: Bổ sung cột chuẩn brain/ 2026, mã định danh ID, chuẩn hóa Enum & thêm Index',
+    async up(db, { dbAll, dbRun, hasTable, ensureColumn }) {
+      // 1. Bổ sung cột chuẩn brain/ 2026 (NĐ 181/2025, NĐ 320/2025, TT 32/2025, TT 99/2025)
+      await ensureColumn(db, 'financial_expenses', 'is_cit_deductible', 'INTEGER NOT NULL DEFAULT 1');
+      await ensureColumn(db, 'financial_expenses', 'payment_method', "TEXT NOT NULL DEFAULT 'BANK_TRANSFER'");
+      await ensureColumn(db, 'financial_expenses', 'invoice_id', 'TEXT');
+
+      await ensureColumn(db, 'invoices', 'partner_id', 'TEXT');
+      await ensureColumn(db, 'invoices', 'tax_authority_code', 'TEXT');
+
+      await ensureColumn(db, 'Debt', 'paymentMethodCode', 'TEXT');
+      await ensureColumn(db, 'Debt', 'debitAccount', 'TEXT');
+      await ensureColumn(db, 'Debt', 'creditAccount', 'TEXT');
+      await ensureColumn(db, 'Debt', 'isNonCash', 'INTEGER NOT NULL DEFAULT 0');
+      await ensureColumn(db, 'Debt', 'invoiceId', 'TEXT');
+
+      await ensureColumn(db, 'accounting_journal_lines', 'partner_id', 'TEXT');
+      await ensureColumn(db, 'accounting_journal_lines', 'is_cit_deductible', 'INTEGER NOT NULL DEFAULT 1');
+
+      // 2. Gắn cờ tự động theo Điều 26 NĐ 181/2025 cho financial_expenses (chi tiền mặt >= 5tr -> không được trừ TNDN)
+      if (await hasTable(db, 'financial_expenses')) {
+        await dbRun(
+          db,
+          `UPDATE financial_expenses
+           SET payment_method = CASE WHEN credit_account = '1111' THEN 'CASH' ELSE 'BANK_TRANSFER' END
+           WHERE payment_method IS NULL OR payment_method = ''`
+        );
+        await dbRun(
+          db,
+          `UPDATE financial_expenses
+           SET is_cit_deductible = 0
+           WHERE payment_method = 'CASH' AND amount >= 5000000`
+        );
+      }
+
+      // 3. Chuẩn hóa Enum bảng Debt: 'phai-thu' -> 'RECEIVABLE', 'phai-tra' -> 'PAYABLE'
+      if (await hasTable(db, 'Debt')) {
+        await dbRun(db, `UPDATE "Debt" SET "type" = 'RECEIVABLE' WHERE "type" = 'phai-thu'`);
+        await dbRun(db, `UPDATE "Debt" SET "type" = 'PAYABLE' WHERE "type" = 'phai-tra'`);
+
+        // 4. Backfill cột cấu trúc (paymentMethodCode, debitAccount, creditAccount, isNonCash) từ [PAYMENT_LOGS]
+        const debtRows = await dbAll(
+          db,
+          `SELECT id, type, txType, description FROM "Debt" WHERE paymentMethodCode IS NULL AND description LIKE '%[PAYMENT_LOGS]:%'`
+        );
+        for (const row of debtRows) {
+          const parts = String(row.description || '').split('[PAYMENT_LOGS]:');
+          if (parts.length < 2) continue;
+          try {
+            const logs = JSON.parse(parts[1].trim());
+            const lg = Array.isArray(logs) && logs.length > 0 ? logs[0] : null;
+            if (!lg) continue;
+            const debitAcc = String(lg.debitAccount || '').trim() || null;
+            const creditAcc = String(lg.creditAccount || '').trim() || null;
+            const isNonCash =
+              lg.isNonCash ||
+              row.txType === 'adjustment' ||
+              row.txType === 'return_deduction' ||
+              /đối trừ|bù trừ|điều chỉnh|cấn trừ/i.test(String(lg.method || ''))
+                ? 1
+                : 0;
+            const methodCode = isNonCash
+              ? 'OFFSET'
+              : String(lg.method || '').toLowerCase().includes('tiền mặt') || debitAcc === '1111' || creditAcc === '1111'
+                ? 'CASH'
+                : 'BANK_TRANSFER';
+            await dbRun(
+              db,
+              `UPDATE "Debt" SET paymentMethodCode = ?, debitAccount = COALESCE(debitAccount, ?), creditAccount = COALESCE(creditAccount, ?), isNonCash = ? WHERE id = ?`,
+              [methodCode, debitAcc, creditAcc, isNonCash, row.id]
+            );
+          } catch {
+            // Bỏ qua nếu log cũ không phải JSON chuẩn
+          }
+        }
+
+        // 5. Backfill customerId / supplierId / carrierId theo khớp chính xác (1-1)
+        if (await hasTable(db, 'Customer')) {
+          await dbRun(
+            db,
+            `UPDATE "Debt"
+             SET "customerId" = (SELECT c.id FROM "Customer" c WHERE lower(trim(c.name)) = lower(trim("Debt"."partnerName")) LIMIT 1)
+             WHERE "type" = 'RECEIVABLE' AND "customerId" IS NULL AND "partnerName" IS NOT NULL AND trim("partnerName") != ''`
+          );
+        }
+        if (await hasTable(db, 'Supplier')) {
+          await dbRun(
+            db,
+            `UPDATE "Debt"
+             SET "supplierId" = (SELECT s.id FROM "Supplier" s WHERE lower(trim(s.name)) = lower(trim("Debt"."partnerName")) LIMIT 1)
+             WHERE "type" = 'PAYABLE' AND "supplierId" IS NULL AND "carrierId" IS NULL AND "partnerName" IS NOT NULL AND trim("partnerName") != ''`
+          );
+        }
+      }
+
+      // 6. Tạo INDEX tối ưu tốc độ truy vấn theo kỳ & mã định danh (idempotent)
+      const indexes = [
+        `CREATE INDEX IF NOT EXISTS idx_aje_entry_date ON accounting_journal_entries(entry_date)`,
+        `CREATE INDEX IF NOT EXISTS idx_aje_ref_code ON accounting_journal_entries(reference_code)`,
+        `CREATE INDEX IF NOT EXISTS idx_ajl_entry_id ON accounting_journal_lines(entry_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_ajl_account_code ON accounting_journal_lines(account_code)`,
+        `CREATE INDEX IF NOT EXISTS idx_ajl_partner_id ON accounting_journal_lines(partner_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_debt_customer_id ON "Debt"("customerId")`,
+        `CREATE INDEX IF NOT EXISTS idx_debt_supplier_id ON "Debt"("supplierId")`,
+        `CREATE INDEX IF NOT EXISTS idx_debt_reference_id ON "Debt"("referenceId")`,
+        `CREATE INDEX IF NOT EXISTS idx_debt_type_txtype ON "Debt"("type", "txType")`,
+        `CREATE INDEX IF NOT EXISTS idx_invoices_issue_date ON invoices(issue_date)`,
+        `CREATE INDEX IF NOT EXISTS idx_invoices_partner_id ON invoices(partner_id)`,
+        `CREATE INDEX IF NOT EXISTS idx_tax_ob_year_type ON tax_obligations(year, tax_type)`,
+        `CREATE INDEX IF NOT EXISTS idx_po_ref ON payment_orders(ref_type, ref_id)`,
+      ];
+      for (const sql of indexes) {
+        await dbRun(db, sql);
+      }
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {
