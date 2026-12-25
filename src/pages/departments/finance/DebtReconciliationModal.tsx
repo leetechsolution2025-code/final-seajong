@@ -154,11 +154,50 @@ export function cleanTransactionNote(
 
   let cleaned = String(text);
 
-  // 1. Loại bỏ triệt để chuỗi kỹ thuật [RECONCILIATION_LOGS]: [...] hoặc bất kỳ JSON log / metadata
+  // 1. Trích xuất thông tin từ [RECON_META]:{...} để diễn giải thành tiếng Việt đầy đủ (không hiện JSON/mã kỹ thuật)
+  let reconSummary = '';
+  const reconMetaMatch = cleaned.match(/\[RECON_META\]:?\s*(\{[\s\S]*?\})(?=\s*(?:\[|$))/i);
+  if (reconMetaMatch && reconMetaMatch[1]) {
+    try {
+      const meta = JSON.parse(reconMetaMatch[1]);
+      const fmtVnd = (n: number) => `${Math.round(Math.abs(Number(n) || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`;
+      const refVoucher = String(meta.refVoucherCode || '').trim();
+      const isOrderTarget =
+        meta.targetKind === 'order' ||
+        /^(DBH-|DH-|PO-|HD-|BL-|SO-)/i.test(refVoucher);
+      const orig = Number(meta.originalAmount);
+      const recon = Number(meta.reconciledAmount);
+      const delta = Number(meta.deltaAmount);
+      if (Number.isFinite(orig) && Number.isFinite(recon)) {
+        const diff = Number.isFinite(delta) ? delta : recon - orig;
+        const dirText = diff > 0
+          ? (isOrderTarget ? 'điều chỉnh tăng' : 'tăng số đã thanh toán')
+          : diff < 0
+            ? (isOrderTarget ? 'điều chỉnh giảm' : 'giảm số đã thanh toán')
+            : 'không thay đổi';
+        const diffPart = diff !== 0 ? `, ${dirText} ${fmtVnd(diff)}` : '';
+        reconSummary = `Giá trị gốc: ${fmtVnd(orig)} → Thực tế: ${fmtVnd(recon)}${diffPart}`;
+      }
+    } catch {
+      // Bỏ qua nếu JSON lỗi định dạng
+    }
+  }
+
+  // Loại bỏ triệt để mọi thẻ log kỹ thuật và metadata JSON ngầm
+  cleaned = cleaned.replace(/\[RECON_META\][\s\S]*$/i, '');
   cleaned = cleaned.replace(/\[RECONCILIATION_LOGS\][\s\S]*$/i, '');
   cleaned = cleaned.replace(/\[RECONCILIATION_LOGS\]:?\s*\[[\s\S]*?\]/gi, '');
+  cleaned = cleaned.replace(/\[RECONCILIATION_HISTORY\][\s\S]*$/i, '');
+  cleaned = cleaned.replace(/\[PAYMENT_LOGS\][\s\S]*$/i, '');
+  cleaned = cleaned.replace(/\[AUDIT_LOGS\][\s\S]*$/i, '');
   cleaned = cleaned.replace(/\[LOGS?\]:?\s*\[[\s\S]*?\]/gi, '');
   cleaned = cleaned.replace(/\[\s*\{[\s\S]*?"id":\s*"DC-[\s\S]*?\}\s*\]/gi, '');
+  cleaned = cleaned.replace(/\{\s*"[\s\S]*?"\s*:\s*[\s\S]*?\}\s*/g, '');
+  cleaned = cleaned.trim();
+
+  if (reconSummary) {
+    cleaned = cleaned ? `${cleaned} (${reconSummary})` : `Đối soát công nợ (${reconSummary})`;
+  }
 
   // 2. Chuẩn hóa câu chữ hệ thống sang văn phong kế toán chuẩn
   // Bán hàng (Phải thu - TK 131)
@@ -688,9 +727,56 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
       const collectPayment = (p: any, pIdx: number, parentEntry?: any, source?: string) => {
         const rawCode = String(p.code || p.receiptCode || p.paymentCode || p.ref || '').trim();
         const isRecon = isReconciliationEntry(p);
-        const signedRawAmount = pickPaymentAmount(p, isRecon);
-        const pAmount = isRecon ? signedRawAmount : Math.abs(signedRawAmount);
-        if (pAmount === 0) return;
+
+        // Parse [RECON_META] nếu có để xác định chính xác chiều Tăng/Giảm của chứng từ đối soát
+        let parsedReconMeta: any = p.reconMeta || null;
+        if (isRecon && !parsedReconMeta) {
+          const rawDesc = String(p.title || p.note || p.description || '');
+          const m = rawDesc.match(/\[RECON_META\]:?\s*(\{[\s\S]*?\})(?=\s*(?:\[|$))/i);
+          if (m && m[1]) {
+            try {
+              parsedReconMeta = JSON.parse(m[1]);
+            } catch {}
+          }
+        }
+
+        let txIncrease = 0;
+        let txDecrease = 0;
+
+        if (isRecon) {
+          const rawInc = Number(p.amount ?? p.contractValue ?? p.totalAmount ?? 0);
+          const rawDec = Number(p.paidAmount ?? 0);
+          if (rawInc > 0 && rawDec === 0) {
+            txIncrease = rawInc;
+            txDecrease = 0;
+          } else if (rawDec > 0 && rawInc === 0) {
+            txIncrease = 0;
+            txDecrease = rawDec;
+          } else {
+            const deltaVal = Number(p.deltaAmount ?? parsedReconMeta?.deltaAmount ?? pickPaymentAmount(p, true));
+            const reconRefCode = String(p.refVoucherCode || parsedReconMeta?.refVoucherCode || '').toUpperCase().trim();
+            const isOrderRecon =
+              p.targetKind === 'order' ||
+              parsedReconMeta?.targetKind === 'order' ||
+              /^(DBH-|DH-|PO-|HD-|BL-|SO-)/.test(reconRefCode);
+            if (isOrderRecon) {
+              // Đối soát đơn hàng: thực tế > gốc (delta > 0) => TĂNG nợ; thực tế < gốc (delta < 0) => GIẢM nợ
+              txIncrease = deltaVal > 0 ? deltaVal : 0;
+              txDecrease = deltaVal < 0 ? Math.abs(deltaVal) : 0;
+            } else {
+              // Đối soát phiếu thu/chi: đã thu/chi thực tế > gốc (delta > 0) => GIẢM nợ; < gốc (delta < 0) => TĂNG nợ
+              txIncrease = deltaVal < 0 ? Math.abs(deltaVal) : 0;
+              txDecrease = deltaVal > 0 ? deltaVal : 0;
+            }
+          }
+          if (txIncrease === 0 && txDecrease === 0) return;
+        } else {
+          const signedRawAmount = pickPaymentAmount(p, false);
+          const pAmount = Math.abs(signedRawAmount);
+          if (pAmount === 0) return;
+          txIncrease = 0;
+          txDecrease = pAmount;
+        }
 
         const upperCode = rawCode.toUpperCase();
         if (upperCode && recordedPaymentCodes.has(upperCode)) return;
@@ -734,9 +820,6 @@ export const DebtReconciliationModal: React.FC<DebtReconciliationModalProps> = (
         const parentCode = parentEntry?.code || (source === 'opening' ? 'DK' : debt.code);
         const parentTitle = parentEntry?.title || (source === 'opening' ? 'Dư nợ đầu kỳ' : '');
 
-        // Với đối soát: delta < 0 nghĩa là giảm số đã thanh toán -> làm TĂNG công nợ; delta > 0 -> làm GIẢM công nợ
-        const txIncrease = isRecon && pAmount < 0 ? Math.abs(pAmount) : 0;
-        const txDecrease = isRecon ? (pAmount > 0 ? pAmount : 0) : pAmount;
         const invNoSuffix = p.adjustmentInvoiceNo ? ` • HĐĐC: ${p.adjustmentInvoiceNo}` : '';
 
         const payTx = {
