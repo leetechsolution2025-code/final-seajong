@@ -2574,7 +2574,7 @@ function _runSyncAllSubledgersToJournal(db) {
             });
 
             // ==========================================
-            // J. ĐỒNG BỘ GIẢI NGÂN VỐN VAY NGÂN HÀNG (bank_loan_drawdowns -> Nợ TK 1121 / Có TK 341)
+            // J. ĐỒNG BỘ GIẢI NGÂN VỐN VAY NGÂN HÀNG (bank_loan_drawdowns -> Nợ TK 1121 hoặc TK 211 / Có TK 341)
             // ==========================================
             (loanDrawdowns || []).forEach((ld, idx) => {
               const dCode = String(ld.drawdown_code || ld.contract_code || '').trim();
@@ -2586,7 +2586,21 @@ function _runSyncAllSubledgersToJournal(db) {
               const entryNo = `PKT-VAY-${dCode}`;
               const dDate = normalizeDate(ld.drawdown_date, dCode);
               const bankName = ld.bank_name || 'Ngân hàng thương mại';
-              const desc = `Giải ngân khế ước vay vốn ${dCode}${ld.contract_code ? ` (HĐ ${ld.contract_code})` : ''} - ${bankName}${ld.purpose ? `: ${ld.purpose}` : ''}`;
+              const debitAcc = String(ld.debit_account || '1121').trim() || '1121';
+              const debitAccNameMap = {
+                '211': 'Tài sản cố định hữu hình',
+                '2111': 'Nhà cửa, vật kiến trúc',
+                '2112': 'Máy móc, thiết bị',
+                '2113': 'Phương tiện vận tải, truyền dẫn',
+                '331': 'Phải trả cho người bán',
+                '1121': 'Tiền gửi Ngân hàng (VNĐ)',
+                '1111': 'Tiền mặt tại quỹ (VNĐ)',
+              };
+              const debitAccName = debitAccNameMap[debitAcc] || (debitAcc.startsWith('211') ? 'Tài sản cố định hữu hình' : 'Tiền gửi Ngân hàng (VNĐ)');
+              const isDirectAssetDisbursement = debitAcc.startsWith('211');
+              const desc = isDirectAssetDisbursement
+                ? `Giải ngân vay mua TSCĐ (NH chuyển thẳng NCC) ${dCode}${ld.contract_code ? ` (HĐ ${ld.contract_code})` : ''} - ${bankName}${ld.purpose ? `: ${ld.purpose}` : ''}`
+                : `Giải ngân khế ước vay vốn ${dCode}${ld.contract_code ? ` (HĐ ${ld.contract_code})` : ''} - ${bankName}${ld.purpose ? `: ${ld.purpose}` : ''}`;
               const createdAtStr = `${dDate} 10:00:00`;
 
               insertEntryStmt.run(
@@ -2595,7 +2609,7 @@ function _runSyncAllSubledgersToJournal(db) {
                 dDate,
                 dDate,
                 dCode,
-                'CASH',
+                isDirectAssetDisbursement ? 'ASSET' : 'CASH',
                 'Tín dụng & Vay vốn',
                 desc,
                 amt,
@@ -2608,9 +2622,9 @@ function _runSyncAllSubledgersToJournal(db) {
                 `${entryId}-L1`,
                 entryId,
                 1,
-                '1121',
-                '1121',
-                'Tiền gửi Ngân hàng (VNĐ)',
+                debitAcc,
+                debitAcc,
+                debitAccName,
                 'DEBIT',
                 amt,
                 desc,

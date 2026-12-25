@@ -3717,6 +3717,7 @@ model BankLoanDrawdowns {
   remaining_principal Float?
   interest_rate Float?
   purpose String?
+  debit_account String?
   status String?
   created_at String?
   @@map("bank_loan_drawdowns")

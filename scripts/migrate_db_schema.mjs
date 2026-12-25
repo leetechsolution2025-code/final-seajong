@@ -482,6 +482,19 @@ export const MIGRATIONS = [
       await dbRun(db, `CREATE INDEX IF NOT EXISTS idx_dr_customer ON debt_receivables(customer_id)`);
     },
   },
+  {
+    version: '007_loan_drawdown_debit_account',
+    name: 'Thêm cột debit_account cho bank_loan_drawdowns và chuyển khoản vay mua ô tô HD01NH sang Nợ TK 211 (NH chuyển thẳng hãng xe)',
+    async up(db, { ensureColumn, dbRun }) {
+      await ensureColumn(db, 'bank_loan_drawdowns', 'debit_account', 'TEXT');
+      await dbRun(
+        db,
+        `UPDATE bank_loan_drawdowns
+         SET debit_account = '211'
+         WHERE drawdown_code = 'HD01NH' AND (debit_account IS NULL OR debit_account = '' OR debit_account = '1121')`
+      );
+    },
+  },
 ];
 
 export async function runMigrations(dbPath = parseDbArg()) {
