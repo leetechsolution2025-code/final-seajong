@@ -394,6 +394,94 @@ async function runLayer4StaticCodeAndSqlAudit() {
   }
 }
 
+// ============================================================================
+// LỚP 5: KIỂM THỬ LUỒNG LIÊN THÔNG LIÊN PHÒNG BAN & TOÀN VẸN B-TREE (E2E FLOW)
+// ============================================================================
+async function runLayer5CrossDepartmentFlowAudit() {
+  console.log(`\n${BLUE}=== LỚP 5: KIỂM THỬ LUỒNG LIÊN THÔNG LIÊN PHÒNG BAN & TOÀN VẸN CSDL ===${NC}`);
+  const dbPath = path.join(ROOT, 'prisma', 'dev.db');
+  if (!fs.existsSync(dbPath)) {
+    fail('Không tìm thấy prisma/dev.db để chạy Lớp 5');
+    return;
+  }
+  const sqlite3Mod = await import('sqlite3');
+  const sqlite3 = sqlite3Mod.default || sqlite3Mod;
+  const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY);
+  const dbGet = (conn, sql, params = []) =>
+    new Promise((res, rej) => conn.get(sql, params, (e, r) => (e ? rej(e) : res(r))));
+  try {
+    // 5.1. Toàn vẹn B-tree & 0 bản ghi DefectActivity mồ côi khóa ngoại
+    const integ = await dbGet(db, `PRAGMA integrity_check`);
+    const orphanDefectAct = await dbGet(
+      db,
+      `SELECT COUNT(*) AS cnt FROM DefectActivity da LEFT JOIN DefectRecord dr ON da.defectId = dr.id WHERE dr.id IS NULL`
+    );
+    if (integ?.integrity_check === 'ok' && Number(orphanDefectAct?.cnt || 0) === 0) {
+      pass('Toàn vẹn B-tree CSDL & Khóa ngoại QC/Hàng lỗi (DefectActivity)', 'integrity=ok, 0 mồ côi');
+    } else {
+      fail('Lỗi toàn vẹn B-tree hoặc DefectActivity mồ côi', `integrity=${integ?.integrity_check}, orphan=${orphanDefectAct?.cnt}`);
+    }
+
+    // 5.2. Chuẩn hóa Enum công nợ trong dữ liệu thật (0 bản ghi phai-thu/phai-tra) & Tỷ lệ gắn ID
+    const legacyRows = await dbGet(
+      db,
+      `SELECT COUNT(*) AS cnt FROM Debt WHERE type IN ('phai-thu', 'phai-tra')`
+    );
+    const debtIdStats = await dbGet(
+      db,
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN customerId IS NOT NULL OR supplierId IS NOT NULL OR carrierId IS NOT NULL THEN 1 ELSE 0 END) AS linked FROM Debt`
+    );
+    if (Number(legacyRows?.cnt || 0) === 0) {
+      pass(
+        'Dữ liệu Công nợ chuẩn hóa 100% Enum & ID-First',
+        `0 dòng cũ, ${debtIdStats?.linked || 0}/${debtIdStats?.total || 0} dòng đã gắn ID đối tác`
+      );
+    } else {
+      fail('Còn bản ghi Debt chưa chuẩn hóa Enum', `${legacyRows?.cnt} dòng phai-thu/phai-tra`);
+    }
+
+    // 5.3. Hợp nhất SQL VIEW (goods == InventoryItem, quotations == Quotation)
+    const viewCheck = await dbGet(
+      db,
+      `SELECT
+        (SELECT COUNT(*) FROM InventoryItem) AS inv_cnt,
+        (SELECT COUNT(*) FROM goods) AS goods_cnt,
+        (SELECT COUNT(*) FROM Quotation) AS q_cnt,
+        (SELECT COUNT(*) FROM quotations) AS qs_cnt,
+        (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name IN ('goods','quotations')) AS view_cnt`
+    );
+    if (
+      Number(viewCheck?.view_cnt) === 2 &&
+      Number(viewCheck?.inv_cnt) === Number(viewCheck?.goods_cnt) &&
+      Number(viewCheck?.q_cnt) === Number(viewCheck?.qs_cnt)
+    ) {
+      pass(
+        'Liên thông SQL VIEW (goods ↔ InventoryItem, quotations ↔ Quotation)',
+        `goods=${viewCheck.goods_cnt}, quotations=${viewCheck.qs_cnt}`
+      );
+    } else {
+      fail('SQL VIEW goods/quotations chưa khớp bảng gốc', JSON.stringify(viewCheck));
+    }
+
+    // 5.4. Liên thông Sổ cái gắn partner_id & Tracker Migration
+    const migCnt = await dbGet(db, `SELECT COUNT(*) AS cnt FROM _seajong_migrations`).catch(() => ({ cnt: 0 }));
+    const journalPartnerStats = await dbGet(
+      db,
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN partner_id IS NOT NULL THEN 1 ELSE 0 END) AS linked FROM accounting_journal_lines`
+    );
+    if (Number(migCnt?.cnt || 0) >= 3) {
+      pass(
+        'Versioned Migration & Liên thông partner_id Sổ cái',
+        `${migCnt.cnt} migration đã áp dụng | ${journalPartnerStats?.linked || 0}/${journalPartnerStats?.total || 0} dòng sổ cái có partner_id`
+      );
+    } else {
+      fail('Chưa áp dụng đủ Versioned Migration', `count=${migCnt?.cnt || 0}`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
 (async () => {
   const t0 = Date.now();
   try {
@@ -401,6 +489,7 @@ async function runLayer4StaticCodeAndSqlAudit() {
     await runLayer2DatabaseInvariants();
     await runLayer3BrainCompliance();
     await runLayer4StaticCodeAndSqlAudit();
+    await runLayer5CrossDepartmentFlowAudit();
   } catch (err) {
     fail('Lỗi không mong muốn khi chạy verify_system', err?.message || String(err));
   }

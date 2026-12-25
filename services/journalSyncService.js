@@ -83,6 +83,7 @@ function _runSyncAllSubledgersToJournal(db) {
         poAccountMetaRows,
         fixedAssetRows,
         lockedFiscalYearsRows,
+        lockedFiscalPeriodsRows,
         partnerDirectoryRows,
       ] = await Promise.all([
         dbAllAsync('SELECT * FROM debt_receivables'),
@@ -281,6 +282,7 @@ function _runSyncAllSubledgersToJournal(db) {
              AND COALESCE(status, 'active') NOT IN ('disposed', 'liquidated', 'thanh-ly', 'cancelled')`
         ),
         dbAllAsync('SELECT from_year FROM fiscal_year_rollovers'),
+        dbAllAsync(`SELECT period_key FROM fiscal_periods WHERE status = 'locked'`),
         dbAllAsync(`
           SELECT id, TRIM(name) AS name, 'customer' AS ptype FROM "Customer" WHERE name IS NOT NULL AND TRIM(name) != ''
           UNION ALL
@@ -303,10 +305,21 @@ function _runSyncAllSubledgersToJournal(db) {
           .map((r) => String(r?.from_year || '').trim())
           .filter((y) => /^\d{4}$/.test(y))
       );
+      const lockedFiscalPeriods = new Set(
+        (lockedFiscalPeriodsRows || [])
+          .map((r) => String(r?.period_key || '').trim())
+          .filter((p) => /^\d{4}-\d{2}$/.test(p))
+      );
       const lockedYearsSqlList =
         lockedFiscalYears.size > 0
           ? Array.from(lockedFiscalYears)
               .map((y) => `'${y}'`)
+              .join(', ')
+          : '';
+      const lockedPeriodsSqlList =
+        lockedFiscalPeriods.size > 0
+          ? Array.from(lockedFiscalPeriods)
+              .map((p) => `'${p}'`)
               .join(', ')
           : '';
       const poMetaByCode = new Map();
@@ -358,12 +371,15 @@ function _runSyncAllSubledgersToJournal(db) {
           )
         `);
 
-        // 1. Xóa sạch các bút toán JE-% tự sinh cũ trong KỲ ĐANG MỞ (bảo vệ tuyệt đối bút toán MANUAL và các năm tài chính đã khóa sổ trong fiscal_year_rollovers)
-        const openPeriodFilterEntries = lockedYearsSqlList
-          ? ` AND substr(COALESCE(entry_date, ''), 1, 4) NOT IN (${lockedYearsSqlList})`
+        // 1. Xóa sạch các bút toán JE-% tự sinh cũ trong KỲ ĐANG MỞ (bảo vệ tuyệt đối bút toán MANUAL, các năm tài chính và các tháng đã khóa sổ)
+        const lockedEntryClauses = [];
+        if (lockedYearsSqlList) lockedEntryClauses.push(`substr(COALESCE(entry_date, ''), 1, 4) IN (${lockedYearsSqlList})`);
+        if (lockedPeriodsSqlList) lockedEntryClauses.push(`substr(COALESCE(entry_date, ''), 1, 7) IN (${lockedPeriodsSqlList})`);
+        const openPeriodFilterEntries = lockedEntryClauses.length > 0
+          ? ` AND NOT (${lockedEntryClauses.join(' OR ')})`
           : '';
-        const openPeriodFilterLines = lockedYearsSqlList
-          ? ` AND entry_id NOT IN (SELECT id FROM accounting_journal_entries WHERE substr(COALESCE(entry_date, ''), 1, 4) IN (${lockedYearsSqlList}))`
+        const openPeriodFilterLines = lockedEntryClauses.length > 0
+          ? ` AND entry_id NOT IN (SELECT id FROM accounting_journal_entries WHERE ${lockedEntryClauses.join(' OR ')})`
           : '';
 
         db.run(`
@@ -459,7 +475,11 @@ function _runSyncAllSubledgersToJournal(db) {
                 const entryId = args[0];
                 const entryDate = String(args[2] || '').trim();
                 const entryYear = entryDate.slice(0, 4);
-                if (lockedFiscalYears.size > 0 && lockedFiscalYears.has(entryYear)) {
+                const entryYm = entryDate.slice(0, 7);
+                if (
+                  (lockedFiscalYears.size > 0 && lockedFiscalYears.has(entryYear)) ||
+                  (lockedFiscalPeriods.size > 0 && lockedFiscalPeriods.has(entryYm))
+                ) {
                   if (entryId) skippedLockedEntryIds.add(entryId);
                   return;
                 }
