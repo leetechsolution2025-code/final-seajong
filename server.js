@@ -29104,7 +29104,7 @@ if (process.env.VITE_EMBEDDED_EXPRESS !== 'true' && fs.existsSync(distDir)) {
 }
 
 // Start Express Server
-if (process.env.VITE_EMBEDDED_EXPRESS !== 'true') {
+if (process.env.VITE_EMBEDDED_EXPRESS !== 'true' && process.env.SEAJONG_EMBEDDED !== '1') {
   app.listen(PORT, () => {
     console.log(`🚀 [Backend Express] Seajong Server đang chạy tại http://localhost:${PORT}`);
   });

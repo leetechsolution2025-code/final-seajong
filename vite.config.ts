@@ -2,64 +2,119 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
-import { fileURLToPath, pathToFileURL } from 'url'
+import { fileURLToPath } from 'url'
+import { spawn, type ChildProcess } from 'child_process'
+import net from 'net'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
+function isPortOpen(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new net.Socket()
+    socket.setTimeout(300)
+    socket.once('connect', () => {
+      socket.destroy()
+      resolve(true)
+    })
+    socket.once('timeout', () => {
+      socket.destroy()
+      resolve(false)
+    })
+    socket.once('error', () => {
+      socket.destroy()
+      resolve(false)
+    })
+    socket.connect(port, '127.0.0.1')
+  })
+}
+
 /**
- * Plugin nhúng trực tiếp Express backend (server.js) vào Vite dev server:
- * - Chạy 1 lệnh duy nhất `npm run dev` cho cả Frontend + Backend
- * - Mọi request /api/* và /uploads/* đi thẳng qua server.js thật (100% đồng nhất với VPS production)
- * - Tự động nạp lại Embedded Express khi file backend trong server/ hoặc services/ thay đổi
+ * Plugin tự động khởi chạy Express backend (server.js) trong tiến trình Node độc lập (port 3005):
+ * - Chạy 1 lệnh duy nhất `npm run dev` cho cả Frontend (5175) + Backend (3005)
+ * - Tách riêng process giúp tránh tuyệt đối xung đột native addon (sqlite3/Prisma vs @tailwindcss/vite/esbuild) gây `zsh: bus error` trên macOS arm64 Node 24
+ * - Tự động restart backend khi file trong server.js, server/ hoặc services/ thay đổi
  */
 function autoBackendPlugin(): Plugin {
-  let embeddedExpressPromise: Promise<any> | null = null
+  let backendChild: ChildProcess | null = null
+  let restartTimer: NodeJS.Timeout | null = null
+  let isShuttingDown = false
 
-  const getEmbeddedExpressApp = async () => {
-    if (!embeddedExpressPromise) {
-      process.env.SEAJONG_EMBEDDED = '1'
-      const serverUrl = `${pathToFileURL(path.join(__dirname, 'server.js')).href}?t=${Date.now()}`
-      embeddedExpressPromise = import(serverUrl)
-        .then((mod) => mod.app || mod.default)
-        .catch((err) => {
-          console.error('❌ [Vite Plugin] Không thể nạp Express backend từ server.js:', err)
-          embeddedExpressPromise = null
-          return null
-        })
+  const startBackend = async () => {
+    if (isShuttingDown) return
+    if (backendChild && !backendChild.killed) return
+
+    const alreadyRunning = await isPortOpen(3005)
+    if (alreadyRunning) {
+      console.log('\x1b[32m%s\x1b[0m', '✓ [Vite Plugin] Backend Express đã sẵn sàng tại http://localhost:3005')
+      return
     }
-    return embeddedExpressPromise
+
+    backendChild = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
+      cwd: __dirname,
+      stdio: 'inherit',
+      env: { ...process.env, PORT: '3005' },
+    })
+
+    backendChild.on('exit', (code, signal) => {
+      backendChild = null
+      if (!isShuttingDown && signal !== 'SIGTERM' && signal !== 'SIGINT') {
+        console.warn(`\x1b[33m⚠ [Vite Plugin] Backend dừng (code=${code}, signal=${signal})\x1b[0m`)
+      }
+    })
+  }
+
+  const stopBackend = () => {
+    if (backendChild && !backendChild.killed) {
+      try {
+        backendChild.kill('SIGTERM')
+      } catch {}
+      backendChild = null
+    }
+  }
+
+  const restartBackend = (changedFile: string) => {
+    if (restartTimer) clearTimeout(restartTimer)
+    restartTimer = setTimeout(() => {
+      console.log('\x1b[33m%s\x1b[0m', `⚡ [Vite Plugin] ${path.basename(changedFile)} thay đổi -> Khởi động lại Backend Express...`)
+      if (backendChild && !backendChild.killed) {
+        const oldChild = backendChild
+        backendChild = null
+        oldChild.once('exit', () => {
+          setTimeout(() => startBackend(), 150)
+        })
+        try {
+          oldChild.kill('SIGTERM')
+        } catch {
+          startBackend()
+        }
+      } else {
+        startBackend()
+      }
+    }, 250)
   }
 
   const cleanup = () => {
-    embeddedExpressPromise = null
+    isShuttingDown = true
+    if (restartTimer) clearTimeout(restartTimer)
+    stopBackend()
   }
 
   return {
     name: 'auto-start-backend',
     configureServer(server) {
-      getEmbeddedExpressApp()
-
-      server.middlewares.use(async (req, res, next) => {
-        const url = req.url || ''
-        if (url.startsWith('/api') || url.startsWith('/uploads')) {
-          try {
-            const expressApp = await getEmbeddedExpressApp()
-            if (expressApp) {
-              expressApp(req, res, next)
-              return
-            }
-          } catch (err: any) {
-            console.error('Lỗi Embedded Express middleware:', err)
-          }
-        }
-        next()
-      })
+      startBackend()
 
       server.httpServer?.on('close', cleanup)
       process.on('exit', cleanup)
-      process.on('SIGINT', cleanup)
-      process.on('SIGTERM', cleanup)
+      process.on('SIGINT', () => {
+        cleanup()
+        process.exit(0)
+      })
+      process.on('SIGTERM', () => {
+        cleanup()
+        process.exit(0)
+      })
 
       const watchPaths = [
         path.join(__dirname, 'server.js'),
@@ -74,9 +129,7 @@ function autoBackendPlugin(): Plugin {
           file.includes(`${path.sep}server${path.sep}`) ||
           file.includes(`${path.sep}services${path.sep}`)
         ) {
-          console.log('\x1b[33m%s\x1b[0m', `⚡ [Vite Plugin] ${path.basename(file)} thay đổi -> Nạp lại Embedded Backend...`)
-          embeddedExpressPromise = null
-          getEmbeddedExpressApp()
+          restartBackend(file)
         }
       })
     },
